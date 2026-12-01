@@ -1,0 +1,461 @@
+{% extends "base.html" %}
+{% block title %}Manage Scoped Roles | SportsBall{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="badge badge-primary">Commissioner Controls</span>
+        <h1>Role &amp; Permission Manager</h1>
+        <p style="margin:0.25rem 0 0; color:var(--text-muted);">
+            Filter members instantly by organization or sport, inspect active roles &amp; rosters, assign season-bound permissions, or move players between teams.
+        </p>
+    </div>
+    <div>
+        <a href="{% url 'home' %}" class="btn btn-secondary btn-sm">&larr; Dashboard</a>
+    </div>
+</div>
+
+<!-- Instant Filter Bar (No Submit Button Needed) -->
+<div class="card" style="margin-bottom:1.25rem; padding:1rem 1.25rem;">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:0.75rem; align-items:end;">
+        <div>
+            <label for="filter_q" style="font-size:0.82rem; font-weight:600; display:block; margin-bottom:0.25rem;">Search Name / Email</label>
+            <input type="text" id="filter_q" value="{{ filters.q }}" placeholder="Type to filter instantly..." oninput="applyInstantFilters()">
+        </div>
+        <div>
+            <label for="filter_church" style="font-size:0.82rem; font-weight:600; display:block; margin-bottom:0.25rem;">Organization</label>
+            <select id="filter_church" onchange="applyInstantFilters()">
+                <option value="">All Organizations</option>
+                {% for ch in churches_list %}
+                    <option value="{{ ch.id }}" {% if filters.church_id == ch.id|stringformat:"s" %}selected{% endif %}>{{ ch.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="filter_league" style="font-size:0.82rem; font-weight:600; display:block; margin-bottom:0.25rem;">League / Sport</label>
+            <select id="filter_league" onchange="applyInstantFilters()">
+                <option value="">All Leagues / Sports</option>
+                {% for lg in all_leagues_filter %}
+                    <option value="{{ lg.id }}" {% if filters.league_id == lg.id|stringformat:"s" %}selected{% endif %}>{{ lg.name }} ({{ lg.get_sport_display }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="clearInstantFilters()">Clear Filters</button>
+        </div>
+    </div>
+</div>
+
+<!-- Hierarchically Sorted User Roster -->
+<div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+        <h2 style="margin:0;">Members &amp; Assigned Roles (<span id="visibleMemberCount">{{ user_rows|length }}</span>)</h2>
+        <small style="color:var(--text-muted);">Sorted: Org Commissioners &rarr; Active Captains &rarr; Officials &rarr; Players</small>
+    </div>
+
+    {% if user_rows %}
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Member &amp; Organization</th>
+                        <th>Active Roles &amp; Teams</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="rolesRosterBody">
+                    {% for row in user_rows %}
+                    {% with u=row.user %}
+                    <tr class="member-role-row"
+                        data-search="{{ u.display_name|lower }} {{ u.email|default:u.username|lower }} {{ u.church.name|default:''|lower }}"
+                        data-church-id="{{ u.church_id|default:'' }}"
+                        data-league-ids="{{ row.league_ids_csv }}">
+                        <td style="vertical-align:top; min-width:200px;">
+                            <strong>{{ u.display_name }}</strong>
+                            <div style="font-size:0.8rem; color:var(--text-muted);">{{ u.email|default:u.username }}</div>
+                            {% if u.church %}
+                                <span class="badge" style="margin-top:0.25rem;">{{ u.church.name }}</span>
+                            {% else %}
+                                <span class="badge" style="margin-top:0.25rem; opacity:0.7;">Independent</span>
+                            {% endif %}
+                        </td>
+                        <td style="vertical-align:top;">
+                            <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center;">
+                                {% if u.is_superuser or u.role == 'admin' or u.role == 'committee' %}
+                                    <span class="badge badge-danger">{{ u.get_role_display }}</span>
+                                {% elif row.is_top_commish %}
+                                    <span class="badge badge-primary">League Commissioner</span>
+                                {% endif %}
+
+                                {% if row.is_org_commish %}
+                                    <span class="badge badge-primary">
+                                        Org Commissioner{% if row.managed_orgs %} ({{ row.managed_orgs.0.name }}){% endif %}
+                                    </span>
+                                {% endif %}
+
+                                {% for t in row.active_captained %}
+                                    <span class="badge badge-success" title="Active Season Team Captain">
+                                        Captain: {{ t.name }} ({{ t.league.get_sport_display }})
+                                    </span>
+                                {% endfor %}
+
+                                {% for a_item in row.assignments %}
+                                    {% with a=a_item.obj %}
+                                    <span class="badge badge-warning" style="display:inline-flex; align-items:center; gap:0.35rem;">
+                                        <span>
+                                            {{ a.get_role_display }}:
+                                            {% if a.team %}{{ a.team.name }}{% elif a.season %}{{ a.season.name }}{% elif a.league %}{{ a.league.name }}{% elif a.church %}{{ a.church.name }}{% else %}All{% endif %}
+                                            {% if a.expires_at %} (exp {{ a.expires_at|date:"M j" }}){% elif a.season %} ({{ a.season.name }}){% endif %}
+                                        </span>
+                                        {% if a_item.can_revoke %}
+                                        <form method="post" action="{% url 'revoke_role' a.id %}" style="display:inline; margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" title="Revoke role" style="background:none; border:none; color:inherit; font-weight:800; cursor:pointer; padding:0 2px; line-height:1;">&times;</button>
+                                        </form>
+                                        {% endif %}
+                                    </span>
+                                    {% endwith %}
+                                {% endfor %}
+
+                                {% for t in row.active_teams %}
+                                    <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border); color:var(--text);" title="Rostered on {{ t.season.name }}">
+                                        Team: {{ t.name }} ({{ t.league.get_sport_display }})
+                                    </span>
+                                {% endfor %}
+
+                                {% if not row.is_top_commish and not row.is_org_commish and not row.active_captained and not row.assignments and not row.active_teams %}
+                                    <span style="font-size:0.84rem; color:var(--text-muted);">Player (Default)</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td style="text-align:right; vertical-align:top; white-space:nowrap;">
+                            <div style="display:inline-flex; gap:0.35rem; flex-wrap:wrap; justify-content:flex-end;">
+                                <button type="button" class="btn btn-sm btn-secondary"
+                                        data-user-id="{{ u.id }}"
+                                        data-user-name="{{ u.display_name }}"
+                                        data-church-id="{{ u.church_id|default:'' }}"
+                                        data-church-name="{{ u.church.name|default:'Independent' }}"
+                                        data-teams="{{ row.active_teams_json }}"
+                                        onclick="openMoveTeamModal(this)">
+                                    &#8644; Move Team
+                                </button>
+                                <button type="button" class="btn btn-sm btn-accent"
+                                        data-user-id="{{ u.id }}"
+                                        data-user-name="{{ u.display_name }}"
+                                        data-church-id="{{ u.church_id|default:'' }}"
+                                        data-church-name="{{ u.church.name|default:'Independent' }}"
+                                        onclick="openGrantRoleModalFromBtn(this)">
+                                    + Add Role
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p id="noMatchesMsg" style="display:none; color:var(--text-muted); margin:0.75rem 0 0;">No members match your current filters.</p>
+    {% else %}
+        <p style="color:var(--text-muted); margin:0;">No members match your current filters.</p>
+    {% endif %}
+</div>
+
+<!-- Smart Cascading Grant Role Modal -->
+<div id="grantRoleModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:500px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h3 style="margin:0; font-size:1.2rem;">+ Assign Scoped Role</h3>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeGrantRoleModal()">&times;</button>
+        </div>
+        <p style="font-size:0.88rem; color:var(--text-muted); margin-top:0; margin-bottom:1rem;">
+            Member: <strong id="modalUserName" style="color:var(--text);"></strong>
+            <span class="badge" id="modalUserOrg" style="margin-left:0.35rem;"></span>
+        </p>
+
+        <form method="post" action="{% url 'grant_role' %}">
+            {% csrf_token %}
+            <input type="hidden" name="user_id" id="modalUserId">
+            <input type="hidden" name="church_id" id="modalChurchId">
+
+            <p>
+                <label for="modalRoleSelect">Role *</label>
+                <select name="role" id="modalRoleSelect" required>
+                    {% for val, label in role_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                <p>
+                    <label for="modalLeagueSelect">League / Sport *</label>
+                    <select name="league_id" id="modalLeagueSelect" onchange="cascadeSeasonAndTeam()">
+                        {% if user.is_overall_commissioner %}
+                            <option value="">All Leagues</option>
+                        {% endif %}
+                        {% for lg in leagues_list %}
+                            <option value="{{ lg.id }}">{{ lg.name }} ({{ lg.get_sport_display }})</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p>
+                    <label for="modalSeasonSelect">Active / Upcoming Season</label>
+                    <select name="season_id" id="modalSeasonSelect" onchange="cascadeTeamOnly()">
+                        <option value="">Ongoing / Until Revoked</option>
+                    </select>
+                </p>
+            </div>
+
+            <p>
+                <label for="modalTeamSelect">Team (Filtered by Organization &amp; Season)</label>
+                <select name="team_id" id="modalTeamSelect">
+                    <option value="">-- Any / Not Team-Specific --</option>
+                </select>
+            </p>
+
+            {% if is_league_or_overall %}
+            <p style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem;">
+                <input type="checkbox" name="allow_cross_org" id="modalCrossOrg" onchange="cascadeTeamOnly()" style="width:auto;">
+                <label for="modalCrossOrg" style="margin:0; cursor:pointer;">Allow cross-organization assignment</label>
+            </p>
+            {% endif %}
+
+            <p>
+                <label for="modalExpiresAt">Explicit Expiry Date (Optional)</label>
+                <input type="date" name="expires_at" id="modalExpiresAt">
+            </p>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeGrantRoleModal()">Cancel</button>
+                <button type="submit" class="btn btn-accent">Grant Role</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Move Player Team Modal -->
+<div id="moveTeamModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:500px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h3 style="margin:0; font-size:1.2rem;">&#8644; Move Player Between Teams</h3>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeMoveTeamModal()">&times;</button>
+        </div>
+        <p style="font-size:0.88rem; color:var(--text-muted); margin-top:0; margin-bottom:1rem;">
+            Member: <strong id="moveUserName" style="color:var(--text);"></strong>
+            <span class="badge" id="moveUserOrg" style="margin-left:0.35rem;"></span>
+        </p>
+
+        <form method="post" action="{% url 'move_player_team' %}">
+            {% csrf_token %}
+            <input type="hidden" name="user_id" id="moveUserId">
+
+            <p>
+                <label for="moveFromTeamSelect">Current Team (Move From)</label>
+                <select name="from_team_id" id="moveFromTeamSelect">
+                    <option value="">-- Add to new team without removing existing --</option>
+                </select>
+            </p>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                <p>
+                    <label for="moveLeagueSelect">League / Sport</label>
+                    <select id="moveLeagueSelect" onchange="cascadeMoveTeams()">
+                        <option value="">All Leagues</option>
+                        {% for lg in leagues_list %}
+                            <option value="{{ lg.id }}">{{ lg.name }} ({{ lg.get_sport_display }})</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p>
+                    <label for="moveToTeamSelect">Destination Team *</label>
+                    <select name="to_team_id" id="moveToTeamSelect" required>
+                        <option value="">-- Select Destination Team --</option>
+                    </select>
+                </p>
+            </div>
+
+            {% if is_league_or_overall %}
+            <p style="display:flex; align-items:center; gap:0.5rem; font-size:0.84rem;">
+                <input type="checkbox" name="allow_cross_org" id="moveCrossOrg" onchange="cascadeMoveTeams()" style="width:auto;">
+                <label for="moveCrossOrg" style="margin:0; cursor:pointer;">Allow cross-organization move</label>
+            </p>
+            {% endif %}
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeMoveTeamModal()">Cancel</button>
+                <button type="submit" class="btn btn-accent">Confirm Team Move</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const ACTIVE_SEASONS = {{ seasons_json|safe }};
+const ACTIVE_TEAMS = {{ teams_json|safe }};
+let currentModalUserChurchId = null;
+let moveModalUserChurchId = null;
+
+function applyInstantFilters() {
+    const q = (document.getElementById('filter_q').value || '').trim().toLowerCase();
+    const churchId = document.getElementById('filter_church').value;
+    const leagueId = document.getElementById('filter_league').value;
+
+    const rows = document.querySelectorAll('.member-role-row');
+    let visibleCount = 0;
+
+    rows.forEach(row => {
+        const searchText = row.dataset.search || '';
+        const rowChurch = row.dataset.churchId || '';
+        const rowLeagues = (row.dataset.leagueIds || '').split(',').filter(Boolean);
+
+        const matchesQ = !q || searchText.includes(q);
+        const matchesChurch = !churchId || rowChurch === String(churchId);
+        const matchesLeague = !leagueId || rowLeagues.includes(String(leagueId));
+
+        if (matchesQ && matchesChurch && matchesLeague) {
+            row.style.display = '';
+            visibleCount++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+
+    const countEl = document.getElementById('visibleMemberCount');
+    if (countEl) countEl.textContent = visibleCount;
+
+    const noMatches = document.getElementById('noMatchesMsg');
+    if (noMatches) noMatches.style.display = visibleCount === 0 ? 'block' : 'none';
+}
+
+function clearInstantFilters() {
+    document.getElementById('filter_q').value = '';
+    document.getElementById('filter_church').value = '';
+    document.getElementById('filter_league').value = '';
+    applyInstantFilters();
+}
+
+function openGrantRoleModalFromBtn(btn) {
+    currentModalUserChurchId = btn.dataset.churchId || null;
+    document.getElementById('modalUserId').value = btn.dataset.userId;
+    document.getElementById('modalChurchId').value = currentModalUserChurchId || '';
+    document.getElementById('modalUserName').textContent = btn.dataset.userName;
+    document.getElementById('modalUserOrg').textContent = btn.dataset.churchName;
+    const crossOrgBox = document.getElementById('modalCrossOrg');
+    if (crossOrgBox) crossOrgBox.checked = false;
+    cascadeSeasonAndTeam();
+    document.getElementById('grantRoleModal').style.display = 'flex';
+}
+
+function closeGrantRoleModal() {
+    document.getElementById('grantRoleModal').style.display = 'none';
+}
+
+function cascadeSeasonAndTeam() {
+    const leagueId = document.getElementById('modalLeagueSelect').value;
+    const seasonSel = document.getElementById('modalSeasonSelect');
+    const prevSeason = seasonSel.value;
+    seasonSel.innerHTML = '<option value="">Ongoing / Until Revoked</option>';
+
+    const filteredSeasons = ACTIVE_SEASONS.filter(s => !leagueId || String(s.league_id) === String(leagueId));
+    filteredSeasons.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.name} (${s.sport})`;
+        seasonSel.appendChild(opt);
+    });
+    if (filteredSeasons.some(s => String(s.id) === String(prevSeason))) {
+        seasonSel.value = prevSeason;
+    } else if (filteredSeasons.length === 1) {
+        seasonSel.value = filteredSeasons[0].id;
+    }
+    cascadeTeamOnly();
+}
+
+function cascadeTeamOnly() {
+    const leagueId = document.getElementById('modalLeagueSelect').value;
+    const seasonId = document.getElementById('modalSeasonSelect').value;
+    const crossOrgBox = document.getElementById('modalCrossOrg');
+    const allowCrossOrg = crossOrgBox ? crossOrgBox.checked : false;
+
+    const teamSel = document.getElementById('modalTeamSelect');
+    teamSel.innerHTML = '<option value="">-- Any / Not Team-Specific --</option>';
+
+    const filteredTeams = ACTIVE_TEAMS.filter(t => {
+        if (leagueId && String(t.league_id) !== String(leagueId)) return false;
+        if (seasonId && String(t.season_id) !== String(seasonId)) return false;
+        if (!allowCrossOrg && currentModalUserChurchId && String(t.church_id) !== String(currentModalUserChurchId)) return false;
+        return true;
+    });
+
+    filteredTeams.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = `${t.name} (${t.church_name})`;
+        teamSel.appendChild(opt);
+    });
+}
+
+function openMoveTeamModal(btn) {
+    moveModalUserChurchId = btn.dataset.churchId || null;
+    document.getElementById('moveUserId').value = btn.dataset.userId;
+    document.getElementById('moveUserName').textContent = btn.dataset.userName;
+    document.getElementById('moveUserOrg').textContent = btn.dataset.churchName;
+
+    const fromSel = document.getElementById('moveFromTeamSelect');
+    fromSel.innerHTML = '<option value="">-- Add to new team without removing existing --</option>';
+    let teams = [];
+    try {
+        teams = JSON.parse(btn.dataset.teams || '[]');
+    } catch (e) {}
+
+    teams.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = `${t.name} (${t.season})`;
+        fromSel.appendChild(opt);
+    });
+    if (teams.length === 1) {
+        fromSel.value = teams[0].id;
+        const leagueSel = document.getElementById('moveLeagueSelect');
+        if (leagueSel && teams[0].league_id) {
+            leagueSel.value = teams[0].league_id;
+        }
+    }
+
+    const crossOrgBox = document.getElementById('moveCrossOrg');
+    if (crossOrgBox) crossOrgBox.checked = false;
+
+    cascadeMoveTeams();
+    document.getElementById('moveTeamModal').style.display = 'flex';
+}
+
+function closeMoveTeamModal() {
+    document.getElementById('moveTeamModal').style.display = 'none';
+}
+
+function cascadeMoveTeams() {
+    const leagueId = document.getElementById('moveLeagueSelect').value;
+    const crossOrgBox = document.getElementById('moveCrossOrg');
+    const allowCrossOrg = crossOrgBox ? crossOrgBox.checked : false;
+
+    const toSel = document.getElementById('moveToTeamSelect');
+    toSel.innerHTML = '<option value="">-- Select Destination Team --</option>';
+
+    const filteredTeams = ACTIVE_TEAMS.filter(t => {
+        if (leagueId && String(t.league_id) !== String(leagueId)) return false;
+        if (!allowCrossOrg && moveModalUserChurchId && String(t.church_id) !== String(moveModalUserChurchId)) return false;
+        return true;
+    });
+
+    filteredTeams.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = `${t.name} (${t.church_name})`;
+        toSel.appendChild(opt);
+    });
+}
+</script>
+{% endblock %}

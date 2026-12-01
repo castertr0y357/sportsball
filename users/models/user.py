@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
@@ -215,6 +216,13 @@ class CustomUser(AbstractUser):
                 return False, "Minor player waiver requires parent/guardian signature"
         return True, "Eligible"
 
+    def active_role_assignments(self):
+        """Returns currently valid, non-expired UserRoleAssignment rows for this user."""
+        from .roles import UserRoleAssignment
+        if not self.is_authenticated:
+            return UserRoleAssignment.objects.none()
+        return UserRoleAssignment.active_queryset().filter(user=self)
+
     @property
     def is_overall_commissioner(self):
         """Cross-league management: creates leagues, invites churches, approves bylaws."""
@@ -223,7 +231,9 @@ class CustomUser(AbstractUser):
     @property
     def is_league_admin(self):
         """Covers Overall Commissioners, Committee, and League-level admins."""
-        return self.role in ('admin', 'committee', 'league_admin') or self.is_superuser or self.is_staff
+        if self.role in ('admin', 'committee', 'league_admin') or self.is_superuser or self.is_staff:
+            return True
+        return self.active_role_assignments().filter(role__in=('league_admin', 'committee')).exists()
 
     @property
     def is_church_commissioner(self):
@@ -231,7 +241,8 @@ class CustomUser(AbstractUser):
         return (
             self.is_overall_commissioner or
             self.role == 'church_admin' or
-            self.managed_churches.exists()
+            self.managed_churches.exists() or
+            self.active_role_assignments().filter(role='church_admin').exists()
         )
 
     def can_manage_church(self, church):
@@ -239,17 +250,21 @@ class CustomUser(AbstractUser):
             return False
         if self.is_overall_commissioner:
             return True
-        return (
-            church.commissioner_id == self.id or
-            (self.church_id == church.id and self.role == 'church_admin')
-        )
+        if church.commissioner_id == self.id or (self.church_id == church.id and self.role == 'church_admin'):
+            return True
+        return self.active_role_assignments().filter(role='church_admin', church=church).exists()
 
     def can_manage_league(self, league):
         if not league:
             return False
         if self.is_overall_commissioner:
             return True
-        return league.admin_id == self.id
+        if league.admin_id == self.id:
+            return True
+        return (
+            self.active_role_assignments().filter(role='league_admin', league=league).exists() or
+            self.active_role_assignments().filter(role='committee').exists()
+        )
 
     def can_manage_team(self, team):
         if not team or not self.is_authenticated:
@@ -260,7 +275,15 @@ class CustomUser(AbstractUser):
             return True
         if team.church and self.can_manage_church(team.church):
             return True
-        return team.captain_id == self.id
+        if team.captain_id == self.id and (not team.season_id or team.season.current):
+            return True
+        return self.active_role_assignments().filter(
+            role__in=('coach', 'assistant_coach')
+        ).filter(
+            Q(team=team) |
+            Q(team__isnull=True, season=team.season) |
+            Q(team__isnull=True, season__isnull=True, league=team.league)
+        ).exists()
 
     @property
     def can_manage_teams(self):
@@ -268,7 +291,10 @@ class CustomUser(AbstractUser):
             self.is_league_admin or
             self.is_church_commissioner or
             self.role == 'coach' or
-            self.captained_teams.exists()
+            self.captained_teams.filter(season__current=True).exists() or
+            self.active_role_assignments().filter(
+                role__in=('coach', 'assistant_coach', 'league_admin', 'church_admin', 'committee')
+            ).exists()
         )
 
     @property
@@ -276,7 +302,10 @@ class CustomUser(AbstractUser):
         return (
             self.is_league_admin or
             self.role in ('referee', 'coach') or
-            self.captained_teams.exists()
+            self.captained_teams.filter(season__current=True).exists() or
+            self.active_role_assignments().filter(
+                role__in=('coach', 'assistant_coach', 'referee', 'scorekeeper', 'league_admin', 'committee')
+            ).exists()
         )
 
     def can_score_game(self, game):
@@ -288,13 +317,15 @@ class CustomUser(AbstractUser):
             return True
         if self.role == 'referee':
             return True
+        if game.season_id and self.active_role_assignments().filter(
+            role__in=('referee', 'scorekeeper')
+        ).filter(Q(league__isnull=True) | Q(league=game.season.league)).exists():
+            return True
         if hasattr(game, 'official_assignments') and game.official_assignments.filter(official_id=self.id, status__in=('assigned', 'confirmed')).exists():
             return True
-        if (game.team1 and game.team1.captain_id == self.id) or (game.team2 and game.team2.captain_id == self.id):
+        if game.team1 and self.can_manage_team(game.team1):
             return True
-        if game.team1 and self.can_manage_church(game.team1.church):
-            return True
-        if game.team2 and self.can_manage_church(game.team2.church):
+        if game.team2 and self.can_manage_team(game.team2):
             return True
         return False
 

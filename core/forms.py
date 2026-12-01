@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 from .models import Church, Announcement
 
 
@@ -6,13 +7,29 @@ class ChurchForm(forms.ModelForm):
     class Meta:
         model = Church
         fields = [
-            'name', 'denomination', 'address', 'city', 'state',
+            'name', 'address', 'city', 'state',
             'pastor_or_contact', 'contact_email', 'contact_phone',
-            'website', 'description', 'commissioner', 'dues_paid',
+            'website', 'description', 'commissioner',
         ]
+        labels = {
+            'pastor_or_contact': 'Primary Contact',
+            'commissioner': 'Organization Commissioner',
+        }
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from users.models import CustomUser
+        inst = getattr(self, 'instance', None)
+        if inst and inst.pk and (inst.members.exists() or inst.commissioner_id):
+            self.fields['commissioner'].queryset = CustomUser.objects.filter(
+                Q(church=inst) | Q(pk=inst.commissioner_id)
+            ).distinct().order_by('first_name', 'last_name')
+            self.fields['commissioner'].required = False
+        else:
+            self.fields.pop('commissioner', None)
 
 
 class AnnouncementForm(forms.ModelForm):

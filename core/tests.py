@@ -198,3 +198,110 @@ class SystemAdminAndGFSTestCase(TestCase):
         # Password reset
         resp = self.client.post(reverse('admin_reset_user_password', args=[self.player_user.id]))
         self.assertEqual(resp.status_code, 302)
+
+
+class OrganizationFormAndCommissionerTests(TestCase):
+    def setUp(self):
+        self.admin = CustomUser.objects.create_superuser(
+            username='org_admin', email='orgadmin@sportsball.local', password='Password123!'
+        )
+        self.org = Church.objects.create(name="Calvary Baptist", city="Greenville", state="SC")
+        self.other_org = Church.objects.create(name="Grace Fellowship", city="Greenville", state="SC")
+
+        self.member_one = CustomUser.objects.create_user(
+            username='cal_member1', email='m1@calvary.local', password='Password123!',
+            first_name='David', last_name='Miller', role='church_admin', church=self.org
+        )
+        self.member_two = CustomUser.objects.create_user(
+            username='cal_member2', email='m2@calvary.local', password='Password123!',
+            first_name='Micah', last_name='Thompson', role='player', church=self.org
+        )
+        self.outsider = CustomUser.objects.create_user(
+            username='grace_member', email='g1@grace.local', password='Password123!',
+            first_name='Josh', last_name='Peterson', role='player', church=self.other_org
+        )
+        self.org.commissioner = self.member_one
+        self.org.save(update_fields=['commissioner'])
+
+    def test_church_form_hides_commissioner_on_create_and_filters_on_edit(self):
+        from core.forms import ChurchForm
+
+        # 1. Create form: commissioner field hidden
+        create_form = ChurchForm()
+        self.assertNotIn('commissioner', create_form.fields)
+        self.assertNotIn('denomination', create_form.fields)
+        self.assertNotIn('dues_paid', create_form.fields)
+
+        # 2. Empty existing org with no members and no commissioner: field hidden
+        empty_org = Church.objects.create(name="Empty Org")
+        empty_form = ChurchForm(instance=empty_org)
+        self.assertNotIn('commissioner', empty_form.fields)
+
+        # 3. Existing org with members: filtered strictly to org members
+        edit_form = ChurchForm(instance=self.org)
+        self.assertIn('commissioner', edit_form.fields)
+        qs_ids = set(edit_form.fields['commissioner'].queryset.values_list('id', flat=True))
+        self.assertEqual(qs_ids, {self.member_one.id, self.member_two.id})
+        self.assertNotIn(self.outsider.id, qs_ids)
+
+    def test_edit_church_handoff_grants_new_and_revokes_old_commissioner(self):
+        from users.models import UserRoleAssignment
+
+        UserRoleAssignment.objects.create(
+            user=self.member_one, role='church_admin', church=self.org, is_active=True
+        )
+        self.client.force_login(self.admin)
+
+        resp = self.client.post(reverse('edit_church', args=[self.org.id]), {
+            'name': self.org.name,
+            'address': '880 Cedar Springs Rd',
+            'city': 'Greenville',
+            'state': 'SC',
+            'pastor_or_contact': 'Coach Micah Thompson',
+            'contact_email': 'athletics@calvarybc.org',
+            'contact_phone': '555-210-8820',
+            'website': '',
+            'description': 'Calvary ministries',
+            'commissioner': self.member_two.id,
+        })
+        self.assertEqual(resp.status_code, 302)
+
+        self.org.refresh_from_db()
+        self.member_one.refresh_from_db()
+        self.member_two.refresh_from_db()
+
+        self.assertEqual(self.org.commissioner_id, self.member_two.id)
+        # Old commissioner revoked & demoted from church_admin
+        self.assertFalse(
+            UserRoleAssignment.objects.filter(
+                user=self.member_one, role='church_admin', church=self.org, is_active=True
+            ).exists()
+        )
+        self.assertEqual(self.member_one.role, 'player')
+        # New commissioner granted church_admin
+        self.assertTrue(
+            UserRoleAssignment.objects.filter(
+                user=self.member_two, role='church_admin', church=self.org, is_active=True
+            ).exists()
+        )
+        self.assertEqual(self.member_two.role, 'church_admin')
+
+    def test_church_detail_shows_member_teams_and_omits_org_schedule(self):
+        from datetime import date, timedelta
+        from leagues.models import League, Season, Team
+
+        league = League.objects.create(name="Church Softball", sport="softball", description="Softball", admin=self.admin)
+        season = Season.objects.create(
+            league=league, name="Fall 2026", start_date=date.today(), end_date=date.today() + timedelta(days=30), current=True
+        )
+        team = Team.objects.create(
+            name="Calvary Crusaders", league=league, season=season, church=self.org, captain=self.member_one
+        )
+        team.players.add(self.member_two)
+
+        self.client.force_login(self.member_one)
+        resp = self.client.get(reverse('church_detail', args=[self.org.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Calvary Crusaders")
+        self.assertNotContains(resp, "Multi-Sport Game Schedule")
+        self.assertNotContains(resp, "Congregation Athletes")

@@ -1,50 +1,98 @@
 {% extends "base.html" %}
-{% block title %}Partner Church Directory | SportsBall Administration{% endblock %}
+{% block title %}Organizations Directory | SportsBall Administration{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
         <span class="badge badge-danger">League Administration</span>
-        <h1>Partner Church Directory</h1>
-        <p style="margin:0; color:var(--text-muted);">Master directory of participating congregations, designated commissioners, and annual dues</p>
+        <h1>Organizations Directory</h1>
+        <p style="margin:0; color:var(--text-muted);">Master directory of participating churches &amp; community organizations and designated commissioners</p>
     </div>
     {% if user.is_authenticated and user.is_league_admin %}
-        <a href="{% url 'create_church' %}" class="btn btn-accent">+ Add Partner Church</a>
+        <a href="{% url 'create_church' %}" class="btn btn-accent">+ Add Organization</a>
     {% endif %}
 </div>
 
-<div class="grid grid-3">
+<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:1.25rem;">
     {% for church in churches %}
-        <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.4rem;">
-                <h3 style="margin:0;"><a href="{% url 'church_detail' church.id %}">{{ church.name }}</a></h3>
-                {% if church.dues_paid %}
-                    <span class="badge badge-success">&#10003; Dues Paid</span>
-                {% else %}
-                    <span class="badge badge-warning">Dues Pending</span>
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; margin:0; {% if not church.is_active %}opacity:0.65;{% endif %}">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.4rem;">
+                    <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                        <h3 style="margin:0; font-size:1.1rem;">
+                            <a href="{% url 'church_detail' church.id %}">{{ church.name }}</a>
+                        </h3>
+                        {% if not church.is_active %}
+                            <span class="badge badge-warning">Inactive</span>
+                        {% endif %}
+                    </div>
+
+                    {% if user.is_authenticated and user.is_league_admin %}
+                    <details class="org-kebab-menu" style="position:relative;">
+                        <summary aria-label="Organization actions" title="More actions"
+                                 style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                            &#8942;
+                        </summary>
+                        <div style="position:absolute; right:0; top:100%; z-index:30; min-width:190px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                            <a href="{% url 'church_detail' church.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                View Details
+                            </a>
+                            <a href="{% url 'manage_roles' %}?church_id={{ church.id }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                Manage Roles &amp; Teams
+                            </a>
+                            <a href="{% url 'edit_church' church.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                Edit Info
+                            </a>
+                            <form method="post" action="{% url 'toggle_church_active' church.id %}" style="margin:0;">
+                                {% csrf_token %}
+                                <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                    {% if church.is_active %}Mark Inactive{% else %}Reactivate{% endif %}
+                                </button>
+                            </form>
+                            {% if user.is_overall_commissioner %}
+                            <form method="post" action="{% url 'delete_church' church.id %}" style="margin:0;"
+                                  onsubmit="return confirm('Delete organization {{ church.name|escapejs }}? Teams and members will become independent.');">
+                                {% csrf_token %}
+                                <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#ef4444; font-weight:600;">
+                                    Delete Organization
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </details>
+                    {% endif %}
+                </div>
+
+                <p style="color:var(--text-muted); font-size:0.86rem; margin:0.35rem 0 0.6rem;">
+                    {% if church.city or church.state %}{{ church.city }}{% if church.city and church.state %}, {% endif %}{{ church.state }}<br>{% endif %}
+                    Commissioner: <strong style="color:var(--text);">{{ church.commissioner.display_name|default:"Unassigned" }}</strong>
+                </p>
+
+                {% if church.description %}
+                <p style="font-size:0.88rem; margin:0 0 0.75rem; color:var(--text);">{{ church.description|truncatewords:20 }}</p>
                 {% endif %}
             </div>
 
-            {% if church.denomination %}
-                <span class="badge badge-primary" style="margin-bottom:0.5rem;">{{ church.denomination }}</span>
-            {% endif %}
-
-            <p style="color:var(--text-muted); font-size:0.88rem; margin:0.4rem 0;">
-                {% if church.city or church.state %}{{ church.city }}{% if church.city and church.state %}, {% endif %}{{ church.state }}<br>{% endif %}
-                Commissioner: <strong>{{ church.commissioner.display_name|default:"Unassigned" }}</strong>
-            </p>
-
-            <p style="font-size:0.9rem;">{{ church.description|truncatewords:20 }}</p>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid var(--border);">
-                <span class="badge">{{ church.teams.count }} Teams &bull; {{ church.members.count }} Members</span>
-                <a href="{% url 'church_detail' church.id %}" class="btn btn-sm btn-secondary">Manage Church &rarr;</a>
+            <div style="padding-top:0.65rem; border-top:1px solid var(--border); font-size:0.84rem; color:var(--text-muted);">
+                {{ church.teams.count }} Team{{ church.teams.count|pluralize }} &bull; {{ church.members.count }} Member{{ church.members.count|pluralize }}
             </div>
         </div>
     {% empty %}
         <div class="card">
-            <p>No partner churches listed yet.</p>
+            <p>No organizations listed yet.</p>
         </div>
     {% endfor %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('click', function(e) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        if (!menu.contains(e.target)) {
+            menu.removeAttribute('open');
+        }
+    });
+});
+</script>
 {% endblock %}

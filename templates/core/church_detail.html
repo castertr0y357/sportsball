@@ -1,163 +1,78 @@
 {% extends "base.html" %}
-{% block title %}{{ church.name }} | Church Hub
-<script>
-function copyChurchInviteUrl() {
-    const input = document.getElementById('churchInviteUrlInput');
-    if (input) {
-        input.select();
-        navigator.clipboard.writeText(input.value).then(() => {
-            alert('✓ Church onboarding invite link copied to clipboard!');
-        }).catch(() => {
-            prompt('Copy Church Invite Link:', input.value);
-        });
-    }
-}
-</script>
-{% endblock %}
+{% block title %}{{ church.name }} | Organization Hub{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
         <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.25rem;">
             <h1>{{ church.name }}</h1>
-            {% if church.denomination %}<span class="badge badge-primary">{{ church.denomination }}</span>{% endif %}
-            {% if is_church_commish or is_overall_commish %}
-                {% if church.dues_paid %}
-                    <span class="badge badge-success">&#10003; League Dues Current</span>
-                {% else %}
-                    <span class="badge badge-warning">&#9888; Dues Pending</span>
-                {% endif %}
+            {% if not church.is_active %}
+                <span class="badge badge-warning">Inactive</span>
             {% endif %}
         </div>
         <p style="margin:0; color:var(--text-muted); font-size:0.95rem;">
-            Church Commissioner: <strong>{{ church.commissioner.display_name|default:"Unassigned" }}</strong>
-            {% if church.city or church.state %}&bull; {{ church.city }}, {{ church.state }}{% endif %}
+            Organization Commissioner: <strong>{{ church.commissioner.display_name|default:"Unassigned" }}</strong>
+            {% if church.city or church.state %}&bull; {{ church.city }}{% if church.city and church.state %}, {% endif %}{{ church.state }}{% endif %}
         </p>
     </div>
-    <div style="display:flex; gap:0.5rem;">
+
+    <div style="display:flex; gap:0.5rem; align-items:center;">
         {% if user.is_league_admin %}
-            <a href="{% url 'church_list' %}" class="btn btn-secondary">&larr; Partner Churches</a>
+            <a href="{% url 'church_list' %}" class="btn btn-secondary btn-sm">&larr; Organizations</a>
         {% else %}
-            <a href="{% url 'home' %}" class="btn btn-secondary">&larr; Dashboard</a>
+            <a href="{% url 'home' %}" class="btn btn-secondary btn-sm">&larr; Dashboard</a>
+        {% endif %}
+
+        {% if is_church_commish or is_overall_commish or user.is_league_admin %}
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary class="btn btn-secondary btn-sm" aria-label="Organization actions" title="Organization tools & actions"
+                     style="list-style:none; cursor:pointer; outline:none; font-size:1.1rem; line-height:1; padding:0.35rem 0.65rem;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:235px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 24px rgba(0,0,0,0.18); padding:0.4rem; margin-top:0.3rem; display:grid; gap:0.15rem;">
+                <a href="{% url 'edit_church' church.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    ✏️ Edit Organization &amp; Leadership
+                </a>
+                <a href="{% url 'manage_roles' %}?church_id={{ church.id }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    🔐 Manage Roles &amp; Teams
+                </a>
+                <button type="button" class="dropdown-item" onclick="copyChurchInviteUrl('{{ church_invite_url|escapejs }}')"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                    📋 Copy Onboarding Invite Link
+                </button>
+                {% if user.is_league_admin and open_seasons %}
+                    <div style="border-top:1px solid var(--border); margin:0.25rem 0;"></div>
+                    <div style="font-size:0.72rem; text-transform:uppercase; color:var(--text-muted); padding:0.2rem 0.65rem; font-weight:700;">Register Team</div>
+                    {% for s in open_seasons %}
+                        <a href="{% url 'create_team' s.id %}?church_id={{ church.id }}" class="dropdown-item" style="font-size:0.84rem; padding:0.4rem 0.65rem; border-radius:6px;">
+                            + {{ s.name }}
+                        </a>
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </details>
         {% endif %}
     </div>
 </div>
 
-{% if is_church_commish %}
-<!-- Church Commissioner Command Hub -->
-<div class="card" style="background:linear-gradient(135deg, rgba(37,99,235,0.08), rgba(16,185,129,0.08)); border:1px solid rgba(37,99,235,0.25); margin-bottom:1.5rem; padding:1.25rem 1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
-        <div>
-            <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">
-                <span style="font-size:1.35rem;">⛪</span>
-                <h3 style="margin:0; font-size:1.2rem;">Church Commissioner Command Center</h3>
-                <span class="badge badge-primary">Your Leadership Role</span>
-            </div>
-            <p style="margin:0; font-size:0.92rem; color:var(--text-muted); max-width:650px;">
-                As the Church Commissioner for <strong>{{ church.name }}</strong>, you manage your congregation's sports teams, register for upcoming seasons, and designate team captains.
-            </p>
-        </div>
-        <div>
-            {% if open_seasons %}
-                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                    {% for s in open_seasons %}
-                        <a href="{% url 'create_team' s.id %}?church_id={{ church.id }}" class="btn btn-accent btn-sm" style="font-weight:700;">
-                            + Register Team in {{ s.name }} &rarr;
-                        </a>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <span class="badge">No active open registrations</span>
-            {% endif %}
-        </div>
-    </div>
-</div>
-{% endif %}
-
-{% if is_church_commish or is_overall_commish %}
-<!-- 1-Click Church Invite Onboarding Widget -->
-<div class="card" style="background:linear-gradient(135deg, rgba(37,99,235,0.08), rgba(245,158,11,0.08)); border:1px solid rgba(37,99,235,0.25); margin-bottom:1.5rem; padding:1.25rem 1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
-        <div style="max-width:620px;">
-            <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">
-                <span style="font-size:1.25rem;">⚡</span>
-                <h3 style="margin:0; font-size:1.15rem;">1-Click Church Commissioner Onboarding Link</h3>
-                <span class="badge badge-primary">Commissioner Tool</span>
-            </div>
-            <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">
-                Share this invite link with congregation members, coaches, or church staff. When they register with this link, they will automatically be affiliated with <strong>{{ church.name }}</strong>.
-            </p>
-        </div>
-        <div style="display:flex; align-items:center; gap:0.5rem; width:100%; max-width:480px;">
-            <input type="text" id="churchInviteUrlInput" value="{{ church_invite_url }}" readonly
-                style="flex:1; padding:0.55rem 0.75rem; font-size:0.85rem; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); font-family:monospace;"
-                onclick="this.select();">
-            <button type="button" class="btn btn-accent" onclick="copyChurchInviteUrl()" style="white-space:nowrap; padding:0.55rem 1rem;">
-                📋 Copy Link
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- Overall League Commissioner Admin Controls -->
-<div class="card" style="background:var(--surface-alt); border:1px solid var(--border); margin-bottom:1.5rem; padding:1.25rem 1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-        <div>
-            <span class="badge badge-danger" style="margin-bottom:0.3rem;">Overall Commissioner Controls</span>
-            <h3 style="margin:0.2rem 0; font-size:1.1rem;">Manage Church Leadership &amp; Dues</h3>
-            <p style="margin:0; font-size:0.88rem; color:var(--text-muted);">
-                Designate the Church Commissioner liaison or update annual league dues status.
-            </p>
-        </div>
-        <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
-            <!-- Assign Commissioner Form -->
-            <form method="post" action="{% url 'assign_church_commissioner' church.id %}" style="display:flex; gap:0.5rem; margin:0; align-items:center;">
-                {% csrf_token %}
-                <select name="commissioner_id" style="padding:0.4rem 0.6rem; font-size:0.85rem; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface);">
-                    <option value="">-- Choose Commissioner --</option>
-                    {% for cand in eligible_commissioners %}
-                        <option value="{{ cand.id }}" {% if church.commissioner_id == cand.id %}selected{% endif %}>
-                            {{ cand.display_name }} ({{ cand.get_role_display }})
-                        </option>
-                    {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-sm btn-secondary">Save Leader</button>
-            </form>
-
-            <!-- Toggle Dues Form -->
-            <form method="post" action="{% url 'toggle_church_dues' church.id %}" style="margin:0;">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm {% if church.dues_paid %}btn-secondary{% else %}btn-accent{% endif %}">
-                    {% if church.dues_paid %}Mark Dues Unpaid{% else %}✓ Mark Dues Paid{% endif %}
-                </button>
-            </form>
-        </div>
-    </div>
-</div>
-{% endif %}
-
+<!-- Top 2-Column Core Overview: Organization Info + Teams -->
 <div class="grid grid-2">
-    <!-- Congregation Info Card -->
     <div class="card">
-        <h2>Congregation &amp; Ministry Info</h2>
-        <p>{{ church.description|default:"Partner congregation in the Church Sports League fellowship." }}</p>
+        <h2>Organization Info</h2>
+        <p>{{ church.description|default:"Participating organization in the SportsBall fellowship." }}</p>
         <ul style="list-style:none; padding:0; line-height:1.8; font-size:0.95rem;">
             {% if church.address %}<li><strong>Facility Address:</strong> {{ church.address }}, {{ church.city }} {{ church.state }}</li>{% endif %}
-            {% if church.pastor_or_contact %}<li><strong>Senior Pastor / Contact:</strong> {{ church.pastor_or_contact }}</li>{% endif %}
-            {% if church.commissioner %}<li><strong>Sports Commissioner:</strong> {{ church.commissioner.display_name }} ({{ church.commissioner.email }})</li>{% endif %}
-            {% if church.contact_email %}<li><strong>Ministry Email:</strong> {{ church.contact_email }}</li>{% endif %}
+            {% if church.pastor_or_contact %}<li><strong>Primary Contact:</strong> {{ church.pastor_or_contact }}</li>{% endif %}
+            {% if church.commissioner %}<li><strong>Organization Commissioner:</strong> {{ church.commissioner.display_name }} ({{ church.commissioner.email }})</li>{% endif %}
+            {% if church.contact_email %}<li><strong>Contact Email:</strong> {{ church.contact_email }}</li>{% endif %}
             {% if church.contact_phone %}<li><strong>Phone:</strong> {{ church.contact_phone }}</li>{% endif %}
             {% if church.website %}<li><strong>Website:</strong> <a href="{{ church.website }}" target="_blank" rel="noopener">{{ church.website }}</a></li>{% endif %}
         </ul>
     </div>
 
-    <!-- Affiliated Teams Card -->
     <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
-            <h2 style="margin:0;">Church Teams ({{ teams.count }})</h2>
-            {% if is_church_commish and open_seasons %}
-                <span class="badge badge-success">Registration Open</span>
-            {% endif %}
+            <h2 style="margin:0;">Teams ({{ teams.count }})</h2>
         </div>
         {% if teams %}
             <div class="table-wrap">
@@ -184,83 +99,39 @@ function copyChurchInviteUrl() {
             </div>
         {% else %}
             <p style="color:var(--text-muted); font-size:0.92rem;">
-                No teams registered for this church yet.
-                {% if is_church_commish and open_seasons %}
-                    Use the command center above to enter a team into an active season!
-                {% endif %}
+                No teams registered for this organization yet.
             </p>
         {% endif %}
     </div>
 </div>
 
-<!-- Multi-Sport Congregation Game Schedule Feed -->
-<div class="card" style="margin-top:1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
-        <div>
-            <h2 style="margin:0; font-size:1.15rem; display:flex; align-items:center; gap:0.4rem;">
-                <span>📅 Our Church Multi-Sport Game Schedule</span>
-            </h2>
-            <p style="margin:0.2rem 0 0; color:var(--text-muted); font-size:0.85rem;">
-                Aggregated games for all {{ church.name }} teams across all sports.
-            </p>
-        </div>
-    </div>
-    {% if church_games %}
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Date &amp; Time</th>
-                        <th>Sport / League</th>
-                        <th>Matchup</th>
-                        <th>Location</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for g in church_games %}
-                    <tr>
-                        <td><strong>{{ g.date|date:"D, M d @ g:i A" }}</strong></td>
-                        <td><span class="badge badge-primary">{{ g.season.league.name }}</span></td>
-                        <td>
-                            <strong {% if g.team1.church == church %}style="color:var(--primary);"{% endif %}>{{ g.team1.name }}</strong>
-                            <span style="color:var(--text-muted); margin:0 0.2rem;">vs</span>
-                            <strong {% if g.team2.church == church %}style="color:var(--primary);"{% endif %}>{{ g.team2.name }}</strong>
-                        </td>
-                        <td>{{ g.location|default:"TBD Field" }}</td>
-                        <td>
-                            {% if g.status == 'in_progress' %}
-                                <span class="badge" style="background:#ef4444; color:#fff;">Live Now</span>
-                            {% elif g.status == 'completed' %}
-                                <span class="badge badge-secondary">Final: {{ g.team1_score }} - {{ g.team2_score }}</span>
-                            {% else %}
-                                <span class="badge badge-success">Scheduled</span>
-                            {% endif %}
-                        </td>
-                        <td style="text-align:right;">
-                            <a href="{% url 'game_detail' g.id %}" class="btn btn-sm btn-secondary">Details</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% else %}
-        <p style="color:var(--text-muted); font-size:0.9rem; margin:0.5rem 0;">No games currently scheduled for this congregation's teams.</p>
-    {% endif %}
-</div>
-
-<!-- Congregation Athletes / Members -->
+<!-- Members Directory with Active Teams & Instant Filter -->
 {% if can_view_members %}
 <div class="card" style="margin-top:1.5rem;">
-    <h2>Congregation Athletes &amp; Members ({{ members.count }})</h2>
-    {% if members %}
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.9rem;">
+        <h2 style="margin:0;">Members (<span id="visibleOrgMembers">{{ member_rows|length }}</span>)</h2>
+        {% if member_rows %}
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="orgMemberSearch" placeholder="Search members..." oninput="filterOrgMembers()"
+                   style="width:200px; padding:0.4rem 0.65rem; font-size:0.85rem;">
+            <select id="orgMemberTeamFilter" onchange="filterOrgMembers()" style="width:auto; min-width:170px; padding:0.4rem 0.65rem; font-size:0.85rem;">
+                <option value="">All Teams</option>
+                <option value="__none__">Unrostered (No Active Team)</option>
+                {% for t in teams %}
+                    <option value="{{ t.id }}">{{ t.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if member_rows %}
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
-                        <th>Athlete</th>
+                        <th>Member</th>
+                        <th>Active Team(s)</th>
                         <th>Role</th>
                         <th>Jersey</th>
                         {% if is_church_commish or is_overall_commish or user.is_league_admin %}
@@ -269,11 +140,23 @@ function copyChurchInviteUrl() {
                     </tr>
                 </thead>
                 <tbody>
-                    {% for m in members %}
-                    <tr>
+                    {% for row in member_rows %}
+                    {% with m=row.user %}
+                    <tr class="org-member-row"
+                        data-search="{{ m.display_name|lower }} {{ m.email|default:m.username|lower }}"
+                        data-team-ids="{{ row.team_ids_csv }}">
                         <td>
                             <a href="{% url 'player_detail' m.id %}"><strong>{{ m.display_name }}</strong></a>
-                            {% if m == church.commissioner %}<span class="badge badge-primary">Commissioner</span>{% endif %}
+                            {% if m == church.commissioner %}<span class="badge badge-primary" style="margin-left:0.25rem;">Commissioner</span>{% endif %}
+                        </td>
+                        <td>
+                            <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">
+                                {% for t in row.active_teams %}
+                                    <a href="{% url 'team_detail' t.id %}" class="badge badge-primary">{{ t.name }}</a>
+                                {% empty %}
+                                    <span style="color:var(--text-muted); font-size:0.84rem;">&mdash;</span>
+                                {% endfor %}
+                            </div>
                         </td>
                         <td>{{ m.get_role_display }}</td>
                         <td>{% if m.jersey_number %}#{{ m.jersey_number }}{% else %}-{% endif %}</td>
@@ -287,19 +170,78 @@ function copyChurchInviteUrl() {
                         </td>
                         {% endif %}
                     </tr>
+                    {% endwith %}
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+        <p id="noOrgMemberMatches" style="display:none; color:var(--text-muted); margin:0.75rem 0 0;">No members match your current filters.</p>
     {% else %}
-        <p style="color:var(--text-muted);">No registered members affiliated with this church yet.</p>
+        <p style="color:var(--text-muted);">No registered members affiliated with this organization yet.</p>
     {% endif %}
 </div>
 {% else %}
 <div class="card" style="margin-top:1.5rem; background:var(--surface-alt); text-align:center; padding:1.5rem;">
     <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
-        🔒 Internal congregation member directory is private to members of this church and league administration.
+        🔒 Internal member directory is private to members of this organization and league administration.
     </p>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function copyChurchInviteUrl(url) {
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            alert('✓ Organization onboarding invite link copied to clipboard!');
+        }).catch(() => {
+            prompt('Copy Organization Invite Link:', url);
+        });
+    } else {
+        prompt('Copy Organization Invite Link:', url);
+    }
+}
+
+function filterOrgMembers() {
+    const q = (document.getElementById('orgMemberSearch').value || '').trim().toLowerCase();
+    const teamVal = document.getElementById('orgMemberTeamFilter').value;
+    const rows = document.querySelectorAll('.org-member-row');
+    let visible = 0;
+
+    rows.forEach(row => {
+        const search = row.dataset.search || '';
+        const teamIds = (row.dataset.teamIds || '').split(',').filter(Boolean);
+
+        const matchesQ = !q || search.includes(q);
+        let matchesTeam = true;
+        if (teamVal === '__none__') {
+            matchesTeam = teamIds.length === 0;
+        } else if (teamVal) {
+            matchesTeam = teamIds.includes(String(teamVal));
+        }
+
+        if (matchesQ && matchesTeam) {
+            row.style.display = '';
+            visible++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+
+    const countEl = document.getElementById('visibleOrgMembers');
+    if (countEl) countEl.textContent = visible;
+    const emptyEl = document.getElementById('noOrgMemberMatches');
+    if (emptyEl) emptyEl.style.display = visible === 0 ? 'block' : 'none';
+}
+
+document.addEventListener('click', function(e) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        if (!menu.contains(e.target)) {
+            menu.removeAttribute('open');
+        }
+    });
+});
+</script>
 {% endblock %}

@@ -43,4 +43,10 @@ urlpatterns = [
     path('profile/audio-studio/<int:track_id>/adopt/', views.AudioAdoptJukeboxView.as_view(), name='audio_adopt_jukebox'),
     path('profile/audio-studio/<int:track_id>/veto/', views.AudioVetoView.as_view(), name='audio_veto'),
     path('profile/audio-studio/<int:track_id>/delete/', views.AudioDeleteView.as_view(), name='audio_delete'),
+
+    # Commissioner-Only Scoped Role Manager
+    path('roles/', views.ManageRolesView.as_view(), name='manage_roles'),
+    path('roles/grant/', views.GrantRoleView.as_view(), name='grant_role'),
+    path('roles/<int:assignment_id>/revoke/', views.RevokeRoleView.as_view(), name='revoke_role'),
+    path('roles/move-team/', views.MovePlayerTeamView.as_view(), name='move_player_team'),
 ]

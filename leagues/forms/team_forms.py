@@ -11,6 +11,12 @@ class TeamForm(forms.ModelForm):
     class Meta:
         model = Team
         fields = ['name', 'church', 'captain', 'team_color']
+        labels = {
+            'church': 'Organization',
+        }
+        help_texts = {
+            'church': '',
+        }
         widgets = {
             'team_color': forms.TextInput(attrs={'placeholder': 'e.g. Royal Blue'}),
         }
@@ -31,6 +37,14 @@ class TeamForm(forms.ModelForm):
             self.fields['captain'].queryset = CustomUser.objects.filter(
                 role__in=['coach', 'player', 'church_admin', 'admin']
             ).distinct()
+
+        if self.instance and self.instance.pk:
+            self.fields['captain'].queryset = (
+                CustomUser.objects
+                .filter(Q(teams=self.instance) | Q(id=self.instance.captain_id))
+                .distinct()
+                .order_by('first_name', 'last_name', 'username')
+            )
 
 
 class SeasonRegistrationForm(forms.ModelForm):

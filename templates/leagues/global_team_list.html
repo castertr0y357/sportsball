@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}Teams Directory | SportsBall{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+            <h1 style="margin:0;">Teams Directory</h1>
+            <span id="teamCountBadge" class="badge badge-primary" style="font-size:0.85rem;">{{ teams|length }}</span>
+        </div>
+        <p style="margin:0.25rem 0 0; color:var(--text-muted);">All teams across every sport, league, and season.</p>
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <a href="{% url 'league_list' %}" class="btn btn-secondary">Leagues &amp; Seasons</a>
+        {% if user.is_league_admin %}
+            <a href="{% url 'church_list' %}" class="btn btn-secondary">Organizations</a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Instant Client-Side Filter Bar -->
+<div class="card" style="margin-bottom:1.25rem; padding:1rem 1.25rem;">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:0.75rem; align-items:end;">
+        <div>
+            <label for="teamSearch" style="display:block; font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:0.3rem;">Search</label>
+            <input type="text" id="teamSearch" placeholder="Search team, captain, or org..."
+                   style="width:100%; margin:0; padding:0.45rem 0.7rem; font-size:0.9rem;">
+        </div>
+        <div>
+            <label for="sportFilter" style="display:block; font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:0.3rem;">Sport</label>
+            <select id="sportFilter" style="width:100%; margin:0; padding:0.45rem 0.7rem; font-size:0.9rem;">
+                <option value="">All Sports</option>
+                {% for sport_code, sport_label in sports %}
+                    <option value="{{ sport_code }}">{{ sport_label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="orgFilter" style="display:block; font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:0.3rem;">Organization</label>
+            <select id="orgFilter" style="width:100%; margin:0; padding:0.45rem 0.7rem; font-size:0.9rem;">
+                <option value="">All Organizations</option>
+                {% if has_community_teams %}
+                    <option value="__community__">Community / Multi-Org</option>
+                {% endif %}
+                {% for org in churches %}
+                    <option value="{{ org.id }}">{{ org.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="seasonFilter" style="display:block; font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:0.3rem;">Season</label>
+            <select id="seasonFilter" style="width:100%; margin:0; padding:0.45rem 0.7rem; font-size:0.9rem;">
+                <option value="">All Seasons</option>
+                {% for s in seasons %}
+                    <option value="{{ s.id }}">{{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; justify-content:flex-start;">
+            <button type="button" id="clearTeamFilters" class="btn btn-secondary" style="padding:0.45rem 0.9rem; font-size:0.88rem;">
+                Clear Filters
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Teams Table -->
+<div class="card">
+    {% if teams %}
+        <div class="table-wrap" style="overflow-x:auto;">
+            <table id="globalTeamsTable">
+                <thead>
+                    <tr>
+                        <th style="white-space:nowrap;">Team</th>
+                        <th style="white-space:nowrap;">Sport</th>
+                        <th style="white-space:nowrap;">Season</th>
+                        <th style="white-space:nowrap;">Organization</th>
+                        <th style="white-space:nowrap;">Captain</th>
+                        <th style="white-space:nowrap;">Roster</th>
+                        {% if user.is_league_admin or user.is_church_commissioner %}
+                        <th style="white-space:nowrap;">Dues</th>
+                        {% endif %}
+                        {% if show_actions_col %}
+                        <th data-no-sort style="text-align:right; white-space:nowrap;">Actions</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for team in teams %}
+                    <tr class="global-team-row"
+                        data-search="{{ team.name|lower }} {{ team.captain.display_name|lower }} {{ team.church.name|default:'community multi-org'|lower }} {{ team.season.league.name|lower }} {{ team.season.league.get_sport_display|lower }}"
+                        data-sport="{{ team.season.league.sport }}"
+                        data-org="{% if team.church_id %}{{ team.church_id }}{% else %}__community__{% endif %}"
+                        data-season="{{ team.season_id }}">
+                        <td>
+                            <a href="{% url 'team_detail' team.id %}"><strong>{{ team.name }}</strong></a>
+                        </td>
+                        <td>
+                            <span class="badge badge-primary" title="{{ team.season.league.name }}">{{ team.season.league.get_sport_display }}</span>
+                        </td>
+                        <td>
+                            <a href="{% url 'season_detail' team.season_id %}">{{ team.season.name }}</a>
+                        </td>
+                        <td>
+                            {% if team.church %}
+                                <a href="{% url 'church_detail' team.church_id %}">{{ team.church.name }}</a>
+                            {% else %}
+                                <span style="color:var(--text-muted);">Community / Multi-Org</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ team.captain.display_name }}</td>
+                        <td style="white-space:nowrap;">{{ team.players.count }} / {{ team.season.max_roster_size }}</td>
+                        {% if user.is_league_admin or user.is_church_commissioner %}
+                        <td style="white-space:nowrap;">
+                            {% if team.dues_paid %}
+                                <span class="badge badge-success" style="white-space:nowrap;">&#10003; Paid</span>
+                            {% else %}
+                                <span class="badge badge-warning" style="white-space:nowrap;">Pending</span>
+                            {% endif %}
+                        </td>
+                        {% endif %}
+                        {% if show_actions_col %}
+                        <td style="text-align:right;">
+                            {% if user.is_league_admin or user == team.captain or team.church and user == team.church.commissioner %}
+                            <details class="org-kebab-menu" style="position:relative; display:inline-block;">
+                                <summary aria-label="Team actions" title="More actions"
+                                         style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                    &#8942;
+                                </summary>
+                                <div style="position:absolute; right:0; top:100%; z-index:30; min-width:190px; text-align:left; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                    <a href="{% url 'edit_team' team.id %}?next={{ request.path }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                        Edit Team
+                                    </a>
+                                    <a href="{% url 'team_safety_roster' team.id %}" target="_blank" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                        Safety Roster
+                                    </a>
+                                    {% if user.is_league_admin %}
+                                    <form method="post" action="{% url 'toggle_team_dues' team.id %}" style="margin:0;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                            {% if team.dues_paid %}Mark Dues Unpaid{% else %}&#10003; Mark Dues Paid{% endif %}
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            </details>
+                            {% endif %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p id="noTeamsMatchRow" style="display:none; color:var(--text-muted); margin:1rem 0 0; text-align:center;">
+            No teams match your current filters.
+        </p>
+    {% else %}
+        <p style="color:var(--text-muted); margin:0;">No teams have been created yet.</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    const searchInput = document.getElementById('teamSearch');
+    const sportFilter = document.getElementById('sportFilter');
+    const orgFilter = document.getElementById('orgFilter');
+    const seasonFilter = document.getElementById('seasonFilter');
+    const clearBtn = document.getElementById('clearTeamFilters');
+    const countBadge = document.getElementById('teamCountBadge');
+    const emptyMsg = document.getElementById('noTeamsMatchRow');
+    const rows = document.querySelectorAll('.global-team-row');
+
+    function filterGlobalTeams() {
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        const sportVal = sportFilter ? sportFilter.value : '';
+        const orgVal = orgFilter ? orgFilter.value : '';
+        const seasonVal = seasonFilter ? seasonFilter.value : '';
+
+        let visible = 0;
+        rows.forEach(function(row) {
+            const matchSearch = !q || (row.dataset.search || '').includes(q);
+            const matchSport = !sportVal || row.dataset.sport === sportVal;
+            const matchOrg = !orgVal || row.dataset.org === orgVal;
+            const matchSeason = !seasonVal || row.dataset.season === seasonVal;
+
+            if (matchSearch && matchSport && matchOrg && matchSeason) {
+                row.style.display = '';
+                visible++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        if (countBadge) countBadge.textContent = visible;
+        if (emptyMsg) emptyMsg.style.display = visible === 0 ? 'block' : 'none';
+    }
+
+    if (searchInput) searchInput.addEventListener('input', filterGlobalTeams);
+    if (sportFilter) sportFilter.addEventListener('change', filterGlobalTeams);
+    if (orgFilter) orgFilter.addEventListener('change', filterGlobalTeams);
+    if (seasonFilter) seasonFilter.addEventListener('change', filterGlobalTeams);
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function() {
+            if (searchInput) searchInput.value = '';
+            if (sportFilter) sportFilter.value = '';
+            if (orgFilter) orgFilter.value = '';
+            if (seasonFilter) seasonFilter.value = '';
+            filterGlobalTeams();
+        });
+    }
+
+    document.addEventListener('click', function(e) {
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+            if (!menu.contains(e.target)) {
+                menu.removeAttribute('open');
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

@@ -11,12 +11,99 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import ListView, DetailView, View
-from leagues.models import Team, Season, Game, SeasonRegistration, GameLineupEntry
+from leagues.models import League, Team, Season, Game, SeasonRegistration, GameLineupEntry
 from leagues.forms import TeamForm
 from leagues.views.mixins import TeamCoachRequiredMixin, JsonResponseMixin
 from leagues.services.calendar_feed import generate_ics_feed
-from users.models import CustomUser
+from users.models import CustomUser, UserRoleAssignment
+
+
+def _sync_team_captain_roles(team: Team, old_captain_id: int | None, assigned_by=None) -> None:
+    """Keep scoped Head Coach / Captain role assignments aligned with Team.captain."""
+    if old_captain_id and old_captain_id != team.captain_id:
+        UserRoleAssignment.objects.filter(
+            user_id=old_captain_id,
+            role='coach',
+            team=team,
+            is_active=True,
+        ).update(is_active=False)
+
+    if team.captain_id:
+        exists = UserRoleAssignment.objects.filter(
+            user_id=team.captain_id,
+            role='coach',
+            team=team,
+            is_active=True,
+        ).exists()
+        if not exists:
+            UserRoleAssignment.objects.create(
+                user=team.captain,
+                role='coach',
+                league=team.league,
+                season=team.season,
+                team=team,
+                church=team.church,
+                granted_by=assigned_by,
+                is_active=True,
+            )
+        if team.captain.role == 'player':
+            team.captain.role = 'coach'
+            team.captain.save(update_fields=['role'])
+
+
+class GlobalTeamListView(ListView):
+    """Global directory of all teams across sports, leagues, seasons, and organizations."""
+    model = Team
+    template_name = 'leagues/global_team_list.html'
+    context_object_name = 'teams'
+
+    def get_queryset(self):
+        return (
+            Team.objects
+            .select_related('league', 'season', 'season__league', 'church', 'church__commissioner', 'captain')
+            .prefetch_related('players')
+            .order_by('season__league__sport', 'season__name', 'name')
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        teams_list = list(context['teams'])
+        seen_sports = {}
+        seen_churches = {}
+        seen_seasons = {}
+        has_community_teams = False
+
+        for team in teams_list:
+            lg = team.season.league
+            if lg.sport not in seen_sports:
+                seen_sports[lg.sport] = lg.get_sport_display()
+            if team.church_id:
+                if team.church_id not in seen_churches:
+                    seen_churches[team.church_id] = team.church
+            else:
+                has_community_teams = True
+            if team.season_id not in seen_seasons:
+                seen_seasons[team.season_id] = team.season
+
+        context['sports'] = sorted(seen_sports.items(), key=lambda item: item[1])
+        context['churches'] = sorted(seen_churches.values(), key=lambda c: c.name.lower())
+        context['has_community_teams'] = has_community_teams
+        context['seasons'] = sorted(
+            seen_seasons.values(),
+            key=lambda s: (not s.current, -(s.start_date.toordinal() if s.start_date else 0), s.name.lower()),
+        )
+        user = self.request.user
+        context['show_actions_col'] = bool(
+            user.is_authenticated and (
+                user.is_league_admin
+                or user.is_church_commissioner
+                or getattr(user, 'role', '') == 'coach'
+                or user.captained_teams.exists()
+            )
+        )
+        return context
 
 
 class TeamListView(ListView):
@@ -84,6 +171,7 @@ class TeamCreateView(LoginRequiredMixin, View):
                         'waiver_agreed': team.captain.waiver_signed,
                     }
                 )
+            _sync_team_captain_roles(team, old_captain_id=None, assigned_by=user)
             messages.success(request, f"Team '{team.name}' registered successfully! The Team Captain can now invite players.")
             return redirect('team_detail', team_id=team.id)
 
@@ -101,6 +189,71 @@ class TeamCreateView(LoginRequiredMixin, View):
             if target:
                 return target
         return user.managed_churches.first() or user.church
+
+
+class TeamUpdateView(LoginRequiredMixin, View):
+    """Allows team captains and commissioners to edit team details."""
+
+    def _get_team_and_check_perm(self, request, team_id: int):
+        team = get_object_or_404(
+            Team.objects.select_related('league', 'season', 'church', 'captain'),
+            id=team_id,
+        )
+        user = request.user
+        is_commish = (
+            user.is_league_admin
+            or user.is_overall_commissioner
+            or user.can_manage_league(team.league)
+            or (team.church and user.can_manage_church(team.church))
+        )
+        is_captain = team.captain_id == user.id
+        return team, is_commish, is_captain
+
+    def _build_form(self, request, team: Team, is_commish: bool, data=None):
+        form = TeamForm(data, instance=team, user=request.user, target_church=team.church)
+        if not is_commish:
+            form.fields.pop('church', None)
+            form.fields.pop('captain', None)
+        return form
+
+    def get(self, request, team_id: int):
+        team, is_commish, is_captain = self._get_team_and_check_perm(request, team_id)
+        if not (is_commish or is_captain):
+            messages.error(request, "Only team captains or commissioners can edit this team.")
+            return redirect('team_detail', team_id=team.id)
+
+        form = self._build_form(request, team, is_commish)
+        next_url = request.GET.get('next', '')
+        return render(request, 'leagues/edit_team.html', {
+            'form': form,
+            'team': team,
+            'next_url': next_url,
+        })
+
+    def post(self, request, team_id: int):
+        team, is_commish, is_captain = self._get_team_and_check_perm(request, team_id)
+        if not (is_commish or is_captain):
+            messages.error(request, "Only team captains or commissioners can edit this team.")
+            return redirect('team_detail', team_id=team.id)
+
+        old_captain_id = team.captain_id
+        form = self._build_form(request, team, is_commish, data=request.POST)
+        next_url = request.POST.get('next', '')
+        if form.is_valid():
+            team = form.save()
+            if team.captain_id:
+                team.players.add(team.captain)
+            _sync_team_captain_roles(team, old_captain_id=old_captain_id, assigned_by=request.user)
+            messages.success(request, f"Updated team '{team.name}'.")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
+            return redirect('team_detail', team_id=team.id)
+
+        return render(request, 'leagues/edit_team.html', {
+            'form': form,
+            'team': team,
+            'next_url': next_url,
+        })
 
 
 class TeamDetailView(DetailView):
@@ -128,8 +281,12 @@ class TeamDetailView(DetailView):
 
         available_church_members = []
         if is_captain_or_admin and team.church:
+            rostered_in_season_ids = [
+                pid for pid in Team.objects.filter(season=team.season).values_list('players__id', flat=True)
+                if pid is not None
+            ]
             available_church_members = list(
-                team.church.members.exclude(id__in=team.players.values_list('id', flat=True)).order_by('first_name', 'last_name')
+                team.church.members.exclude(id__in=rostered_in_season_ids).order_by('first_name', 'last_name')
             )
 
         context.update({
@@ -182,6 +339,22 @@ class ManageRosterPlayerView(TeamCoachRequiredMixin, View):
                     'gender': player.gender,
                 })
             messages.success(request, f"Updated roster profile for {player.display_name}.")
+
+        elif action == 'bulk_update_jerseys':
+            updated_count = 0
+            for player in team.players.all():
+                raw_val = (request.POST.get(f'jersey_{player.id}') or '').strip()
+                if raw_val == '':
+                    new_jersey = None
+                elif raw_val.isdigit():
+                    new_jersey = int(raw_val)
+                else:
+                    continue
+                if player.jersey_number != new_jersey:
+                    player.jersey_number = new_jersey
+                    player.save(update_fields=['jersey_number'])
+                    updated_count += 1
+            messages.success(request, "Roster jersey numbers saved.")
 
         elif action == 'remove_player':
             player_id = request.POST.get('player_id')

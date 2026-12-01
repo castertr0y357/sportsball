@@ -29,6 +29,7 @@ class Church(models.Model):
         default=False,
         help_text="Has the church paid annual/season league affiliation dues?"
     )
+    is_active = models.BooleanField(default=True, db_index=True)
     invite_code = models.CharField(
         max_length=32,
         unique=True,

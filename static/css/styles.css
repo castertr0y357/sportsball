@@ -654,7 +654,7 @@ a:hover {
 }
 
 .container {
-  max-width: 1200px;
+  max-width: 1440px;
   margin: 1.75rem auto;
   padding: 0 1.25rem;
   width: 100%;
@@ -985,7 +985,7 @@ body.sidebar-collapsed .app-content-wrapper {
 }
 
 .emergency-banner-content {
-  max-width: 1200px;
+  max-width: 1440px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -1131,4 +1131,39 @@ body.sidebar-collapsed .app-content-wrapper {
   border-radius: 4px;
   font-size: 0.75rem;
   font-weight: 700;
+}
+
+.sortable-th {
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.sortable-th:hover {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.sort-indicator {
+  margin-left: 0.3rem;
+  font-size: 0.7rem;
+  opacity: 0.55;
+  display: inline-block;
+}
+
+.sortable-th[data-sort-dir] .sort-indicator {
+  opacity: 1;
+  color: var(--primary);
+}
+
+/* Desktop-only scrollable split panels (Team Detail roster & schedule) */
+@media (min-width: 900px) {
+  .team-panel-scroll {
+    max-height: 65vh;
+    overflow-y: auto;
+  }
+  .team-panel-scroll thead th {
+    position: sticky;
+    top: 0;
+    background: var(--surface-alt, var(--surface));
+    z-index: 2;
+  }
 }

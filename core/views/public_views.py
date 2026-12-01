@@ -3,7 +3,7 @@ Class-Based Views for Home Dashboard, Announcements, and Church Partner Director
 """
 
 from __future__ import annotations
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -17,7 +17,7 @@ from django.views.generic import View, ListView, DetailView, CreateView
 from core.models import Church, Announcement
 from core.forms import ChurchForm, AnnouncementForm
 from leagues.models import League, Season, Game, Team, GameOfficialAssignment, LeagueVenue
-from users.models import CustomUser
+from users.models import CustomUser, UserRoleAssignment
 from core.services.notifications import send_discord_notification, send_twilio_sms
 
 
@@ -159,12 +159,28 @@ class HomeView(View):
         executive_stats = None
         if request.user.is_authenticated and (request.user.is_overall_commissioner or request.user.is_league_admin):
             executive_stats = {
-                'total_players': CustomUser.objects.count(),
-                'active_teams': Team.objects.count(),
-                'total_churches': Church.objects.count(),
-                'pending_scores_count': Game.objects.filter(status='pending_confirmation').count(),
-                'open_sub_count': GameOfficialAssignment.objects.filter(status='declined', game__date__gte=now).count(),
+                'churches_count': Church.objects.count(),
+                'active_seasons_count': active_seasons.count(),
+                'unpaid_teams_count': Team.objects.filter(dues_paid=False).count(),
+                'rainouts_today': Game.objects.filter(status='postponed', date__date=now.date()).count(),
+                'pending_waivers_count': CustomUser.objects.filter(waiver_signed=False, is_active=True).count(),
+                'disputed_scores_count': Game.objects.filter(status='disputed').count(),
             }
+
+        today_first_game = today_games.first()
+        today_game_is_participant = False
+        today_game_show_gamecast = False
+        if today_first_game:
+            today_game_show_gamecast = now >= (today_first_game.date - timedelta(minutes=30))
+            if request.user.is_authenticated:
+                today_game_is_participant = (
+                    request.user.can_record_scores or
+                    request.user.is_league_admin or
+                    today_first_game.team1.captain_id == request.user.id or
+                    today_first_game.team2.captain_id == request.user.id or
+                    today_first_game.team1.players.filter(id=request.user.id).exists() or
+                    today_first_game.team2.players.filter(id=request.user.id).exists()
+                )
 
         return render(request, 'core/home.html', {
             'urgent_alerts': urgent_alerts,
@@ -173,6 +189,11 @@ class HomeView(View):
             'active_seasons': active_seasons,
             'live_games': live_games,
             'today_games': today_games,
+            'today_first_game': today_first_game,
+            'today_game_is_participant': today_game_is_participant,
+            'today_game_show_gamecast': today_game_show_gamecast,
+            'churches_count': Church.objects.count(),
+            'leagues_count': League.objects.count(),
             'my_next_game': my_next_game,
             'my_next_game_rsvp': my_next_game_rsvp,
             'my_team': my_team,
@@ -230,20 +251,20 @@ class ChurchListView(View):
             messages.info(request, "The master church directory is reserved for league commissioners. Here is your congregation hub.")
             return redirect('my_church')
 
-        churches = Church.objects.select_related('commissioner').prefetch_related('teams', 'members').all()
+        churches = Church.objects.select_related('commissioner').prefetch_related('teams', 'members').order_by('-is_active', 'name')
         return render(request, 'core/church_list.html', {'churches': churches})
 
 
 class ChurchDetailView(View):
-    """Congregation hub displaying registered church teams, roster members, and upcoming matches."""
+    """Organization hub displaying registered teams, info, and searchable/filterable members."""
 
     def get(self, request, church_id: int):
         church = get_object_or_404(
-            Church.objects.select_related('commissioner').prefetch_related('members'),
+            Church.objects.select_related('commissioner'),
             id=church_id
         )
         teams = church.teams.select_related('league', 'season', 'captain').prefetch_related('players').all()
-        members = church.members.all()
+        members = church.members.prefetch_related('teams__season__league').order_by('last_name', 'first_name')
 
         is_church_commish = (
             request.user.is_authenticated and
@@ -255,10 +276,6 @@ class ChurchDetailView(View):
         )
 
         open_seasons = Season.objects.filter(registration_open=True, current=True).select_related('league')
-        eligible_commissioners = CustomUser.objects.filter(
-            Q(church=church) | Q(role__in=['admin', 'committee', 'church_admin', 'coach'])
-        ).distinct().order_by('first_name', 'last_name')
-
         can_view_members = (
             request.user.is_authenticated and (
                 is_church_commish or
@@ -268,23 +285,58 @@ class ChurchDetailView(View):
             )
         )
 
+        member_rows = []
+        if can_view_members:
+            for m in members:
+                active_teams = [t for t in m.teams.all() if t.season_id and t.season.current]
+                member_rows.append({
+                    'user': m,
+                    'active_teams': active_teams,
+                    'team_ids_csv': ','.join(str(t.id) for t in active_teams),
+                })
+
         church_invite_url = church.get_invite_url(request)
-        church_games = Game.objects.filter(
-            Q(team1__church=church) | Q(team2__church=church)
-        ).select_related('team1', 'team2', 'season__league').order_by('date')[:15]
 
         return render(request, 'core/church_detail.html', {
             'church': church,
             'teams': teams,
             'members': members,
+            'member_rows': member_rows,
             'is_church_commish': is_church_commish,
             'is_overall_commish': is_overall_commish,
             'can_view_members': can_view_members,
             'open_seasons': open_seasons,
-            'eligible_commissioners': eligible_commissioners,
             'church_invite_url': church_invite_url,
-            'church_games': church_games,
         })
+
+
+def _sync_church_commissioner_roles(church, old_commish, new_commish, granted_by):
+    """Auto-grants church_admin role to new commissioner and revokes from previous commissioner."""
+    if old_commish and (not new_commish or old_commish.id != new_commish.id):
+        UserRoleAssignment.objects.filter(
+            user=old_commish, role='church_admin', church=church, is_active=True
+        ).update(is_active=False)
+        if (
+            old_commish.role == 'church_admin'
+            and not old_commish.managed_churches.exclude(id=church.id).exists()
+            and not UserRoleAssignment.objects.filter(
+                user=old_commish, role='church_admin', is_active=True
+            ).exists()
+        ):
+            old_commish.role = 'player'
+            old_commish.save(update_fields=['role'])
+
+    if new_commish:
+        UserRoleAssignment.objects.get_or_create(
+            user=new_commish,
+            role='church_admin',
+            church=church,
+            is_active=True,
+            defaults={'granted_by': granted_by},
+        )
+        if new_commish.role in ('player', 'coach'):
+            new_commish.role = 'church_admin'
+            new_commish.save(update_fields=['role'])
 
 
 class AssignChurchCommissionerView(LoginRequiredMixin, View):
@@ -296,18 +348,18 @@ class AssignChurchCommissionerView(LoginRequiredMixin, View):
             messages.error(request, "Only Overall Commissioners can assign Church Commissioners.")
             return redirect('church_detail', church_id=church.id)
 
+        old_commish = church.commissioner
         user_id = request.POST.get('commissioner_id')
         if user_id:
             new_commish = get_object_or_404(CustomUser, id=user_id)
             church.commissioner = new_commish
             church.save(update_fields=['commissioner'])
-            if new_commish.role in ('player', 'coach'):
-                new_commish.role = 'church_admin'
-                new_commish.save(update_fields=['role'])
-            messages.success(request, f"{new_commish.display_name} is now the Church Commissioner for {church.name}!")
+            _sync_church_commissioner_roles(church, old_commish, new_commish, request.user)
+            messages.success(request, f"{new_commish.display_name} is now the Organization Commissioner for {church.name}!")
         else:
             church.commissioner = None
             church.save(update_fields=['commissioner'])
+            _sync_church_commissioner_roles(church, old_commish, None, request.user)
             messages.info(request, f"Removed designated commissioner for {church.name}.")
 
         return redirect('church_detail', church_id=church.id)
@@ -327,6 +379,64 @@ class ToggleChurchDuesView(LoginRequiredMixin, View):
         status_label = "Paid / Current" if church.dues_paid else "Pending / Unpaid"
         messages.success(request, f"Updated {church.name} league dues to: {status_label}")
         return redirect('church_detail', church_id=church.id)
+
+
+class EditChurchView(LoginRequiredMixin, View):
+    """Allows League Commissioners or the Organization Commissioner to edit organization info."""
+
+    def get(self, request, church_id: int):
+        church = get_object_or_404(Church, id=church_id)
+        if not (request.user.is_league_admin or request.user.can_manage_church(church)):
+            messages.error(request, "You do not have permission to edit this organization.")
+            return redirect('church_detail', church_id=church.id)
+        form = ChurchForm(instance=church)
+        return render(request, 'core/church_form.html', {'form': form, 'church': church, 'is_edit': True})
+
+    def post(self, request, church_id: int):
+        church = get_object_or_404(Church, id=church_id)
+        if not (request.user.is_league_admin or request.user.can_manage_church(church)):
+            messages.error(request, "You do not have permission to edit this organization.")
+            return redirect('church_detail', church_id=church.id)
+        old_commish = church.commissioner
+        form = ChurchForm(request.POST, instance=church)
+        if form.is_valid():
+            updated_church = form.save()
+            if 'commissioner' in form.fields:
+                _sync_church_commissioner_roles(
+                    updated_church, old_commish, updated_church.commissioner, request.user
+                )
+            messages.success(request, f"Updated organization details for {updated_church.name}.")
+            return redirect('church_detail', church_id=updated_church.id)
+        return render(request, 'core/church_form.html', {'form': form, 'church': church, 'is_edit': True})
+
+
+class ToggleChurchActiveView(LoginRequiredMixin, View):
+    """Allows League/Overall Commissioners to mark an organization inactive or reactivate it."""
+
+    def post(self, request, church_id: int):
+        church = get_object_or_404(Church, id=church_id)
+        if not request.user.is_league_admin:
+            messages.error(request, "Only League Commissioners can change organization active status.")
+            return redirect('church_list')
+        church.is_active = not church.is_active
+        church.save(update_fields=['is_active'])
+        state_msg = "reactivated" if church.is_active else "marked inactive"
+        messages.success(request, f"{church.name} has been {state_msg}.")
+        return redirect('church_list')
+
+
+class DeleteChurchView(LoginRequiredMixin, View):
+    """Allows Overall Commissioners to delete an organization."""
+
+    def post(self, request, church_id: int):
+        church = get_object_or_404(Church, id=church_id)
+        if not request.user.is_overall_commissioner:
+            messages.error(request, "Only Overall Commissioners can delete an organization.")
+            return redirect('church_list')
+        name = church.name
+        church.delete()
+        messages.success(request, f"Deleted organization '{name}'.")
+        return redirect('church_list')
 
 
 class CreateChurchView(LoginRequiredMixin, View):
@@ -469,6 +579,9 @@ church_detail = ChurchDetailView.as_view()
 create_church = CreateChurchView.as_view()
 assign_church_commissioner = AssignChurchCommissionerView.as_view()
 toggle_church_dues = ToggleChurchDuesView.as_view()
+edit_church = EditChurchView.as_view()
+toggle_church_active = ToggleChurchActiveView.as_view()
+delete_church = DeleteChurchView.as_view()
 announcement_list = AnnouncementListView.as_view()
 create_announcement = CreateAnnouncementView.as_view()
 join_church_by_invite = JoinChurchByInviteView.as_view()

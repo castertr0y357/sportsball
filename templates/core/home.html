@@ -86,7 +86,7 @@
     </div>
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:0.75rem;">
         <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Partner Churches</div>
+            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Organizations</div>
             <div style="font-size:1.3rem; font-weight:800; color:#fff;">{{ executive_stats.churches_count }}</div>
         </div>
         <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
@@ -258,15 +258,8 @@
             Welcome back, {{ user.display_name }}!
         </h1>
         <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
-            Rec League Hub &bull; {{ churches_count }} Partner Churches &bull; {{ leagues_count }} Active Sports Ministries
+            Rec League Hub &bull; {{ churches_count }} Organizations &bull; {{ leagues_count }} Active Leagues
         </p>
-    </div>
-    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-        <a href="{% url 'user_calendar_ics' %}" class="btn btn-secondary" title="Sync all your games to Apple Calendar / Google Calendar">
-            📅 My Games (.ics)
-        </a>
-        <a href="{% url 'league_list' %}" class="btn btn-secondary">Browse Leagues</a>
-        <a href="{% url 'leaderboard' %}" class="btn btn-secondary">Stat Leaderboards</a>
     </div>
 </div>
 
@@ -317,12 +310,16 @@
             </div>
             <div>
                 {% if user.can_record_scores %}
-                    <a href="{% url 'dugout_console' today_games.first.id %}" class="btn btn-accent">
+                    <a href="{% url 'dugout_console' today_first_game.id %}" class="btn btn-accent">
                         Score Today's Game &rarr;
                     </a>
-                {% else %}
-                    <a href="{% url 'game_detail' today_games.first.id %}" class="btn btn-secondary">
+                {% elif today_game_is_participant %}
+                    <a href="{% url 'game_detail' today_first_game.id %}" class="btn btn-secondary">
                         View Game Details &rarr;
+                    </a>
+                {% elif today_game_show_gamecast %}
+                    <a href="{% url 'gamecast' today_first_game.id %}" class="btn btn-secondary">
+                        📡 Watch GameCast &rarr;
                     </a>
                 {% endif %}
             </div>
@@ -331,7 +328,7 @@
 {% endif %}
 
 <!-- Personalized Next Game Highlight -->
-{% if my_next_game and not live_games and not today_games %}
+{% if my_next_game and not live_games %}
 <div class="card" style="margin-bottom:1.5rem; background:var(--surface-alt); border:1px solid var(--border); padding:1rem 1.25rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
         <div style="display:flex; align-items:center; gap:0.75rem;">
@@ -421,14 +418,14 @@
                             <td>{{ s.name }}</td>
                             <td>
                                 {% if s.registration_open %}
-                                    <span class="badge badge-success">Registration Open</span>
+                                    <span class="badge badge-success" style="white-space:nowrap;">Open</span>
                                 {% else %}
-                                    <span class="badge">In Season</span>
+                                    <span class="badge" style="white-space:nowrap;">In Season</span>
                                 {% endif %}
                             </td>
-                            <td style="text-align:right;">
-                                <a href="{% url 'season_detail' s.id %}" class="btn btn-sm btn-secondary">
-                                    Standings &amp; Schedule
+                            <td style="text-align:right; white-space:nowrap;">
+                                <a href="{% url 'season_detail' s.id %}" class="btn btn-sm btn-secondary" style="white-space:nowrap;">
+                                    Standings &rarr;
                                 </a>
                             </td>
                         </tr>
@@ -553,10 +550,6 @@
     </div>
 </div>
 
-{% block extra_js %}
-<script src="{% static 'js/pages/home.js' %}"></script>
-{% endblock %}
-
 {% else %}
 <!-- Non-Rostered Member View (Clean Active Seasons Card without Schedule Clutter) -->
 <div class="card" style="margin-bottom:1.5rem;">
@@ -659,8 +652,7 @@
         Because running a league shouldn't require a master's degree.
     </p>
     <p style="max-width:640px; margin:0 auto 1.5rem; font-size:0.95rem; color:var(--text-muted); line-height:1.6;">
-        A simplified sports league platform and Progressive Web App for church and rec fellowships.
-        Enjoy 1-tap dugout scorekeeping, custom walk-up music for players, and real-time public gamecasts.
+        A simple sports league platform for church and community fellowships. Manage rosters, schedules, standings, and rainout alerts in one place.
     </p>
     <div style="display:flex; justify-content:center; gap:0.75rem; flex-wrap:wrap;">
         <a href="{% url 'register' %}" class="btn btn-accent" style="font-size:1rem; padding:0.65rem 1.4rem; font-weight:700;">
@@ -670,7 +662,7 @@
             🔑 Sign In
         </a>
         <a href="{% url 'church_list' %}" class="btn btn-secondary" style="font-size:1rem; padding:0.65rem 1.25rem;">
-            ⛪ Partner Churches
+            ⛪ Churches &amp; Orgs
         </a>
     </div>
 </div>
@@ -740,21 +732,21 @@
             <div style="font-size:1.8rem; margin-bottom:0.4rem;">📝</div>
             <h4 style="margin:0 0 0.25rem;">1. Sign Up in 2 Minutes</h4>
             <p style="font-size:0.85rem; color:var(--text-muted); margin:0;">
-                Create your player account, link with your home church, or join as an independent free agent.
+                Create your player account, connect with your church or organization, and sign your annual waiver.
             </p>
         </div>
         <div>
-            <div style="font-size:1.8rem; margin-bottom:0.4rem;">🎵</div>
-            <h4 style="margin:0 0 0.25rem;">2. Pick Your Walk-Up Banger</h4>
+            <div style="font-size:1.8rem; margin-bottom:0.4rem;">📅</div>
+            <h4 style="margin:0 0 0.25rem;">2. Join Your Team &amp; Sync Schedules</h4>
             <p style="font-size:0.85rem; color:var(--text-muted); margin:0;">
-                Upload your personal walk-up song clip. It auto-plays through the dugout Bluetooth speaker when you step up to bat!
+                Join your team's roster, RSVP for upcoming games, and sync the schedule straight to your phone calendar.
             </p>
         </div>
         <div>
             <div style="font-size:1.8rem; margin-bottom:0.4rem;">📱</div>
             <h4 style="margin:0 0 0.25rem;">3. Show Up &amp; Have Fun</h4>
             <p style="font-size:0.85rem; color:var(--text-muted); margin:0;">
-                Live gamecast scoring, dynamic sports clocks, and automatic standings with zero volunteer headaches.
+                Stay on top of standings, weather/rainout alerts, and game-day updates with zero volunteer headaches.
             </p>
         </div>
     </div>
@@ -762,4 +754,8 @@
 
 {% endif %}
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/pages/home.js' %}"></script>
 {% endblock %}

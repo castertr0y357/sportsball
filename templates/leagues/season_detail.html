@@ -2,65 +2,88 @@
 {% block title %}{{ season.name }} | {{ league.name }}{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" style="align-items:flex-start; gap:1rem;">
     <div>
-        <h1>{{ league.name }} &mdash; {{ season.name }}</h1>
-        <p style="margin:0.2rem 0 0; color:var(--text-muted);">
-            {{ season.start_date|date:"M d, Y" }} &ndash; {{ season.end_date|date:"M d, Y" }}
-            {% if season.current %}&bull; <span class="badge badge-success">Active Season</span>{% endif %}
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <h1 style="margin:0;">{{ season.name }}</h1>
+            <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
+            {% if season.current %}
+                <span class="badge badge-success" style="white-space:nowrap;">Active Season</span>
+            {% endif %}
+        </div>
+        <p style="margin:0.35rem 0 0; color:var(--text-muted); font-size:0.9rem;">
+            <a href="{% url 'season_list' league.id %}" style="font-weight:600;">{{ league.name }}</a>
+            &bull; {{ season.start_date|date:"M d, Y" }} &ndash; {{ season.end_date|date:"M d, Y" }}
         </p>
     </div>
-    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-        <a href="{% url 'schedule_grid' season.id %}" class="btn btn-secondary">📊 Master Grid</a>
-        <a href="{% url 'season_calendar_ics' season.id %}" class="btn btn-secondary" title="Subscribe to season schedule (.ics)">📅 Calendar (.ics)</a>
-        <a href="{% url 'team_list' season.id %}" class="btn btn-secondary">Teams &amp; Rosters</a>
-        <a href="{% url 'playoff_bracket' season.id %}" class="btn btn-secondary">Playoff Bracket</a>
-        <a href="{% url 'leaderboard' %}?season={{ season.id }}" class="btn btn-secondary">Season Stat Leaders</a>
-        {% if season.registration_open %}
-            <a href="{% url 'register_for_season' season.id %}" class="btn btn-accent">Player Registration</a>
-        {% endif %}
-    </div>
-</div>
 
-<!-- Dedicated Commissioner & Coach Season Administration Panel -->
-{% if user.can_manage_teams or user.is_league_admin %}
-<div class="card" style="margin-bottom:1.5rem; background:var(--surface-alt); border:1px solid var(--border);">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-        <div>
-            <span class="badge badge-primary">⚙️ Season Administration</span>
-            <div style="font-size:0.86rem; color:var(--text-muted); margin-top:0.2rem;">
-                Commissioner &amp; Coach tools for {{ season.name }}
-            </div>
-        </div>
-        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            {% if user.can_manage_teams %}
-                <a href="{% url 'create_team' season.id %}" class="btn btn-sm btn-secondary">+ Add Team</a>
-            {% endif %}
-            {% if can_manage_league %}
-                <a href="{% url 'import_season_teams' season.id %}" class="btn btn-sm btn-secondary">&#128260; Import Teams</a>
-                <a href="{% url 'manage_league_pools' league.id %}" class="btn btn-sm btn-secondary">&#127967;&#65039; Master Pools</a>
-                <a href="{% url 'officials_hub' season.id %}" class="btn btn-sm btn-secondary">⚖️ Officials &amp; Budget Hub</a>
-                <a href="{% url 'schedule_grid' season.id %}" class="btn btn-sm btn-secondary">📊 Master Grid</a>
-                <a href="{% url 'create_game' season.id %}" class="btn btn-sm btn-secondary">+ Schedule Game</a>
-                <a href="{% url 'generate_schedule' season.id %}" class="btn btn-sm btn-accent">⚡ Auto-Generate Schedule</a>
-                <a href="{% url 'reschedule_rainouts' season.id %}" class="btn btn-sm btn-secondary" style="font-weight:600;">
-                    🌧️ Reschedule Rainouts
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+        <a href="{% url 'team_list' season.id %}" class="btn btn-secondary btn-sm">Teams &amp; Rosters</a>
+        <a href="{% url 'playoff_bracket' season.id %}" class="btn btn-secondary btn-sm">Playoff Bracket</a>
+        {% if season.registration_open %}
+            <a href="{% url 'register_for_season' season.id %}" class="btn btn-accent btn-sm">Player Registration</a>
+        {% endif %}
+        {% if can_manage_league and today_games_count > 0 %}
+            <form method="post" action="{% url 'rainout_today_games' season.id %}" style="display:inline; margin:0;" onsubmit="return confirm('Postpone and move all today\'s games to the buffer makeup week?');">
+                {% csrf_token %}
+                <input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
+                <button type="submit" class="btn btn-sm" style="background:#f59e0b; color:white; border:none; font-weight:700;">
+                    🌧️ Rainout Today ({{ today_games_count }})
+                </button>
+            </form>
+        {% endif %}
+
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary class="btn btn-secondary btn-sm" aria-label="Season tools" title="Season tools &amp; admin"
+                     style="list-style:none; cursor:pointer; outline:none; font-size:1.1rem; line-height:1; padding:0.35rem 0.65rem;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:235px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 24px rgba(0,0,0,0.18); padding:0.4rem; margin-top:0.3rem; display:grid; gap:0.15rem;">
+                <a href="{% url 'schedule_grid' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    📊 Master Schedule Grid
                 </a>
-                {% if today_games_count > 0 %}
-                    <form method="post" action="{% url 'rainout_today_games' season.id %}" style="display:inline;" onsubmit="return confirm('Postpone and move all today's games to the buffer makeup week?');">
-                        {% csrf_token %}
-                        <input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
-                        <button type="submit" class="btn btn-sm" style="background:#f59e0b; color:white; border:none; font-weight:700;">
-                            🌧️ Rainout Today ({{ today_games_count }})
-                        </button>
-                    </form>
+                <a href="{% url 'leaderboard' %}?season={{ season.id }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    📈 Season Stat Leaders
+                </a>
+                <a href="{% url 'season_calendar_ics' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    📅 Subscribe to Calendar (.ics)
+                </a>
+
+                {% if user.is_league_admin or can_manage_league %}
+                    <div style="border-top:1px solid var(--border); margin:0.25rem 0;"></div>
                 {% endif %}
-            {% endif %}
-            <a href="{% url 'create_announcement' %}" class="btn btn-sm btn-secondary">📢 Post Announcement</a>
-        </div>
+                {% if user.is_league_admin %}
+                    <a href="{% url 'create_team' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        + Add Team
+                    </a>
+                {% endif %}
+                {% if can_manage_league %}
+                    <a href="{% url 'import_season_teams' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#128260; Import Teams
+                    </a>
+                    <a href="{% url 'manage_league_pools' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#127967;&#65039; Master Pools
+                    </a>
+                    <a href="{% url 'officials_hub' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        ⚖️ Officials &amp; Budget Hub
+                    </a>
+                    <a href="{% url 'create_game' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        + Schedule Game
+                    </a>
+                    <a href="{% url 'generate_schedule' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        ⚡ Auto-Generate Schedule
+                    </a>
+                    <a href="{% url 'reschedule_rainouts' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        🌧️ Reschedule Rainouts
+                    </a>
+                    <a href="{% url 'create_announcement' %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        📢 Post Announcement
+                    </a>
+                {% endif %}
+            </div>
+        </details>
     </div>
 </div>
-{% endif %}
 
 {% if season.venmo_handle or season.cashapp_handle or season.paypal_link %}
 <div class="card" style="margin-bottom:1.5rem; background:#f0fdf4; border:1px solid #bbf7d0;">
@@ -266,4 +289,16 @@
     </div>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('click', function(e) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        if (!menu.contains(e.target)) {
+            menu.removeAttribute('open');
+        }
+    });
+});
+</script>
 {% endblock %}

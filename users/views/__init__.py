@@ -24,6 +24,12 @@ from .audio_studio_views import (
     AudioVetoView,
     AudioDeleteView,
 )
+from .role_views import (
+    ManageRolesView,
+    GrantRoleView,
+    RevokeRoleView,
+    MovePlayerTeamView,
+)
 
 # Backward-compatible callables
 register = UserRegisterView.as_view()

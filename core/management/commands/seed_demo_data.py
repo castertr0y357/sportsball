@@ -152,13 +152,13 @@ class Command(BaseCommand):
             "commissioner", "commissioner@sportsball.local", "Paul", "Andrews", "admin", grace, True, True, 99, "Ballpark Organ Fanfare"
         )
         commish_softball = _get_or_create_user(
-            "commish_softball", "commish.softball@sportsball.local", "Paul", "Henderson", "admin", grace, True, False, 90, "Softball Commission Fanfare"
+            "commish_softball", "commish.softball@sportsball.local", "Paul", "Henderson", "league_admin", grace, False, False, 90, "Softball Commission Fanfare"
         )
         commish_basketball = _get_or_create_user(
-            "commish_basketball", "commish.basketball@sportsball.local", "Marcus", "Bradley", "admin", redeemer, True, False, 91, "Court Buzzer Fanfare"
+            "commish_basketball", "commish.basketball@sportsball.local", "Marcus", "Bradley", "league_admin", redeemer, False, False, 91, "Court Buzzer Fanfare"
         )
         commish_football = _get_or_create_user(
-            "commish_football", "commish.football@sportsball.local", "Brian", "Taylor", "admin", hope, True, False, 92, "First Down Fanfare"
+            "commish_football", "commish.football@sportsball.local", "Brian", "Taylor", "league_admin", hope, False, False, 92, "First Down Fanfare"
         )
 
         # 4. Leagues

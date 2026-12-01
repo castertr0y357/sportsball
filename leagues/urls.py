@@ -22,8 +22,10 @@ from leagues.views import (
     RainoutTodayGamesView,
     RescheduleRainoutsView,
     # Teams & Rosters
+    GlobalTeamListView,
     TeamListView,
     TeamCreateView,
+    TeamUpdateView,
     TeamDetailView,
     ManageRosterPlayerView,
     JoinTeamView,
@@ -111,8 +113,10 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     # 3. Team Management, Roster Editing & Invitations
     # -------------------------------------------------------------------------
+    path('teams/', GlobalTeamListView.as_view(), name='global_team_list'),
     path('seasons/<int:season_id>/teams/', TeamListView.as_view(), name='team_list'),
     path('seasons/<int:season_id>/teams/create/', TeamCreateView.as_view(), name='create_team'),
+    path('teams/<int:team_id>/edit/', TeamUpdateView.as_view(), name='edit_team'),
     path('teams/<int:team_id>/', TeamDetailView.as_view(), name='team_detail'),
     path('teams/<int:team_id>/roster/manage/', ManageRosterPlayerView.as_view(), name='manage_roster_player'),
     path('teams/<int:team_id>/join/', JoinTeamView.as_view(), name='join_team'),

@@ -1,38 +1,77 @@
 {% extends "base.html" %}
-{% block title %}Leagues | Church Sports Leagues{% endblock %}
+{% block title %}Leagues | SportsBall{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1>Sports Ministry Leagues</h1>
-        <p style="margin:0; color:var(--text-muted);">Choose a league to view seasons, standings, schedules, and rosters</p>
+        <h1>Leagues</h1>
+        <p style="margin:0; color:var(--text-muted);">Choose a league to view seasons, standings, schedules, and rosters.</p>
     </div>
     {% if user.is_league_admin %}
-        <a href="{% url 'create_league' %}" class="btn">+ Create League</a>
+        <a href="{% url 'create_league' %}" class="btn btn-accent">+ Create League</a>
     {% endif %}
 </div>
 
-<div class="grid grid-2">
+<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:1.25rem;">
     {% for league in leagues %}
-        <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <h2 style="margin-bottom:0.25rem;">
-                    <a href="{% url 'season_list' league.id %}">{{ league.name }}</a>
-                </h2>
-                <span class="badge badge-primary">{{ league.get_sport_display }}</span>
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; margin:0;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.35rem;">
+                    <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                        <h2 style="margin:0; font-size:1.15rem;">
+                            <a href="{% url 'season_list' league.id %}">{{ league.name }}</a>
+                        </h2>
+                        <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
+                    </div>
+
+                    {% if user.is_league_admin %}
+                    <details class="org-kebab-menu" style="position:relative; flex-shrink:0;">
+                        <summary aria-label="League actions" title="More actions"
+                                 style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                            &#8942;
+                        </summary>
+                        <div style="position:absolute; right:0; top:100%; z-index:30; min-width:185px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                            <a href="{% url 'create_season' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                + Create Season
+                            </a>
+                            <a href="{% url 'manage_league_pools' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                Master Pools
+                            </a>
+                        </div>
+                    </details>
+                    {% endif %}
+                </div>
+
+                <p style="color:var(--text-muted); margin:0.25rem 0 0.65rem; font-size:0.86rem;">
+                    Commissioner: <strong style="color:var(--text);">{{ league.admin.display_name }}</strong>
+                </p>
+                {% if league.description %}
+                    <p style="margin:0 0 0.5rem; font-size:0.9rem; line-height:1.45;">{{ league.description }}</p>
+                {% endif %}
+                {% if league.rules %}
+                    <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 0.75rem;"><strong>Rules:</strong> {{ league.rules|truncatewords:22 }}</p>
+                {% endif %}
             </div>
-            <p style="color:var(--text-muted); margin-top:0.25rem;">Commissioner: {{ league.admin.display_name }}</p>
-            <p>{{ league.description }}</p>
-            {% if league.rules %}
-                <p style="font-size:0.88rem; color:var(--text-muted);"><strong>Rules Summary:</strong> {{ league.rules|truncatewords:25 }}</p>
-            {% endif %}
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem;">
-                <span class="badge">{{ league.seasons.count }} Seasons</span>
-                <a href="{% url 'season_list' league.id %}" class="btn btn-sm">View Seasons &rarr;</a>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:0.75rem; border-top:1px solid var(--border); margin-top:0.5rem;">
+                <span class="badge">{{ league.seasons.count }} Season{{ league.seasons.count|pluralize }}</span>
+                <a href="{% url 'season_list' league.id %}" class="btn btn-sm btn-secondary">View Seasons &rarr;</a>
             </div>
         </div>
     {% empty %}
-        <div class="card"><p>No leagues created yet.</p></div>
+        <div class="card"><p style="margin:0; color:var(--text-muted);">No leagues created yet.</p></div>
     {% endfor %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('click', function(e) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        if (!menu.contains(e.target)) {
+            menu.removeAttribute('open');
+        }
+    });
+});
+</script>
 {% endblock %}

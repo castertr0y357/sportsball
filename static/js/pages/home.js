@@ -1,13 +1,19 @@
 /**
  * Home & Dashboard - Navigation Tabs & League Filter Selectors
  */
-document.addEventListener('DOMContentLoaded', () => {
+function getCsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    if (match) return decodeURIComponent(match[1]);
+    const input = document.querySelector('[name=csrfmiddlewaretoken]');
+    return input ? input.value : '';
+}
+
 function submitHomeRsvp(gameId, responseVal) {
     fetch("/leagues/games/" + gameId + "/rsvp/", {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'X-CSRFToken': '{{ csrf_token }}'
+            'X-CSRFToken': getCsrfToken()
         },
         body: JSON.stringify({ response: responseVal })
     })
@@ -29,7 +35,6 @@ function submitHomeRsvp(gameId, responseVal) {
     });
 }
 
-
 function switchGameCenterTab(tab) {
     const upcomingDiv = document.getElementById('tabViewUpcoming');
     const resultsDiv = document.getElementById('tabViewResults');
@@ -47,5 +52,3 @@ function switchGameCenterTab(tab) {
         if (btnResults) { btnResults.classList.add('btn-accent'); btnResults.classList.remove('btn-secondary'); }
     }
 }
-
-});

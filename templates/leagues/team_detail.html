@@ -2,268 +2,365 @@
 {% block title %}{{ team.name }} | Team Roster{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" style="align-items:flex-start; gap:1rem;">
     <div>
-        <h1>{{ team.name }} <span class="badge">{{ team.team_color }}</span></h1>
-        <p style="margin:0.2rem 0 0; color:var(--text-muted);">
-            <a href="{% url 'season_detail' team.season.id %}">{{ team.season.name }}</a> &bull;
-            Church: {% if team.church %}<a href="{% url 'church_detail' team.church.id %}">{{ team.church.name }}</a>{% else %}Community Fellowship{% endif %}
-            &bull; Captain: {{ team.captain.display_name }}
-        </p>
-    </div>
-    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-        <a href="{% url 'team_calendar_ics' team.id %}" class="btn btn-secondary" title="Subscribe to team games (.ics)">
-            📅 Subscribe to Calendar (.ics)
-        </a>
-        <a href="{% url 'team_safety_roster' team.id %}" class="btn btn-secondary" title="Printable Safety & Emergency Contact Sheet" target="_blank">
-            🩹 Safety &amp; Emergency Roster
-        </a>
-        <a href="/profile/audio-studio/?tab=team_anthems&team_id={{ team.id }}" class="btn btn-secondary" title="Set Official Team Entrance Anthem">
-            🎺 Team Entrance Anthem
-        </a>
-        <a href="{% url 'team_list' team.season.id %}" class="btn btn-secondary">&larr; All Teams</a>
-    </div>
-</div>
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <h1 style="margin:0;">{{ team.name }}</h1>
+            <span class="badge badge-primary" style="white-space:nowrap;">{{ team.season.league.get_sport_display }}</span>
+            {% if team.team_color %}<span class="badge" style="white-space:nowrap;">{{ team.team_color }}</span>{% endif %}
+            {% if is_captain_or_admin or user.is_league_admin %}
+                {% if team.dues_paid %}
+                    <span class="badge badge-success" style="white-space:nowrap;">&#10003; Dues Paid</span>
+                {% else %}
+                    <span class="badge badge-warning" style="white-space:nowrap;">Dues Pending</span>
+                {% endif %}
+            {% endif %}
+        </div>
 
-{% if is_captain_or_admin %}
-<div class="card" style="background:linear-gradient(135deg, rgba(37,99,235,0.08), rgba(245,158,11,0.08)); border:1px solid rgba(37,99,235,0.25); margin-bottom:1.5rem; padding:1.25rem 1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
-        <div style="max-width:650px;">
-            <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">
-                <span style="font-size:1.25rem;">⚡</span>
-                <h3 style="margin:0; font-size:1.15rem;">1-Click Player Invite Link</h3>
-                <span class="badge badge-primary" style="font-size:0.75rem;">Coach &amp; Admin Tool</span>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem 1.25rem; margin-top:0.55rem; font-size:0.9rem; color:var(--text-muted);">
+            <div>
+                <span style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; opacity:0.8;">Season:</span>
+                <a href="{% url 'season_detail' team.season.id %}" style="font-weight:600;">{{ team.season.name }}</a>
             </div>
-            <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">
-                Share this link with players via text, WhatsApp, or email. They can sign up with just their name &amp; email (zero username friction) and will be instantly rostered to <strong>{{ team.name }}</strong>!
-            </p>
+            <div>
+                <span style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; opacity:0.8;">Organization:</span>
+                {% if team.church %}
+                    <a href="{% url 'church_detail' team.church.id %}" style="font-weight:600;">{{ team.church.name }}</a>
+                {% else %}
+                    <strong style="color:var(--text);">Community / Multi-Org</strong>
+                {% endif %}
+            </div>
+            <div>
+                <span style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; opacity:0.8;">Captain:</span>
+                <strong style="color:var(--text);">{{ team.captain.display_name }}</strong>
+            </div>
         </div>
-        <div style="display:flex; align-items:center; gap:0.5rem; width:100%; max-width:500px;">
-            <input type="text" id="teamInviteUrlInput" value="{{ invite_url }}" readonly
-                style="flex:1; padding:0.55rem 0.75rem; font-size:0.85rem; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); font-family:monospace;"
-                onclick="this.select();">
-            <button type="button" class="btn btn-accent" id="copyInviteBtn" onclick="copyTeamInviteUrl()" style="white-space:nowrap; padding:0.55rem 1rem;">
-                📋 Copy Link
-            </button>
-            <button type="button" class="btn btn-secondary" id="shareInviteBtn" onclick="shareTeamInvite()" style="white-space:nowrap; padding:0.55rem 0.85rem;" title="Share via message or device apps">
-                💬 Share
-            </button>
-        </div>
+    </div>
+
+    <div style="display:flex; gap:0.5rem; align-items:center; flex-shrink:0;">
+        <a href="{% url 'global_team_list' %}" class="btn btn-secondary btn-sm">&larr; All Teams</a>
+
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary class="btn btn-secondary btn-sm" aria-label="Team actions" title="Team tools &amp; actions"
+                     style="list-style:none; cursor:pointer; outline:none; font-size:1.1rem; line-height:1; padding:0.35rem 0.65rem;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:235px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 24px rgba(0,0,0,0.18); padding:0.4rem; margin-top:0.3rem; display:grid; gap:0.15rem;">
+                {% if is_captain_or_admin %}
+                    <a href="{% url 'edit_team' team.id %}?next={{ request.path }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#9998; Edit Team
+                    </a>
+                    {% if available_church_members %}
+                        <button type="button" class="dropdown-item" onclick="openAddMemberModal()"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            + Add Organization Member
+                        </button>
+                    {% endif %}
+                {% endif %}
+
+                <a href="{% url 'team_calendar_ics' team.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    📅 Subscribe to Calendar (.ics)
+                </a>
+
+                {% if is_captain_or_admin %}
+                    <button type="button" id="copyInviteBtn" class="dropdown-item" onclick="copyTeamInviteUrl('{{ invite_url|escapejs }}')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        📋 Copy Player Invite Link
+                    </button>
+                    <button type="button" id="shareInviteBtn" class="dropdown-item" onclick="shareTeamInvite('{{ invite_url|escapejs }}')"
+                            style="display:none; width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        💬 Share Invite Link
+                    </button>
+                    <a href="{% url 'team_safety_roster' team.id %}" target="_blank" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        🩹 Safety &amp; Emergency Roster
+                    </a>
+                    <a href="{% url 'audio_studio' %}?tab=team_anthems&team_id={{ team.id }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        🎺 Set Team Entrance Anthem
+                    </a>
+                {% endif %}
+
+                {% if user.is_league_admin %}
+                    <div style="border-top:1px solid var(--border); margin:0.25rem 0;"></div>
+                    <form method="post" action="{% url 'toggle_team_dues' team.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text); font-weight:600;">
+                            {% if team.dues_paid %}Mark Dues Unpaid{% else %}&#10003; Mark Dues Paid{% endif %}
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </details>
     </div>
 </div>
 
-<script>
-function copyTeamInviteUrl() {
-    const input = document.getElementById('teamInviteUrlInput');
-    input.select();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(input.value).then(() => {
-            const btn = document.getElementById('copyInviteBtn');
-            const orig = btn.innerHTML;
-            btn.innerHTML = '✓ Copied!';
-            btn.style.background = 'var(--success, #16a34a)';
-            setTimeout(() => {
-                btn.innerHTML = orig;
-                btn.style.background = '';
-            }, 2500);
-        }).catch(() => {
-            document.execCommand('copy');
-            alert('Invite link copied!');
-        });
-    } else {
-        document.execCommand('copy');
-        alert('Invite link copied!');
-    }
-}
-
-function shareTeamInvite() {
-    const url = document.getElementById('teamInviteUrlInput').value;
-    const title = "Join {{ team.name }} on SportsBall";
-    const text = "Hey! Join our {{ team.season.name }} roster on SportsBall. Sign up in seconds here: " + url;
-    if (navigator.share) {
-        navigator.share({
-            title: title,
-            text: text,
-            url: url
-        }).catch(() => {});
-    } else {
-        window.location.href = "sms:?body=" + encodeURIComponent(text);
-    }
-}
-</script>
-{% endif %}
-
-<div class="grid grid-2">
+<div class="grid grid-2" style="align-items:start;">
     <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
             <h2 style="margin:0;">Team Roster ({{ team.players.count }} / {{ team.season.max_roster_size }})</h2>
-            {% if is_captain_or_admin %}
-                <span class="badge badge-primary" style="font-size:0.75rem;">Coach Roster Tools Enabled</span>
+            {% if is_captain_or_admin and team.players.all %}
+                <div style="display:flex; gap:0.4rem; align-items:center;">
+                    <button type="button" id="toggleEditRosterBtn" class="btn btn-secondary btn-sm">
+                        &#9998; Edit Roster
+                    </button>
+                    <button type="submit" id="saveRosterBtn" form="bulkRosterForm" class="btn btn-accent btn-sm" style="display:none;">
+                        Save Changes
+                    </button>
+                    <button type="button" id="cancelEditRosterBtn" class="btn btn-secondary btn-sm" style="display:none;">
+                        Cancel
+                    </button>
+                </div>
             {% endif %}
         </div>
 
         {% if team.players.all %}
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th style="width:65px;">#</th>
-                            <th>Player</th>
-                            {% if is_captain_or_admin %}
-                                <th style="width:70px;">Gender</th>
-                                <th style="min-width:110px;">Position</th>
-                            {% endif %}
-                            <th>Church</th>
-                            {% if is_captain_or_admin %}
-                                <th>Waiver</th>
-                                <th style="text-align:right;">Action</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for p in team.players.all %}
-                        <tr id="roster_row_{{ p.id }}">
-                            <td>
+            <form id="bulkRosterForm" method="post" action="{% url 'manage_roster_player' team.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="bulk_update_jerseys">
+                <div class="table-wrap team-panel-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width:72px; white-space:nowrap;">#</th>
+                                <th style="white-space:nowrap;">Player</th>
+                                <th style="width:80px; white-space:nowrap;">Gender</th>
                                 {% if is_captain_or_admin %}
-                                    <input type="number" name="jersey_{{ p.id }}" value="{{ p.jersey_number|default_if_none:'' }}"
-                                        style="width:55px; padding:0.25rem 0.35rem; font-size:0.85rem; border:1px solid var(--border); border-radius:4px; text-align:center;"
-                                        title="Auto-saves on change" onchange="savePlayerProfile({{ p.id }})">
-                                {% else %}
-                                    {% if p.jersey_number != None %}#{{ p.jersey_number }}{% else %}-{% endif %}
+                                    <th style="white-space:nowrap;">Waiver</th>
+                                    <th class="roster-edit-only" data-no-sort style="display:none; text-align:right; white-space:nowrap;">Action</th>
                                 {% endif %}
-                            </td>
-                            <td>
-                                <a href="{% url 'player_detail' p.id %}"><strong>{{ p.display_name }}</strong></a>
-                                {% if p == team.captain %}
-                                    <span class="badge badge-primary" style="font-size:0.7rem; margin-left:0.25rem;">Captain</span>
-                                {% endif %}
-                                <span id="save_pill_{{ p.id }}" style="display:none; font-size:0.7rem; color:#10b981; margin-left:0.35rem;">&#10003; saved</span>
-                            </td>
-                            {% if is_captain_or_admin %}
-                                <td>
-                                    <select name="gender_{{ p.id }}" style="padding:0.25rem; font-size:0.82rem; border:1px solid var(--border); border-radius:4px;" onchange="savePlayerProfile({{ p.id }})">
-                                        <option value="" {% if not p.gender %}selected{% endif %}>-</option>
-                                        <option value="M" {% if p.gender == 'M' %}selected{% endif %}>M</option>
-                                        <option value="F" {% if p.gender == 'F' %}selected{% endif %}>F</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <input type="text" name="pos_{{ p.id }}" value="{{ p.preferred_position|default:'' }}" placeholder="e.g. SS / P"
-                                        style="width:110px; padding:0.25rem 0.45rem; font-size:0.82rem; border:1px solid var(--border); border-radius:4px;"
-                                        title="Auto-saves on change" onchange="savePlayerProfile({{ p.id }})">
-                                </td>
-                            {% endif %}
-                            <td>{{ p.church.name|default:"-" }}</td>
-                            {% if is_captain_or_admin %}
-                                <td>
-                                    {% if p.waiver_signed %}
-                                        <span class="badge badge-success" style="font-size:0.75rem;">&#10003; Signed</span>
-                                    {% else %}
-                                        <span class="badge badge-warning" style="font-size:0.75rem;">Pending</span>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in team.players.all %}
+                            <tr id="roster_row_{{ p.id }}">
+                                <td style="white-space:nowrap;">
+                                    <span class="roster-view-only">
+                                        {% if p.jersey_number != None %}#{{ p.jersey_number }}{% else %}&mdash;{% endif %}
+                                    </span>
+                                    {% if is_captain_or_admin %}
+                                        <input class="roster-edit-only" type="number" min="0" max="999" name="jersey_{{ p.id }}"
+                                               value="{{ p.jersey_number|default_if_none:'' }}"
+                                               data-original="{{ p.jersey_number|default_if_none:'' }}"
+                                               style="display:none; width:60px; padding:0.25rem 0.35rem; font-size:0.85rem; border:1px solid var(--border); border-radius:4px; text-align:center;">
                                     {% endif %}
                                 </td>
-                                <td style="text-align:right; white-space:nowrap;">
-                                    {% if p != team.captain %}
-                                        <form method="post" action="{% url 'manage_roster_player' team.id %}" style="display:inline;" onsubmit="return confirm('Remove {{ p.display_name|escapejs }} from the {{ team.name|escapejs }} roster?');">
-                                            {% csrf_token %}
-                                            <input type="hidden" name="action" value="remove_player">
-                                            <input type="hidden" name="player_id" value="{{ p.id }}">
-                                            <button type="submit" class="btn btn-secondary btn-sm" style="color:#ef4444; padding:0.2rem 0.5rem; font-size:0.75rem;" title="Drop player from team roster">
+                                <td>
+                                    <a href="{% url 'player_detail' p.id %}"><strong>{{ p.display_name }}</strong></a>
+                                    {% if p == team.captain %}
+                                        <span class="badge badge-primary" style="font-size:0.7rem; margin-left:0.25rem;">Captain</span>
+                                    {% endif %}
+                                </td>
+                                <td style="white-space:nowrap;">{{ p.gender|default:"&mdash;" }}</td>
+                                {% if is_captain_or_admin %}
+                                    <td style="white-space:nowrap;">
+                                        {% if p.waiver_signed %}
+                                            <span class="badge badge-success" style="font-size:0.75rem; white-space:nowrap;">&#10003; Signed</span>
+                                        {% else %}
+                                            <span class="badge badge-warning" style="font-size:0.75rem; white-space:nowrap;">Pending</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="roster-edit-only" style="display:none; text-align:right; white-space:nowrap;">
+                                        {% if p != team.captain %}
+                                            <button type="submit" form="drop_form_{{ p.id }}"
+                                                    class="btn btn-secondary btn-sm"
+                                                    style="color:#ef4444; padding:0.2rem 0.5rem; font-size:0.75rem;"
+                                                    title="Drop player from team roster"
+                                                    onclick="return confirm('Remove {{ p.display_name|escapejs }} from the {{ team.name|escapejs }} roster?');">
                                                 &times; Drop
                                             </button>
-                                        </form>
-                                    {% else %}
-                                        <span style="font-size:0.75rem; color:var(--text-muted);">&mdash;</span>
-                                    {% endif %}
-                                </td>
-                            {% endif %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% else %}
-            <p>No players on the roster yet.</p>
-        {% endif %}
-
-        {% if is_captain_or_admin and available_church_members %}
-            <form method="post" action="{% url 'manage_roster_player' team.id %}" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-top:1.25rem; padding-top:0.85rem; border-top:1px solid var(--border);">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="quick_add_player">
-                <span style="font-size:0.85rem; font-weight:600; white-space:nowrap;">⚡ Add Church Member:</span>
-                <select name="player_id" class="form-input" style="font-size:0.85rem; flex:1; min-width:180px;" required>
-                    <option value="">-- Select Member --</option>
-                    {% for m in available_church_members %}
-                        <option value="{{ m.id }}">{{ m.display_name }} ({{ m.email }})</option>
-                    {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-sm btn-accent" style="white-space:nowrap;">+ Add to Team</button>
+                                        {% else %}
+                                            <span style="font-size:0.75rem; color:var(--text-muted);">&mdash;</span>
+                                        {% endif %}
+                                    </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </form>
+
+            {% if is_captain_or_admin %}
+                {% for p in team.players.all %}
+                    {% if p != team.captain %}
+                        <form id="drop_form_{{ p.id }}" method="post" action="{% url 'manage_roster_player' team.id %}" style="display:none;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="remove_player">
+                            <input type="hidden" name="player_id" value="{{ p.id }}">
+                        </form>
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+        {% else %}
+            <p style="color:var(--text-muted); margin:0;">No players on the roster yet.</p>
         {% endif %}
     </div>
 
-<script>
-function savePlayerProfile(playerId) {
-    const jersey = document.querySelector(`input[name="jersey_${playerId}"]`).value;
-    const pos = document.querySelector(`input[name="pos_${playerId}"]`).value;
-    const gender = document.querySelector(`select[name="gender_${playerId}"]`).value;
-    const pill = document.getElementById(`save_pill_${playerId}`);
-
-    const formData = new FormData();
-    formData.append('action', 'update_player');
-    formData.append('player_id', playerId);
-    formData.append('jersey_number', jersey);
-    formData.append('preferred_position', pos);
-    formData.append('gender', gender);
-    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
-
-    fetch("{% url 'manage_roster_player' team.id %}", {
-        method: 'POST',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        body: formData
-    }).then(res => res.json()).then(data => {
-        if (pill) {
-            pill.style.display = 'inline';
-            setTimeout(() => { pill.style.display = 'none'; }, 2000);
-        }
-    }).catch(err => console.error("Error updating player profile:", err));
-}
-</script>
-
     <div class="card">
-        <h2>Team Schedule &amp; Results</h2>
+        <h2 style="margin-top:0;">Team Schedule &amp; Results</h2>
         {% if games %}
-            <div class="table-wrap">
+            <div class="table-wrap team-panel-scroll">
                 <table>
                     <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>Matchup</th>
-                            <th>Result / Status</th>
-                            <th></th>
+                            <th style="white-space:nowrap;">Date</th>
+                            <th style="white-space:nowrap;">Matchup</th>
+                            <th style="white-space:nowrap;">Result / Status</th>
+                            <th data-no-sort></th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for g in games %}
                         <tr>
-                            <td>{{ g.date|date:"M d, g:i A" }}</td>
+                            <td style="white-space:nowrap;">{{ g.date|date:"M d, g:i A" }}</td>
                             <td><strong>{{ g.team1.name }}</strong> vs <strong>{{ g.team2.name }}</strong></td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 {% if g.status == 'completed' %}
-                                    <span class="badge badge-success">{{ g.team1_score }} - {{ g.team2_score }}</span>
+                                    <span class="badge badge-success" style="white-space:nowrap;">{{ g.team1_score }} - {{ g.team2_score }}</span>
                                 {% else %}
-                                    <span class="badge">{{ g.get_status_display }}</span>
+                                    <span class="badge" style="white-space:nowrap;">{{ g.get_status_display }}</span>
                                 {% endif %}
                             </td>
-                            <td><a href="{% url 'game_detail' g.id %}" class="btn btn-sm btn-secondary">View</a></td>
+                            <td style="text-align:right; white-space:nowrap;">
+                                <a href="{% url 'game_detail' g.id %}" class="btn btn-sm btn-secondary">View</a>
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         {% else %}
-            <p>No games scheduled for this team yet.</p>
+            <p style="color:var(--text-muted); margin:0;">No games scheduled for this team yet.</p>
         {% endif %}
     </div>
 </div>
+
+{% if is_captain_or_admin and available_church_members %}
+<dialog id="addMemberModal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:460px; width:92%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h3 style="margin:0;">Add Organization Member</h3>
+        <button type="button" onclick="closeAddMemberModal()" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="margin:0 0 1rem; font-size:0.88rem; color:var(--text-muted);">
+        Only members of <strong>{{ team.church.name }}</strong> who are not already on a team in <strong>{{ team.season.name }}</strong> are listed.
+    </p>
+    <form method="post" action="{% url 'manage_roster_player' team.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="quick_add_player">
+        <div style="margin-bottom:1rem;">
+            <label for="addMemberSelect" style="display:block; font-weight:600; font-size:0.88rem; margin-bottom:0.35rem;">Select Member</label>
+            <select id="addMemberSelect" name="player_id" class="form-input" style="width:100%; font-size:0.9rem;" required>
+                <option value="">-- Select Member --</option>
+                {% for m in available_church_members %}
+                    <option value="{{ m.id }}">{{ m.display_name }} ({{ m.email }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeAddMemberModal()">Cancel</button>
+            <button type="submit" class="btn btn-accent">+ Add to Team</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function copyTeamInviteUrl(url) {
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            alert('✓ Player invite link copied to clipboard!');
+        }).catch(() => {
+            prompt('Copy Player Invite Link:', url);
+        });
+    } else {
+        prompt('Copy Player Invite Link:', url);
+    }
+}
+
+function shareTeamInvite(url) {
+    if (!url) return;
+    const title = "Join {{ team.name|escapejs }} on SportsBall";
+    const text = "Hey! Join our {{ team.season.name|escapejs }} roster on SportsBall. Sign up in seconds here: " + url;
+    if (navigator.share) {
+        navigator.share({ title: title, text: text, url: url }).catch(() => {});
+    } else {
+        copyTeamInviteUrl(url);
+    }
+}
+
+function openAddMemberModal() {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        menu.removeAttribute('open');
+    });
+    const dlg = document.getElementById('addMemberModal');
+    if (dlg && typeof dlg.showModal === 'function') {
+        dlg.showModal();
+    }
+}
+
+function closeAddMemberModal() {
+    const dlg = document.getElementById('addMemberModal');
+    if (dlg && dlg.open) {
+        dlg.close();
+    }
+}
+
+(function() {
+    const isTouchShare = Boolean(
+        typeof navigator.share === 'function' &&
+        window.matchMedia &&
+        window.matchMedia('(pointer: coarse)').matches
+    );
+    const copyBtn = document.getElementById('copyInviteBtn');
+    const shareBtn = document.getElementById('shareInviteBtn');
+    if (isTouchShare && shareBtn && copyBtn) {
+        copyBtn.style.display = 'none';
+        shareBtn.style.display = 'block';
+    }
+
+    const editBtn = document.getElementById('toggleEditRosterBtn');
+    const saveBtn = document.getElementById('saveRosterBtn');
+    const cancelBtn = document.getElementById('cancelEditRosterBtn');
+
+    function setRosterEditMode(editing) {
+        document.querySelectorAll('.roster-view-only').forEach(function(el) {
+            el.style.display = editing ? 'none' : '';
+        });
+        document.querySelectorAll('.roster-edit-only').forEach(function(el) {
+            el.style.display = editing ? '' : 'none';
+            if (!editing && el.tagName === 'INPUT' && el.dataset.original !== undefined) {
+                el.value = el.dataset.original;
+            }
+        });
+        if (editBtn) editBtn.style.display = editing ? 'none' : '';
+        if (saveBtn) saveBtn.style.display = editing ? '' : 'none';
+        if (cancelBtn) cancelBtn.style.display = editing ? '' : 'none';
+    }
+
+    if (editBtn) {
+        editBtn.addEventListener('click', function() { setRosterEditMode(true); });
+    }
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', function() { setRosterEditMode(false); });
+    }
+
+    const dlg = document.getElementById('addMemberModal');
+    if (dlg) {
+        dlg.addEventListener('click', function(e) {
+            if (e.target === dlg) closeAddMemberModal();
+        });
+    }
+
+    document.addEventListener('click', function(e) {
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+            if (!menu.contains(e.target)) {
+                menu.removeAttribute('open');
+            }
+        });
+    });
+})();
+</script>
 {% endblock %}

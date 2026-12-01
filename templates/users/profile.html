@@ -28,21 +28,7 @@
     </div>
     {% if user == profile_user %}
         <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-            <form method="post" action="{% url 'toggle_sub_availability' %}" style="display:inline; margin:0;">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ request.path }}">
-                {% if profile_user.is_sub_available %}
-                    <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-weight:700;">
-                        🟢 Available to Sub This Week
-                    </button>
-                {% else %}
-                    <button type="submit" class="btn btn-sm btn-secondary" title="Mark yourself available to sub for short-handed teams this week">
-                        ⚪ Set Available to Sub
-                    </button>
-                {% endif %}
-            </form>
-            <a href="{% url 'audio_studio' %}" class="btn btn-primary" title="Launch Precision Walk-Up Audio Studio">🎙️ Walk-Up &amp; Anthem Studio</a>
-            <a href="{% url 'edit_profile' %}" class="btn btn-secondary">Edit Profile</a>
+            <a href="{% url 'edit_profile' %}" class="btn btn-primary">Edit Profile</a>
             {% if not profile_user.waiver_signed %}
                 <a href="{% url 'sign_waiver' %}" class="btn btn-accent">Sign Liability Waiver</a>
             {% endif %}
@@ -52,33 +38,10 @@
 
 <div class="grid grid-2">
     <div class="card">
-        <h2>Player Bio, Walk-Up Song &amp; Teams</h2>
+        <h2>Teams &amp; Bio</h2>
         {% if profile_user.bio %}
             <p>{{ profile_user.bio }}</p>
         {% endif %}
-
-        <div style="background:var(--surface-alt); padding:0.9rem; border-radius:var(--radius); margin:1rem 0;">
-            <h3 style="margin:0 0 0.4rem;">Ballpark Walk-Up Song</h3>
-            {% if profile_user.walkup_song_title or profile_user.walkup_song_file %}
-                <p style="margin:0 0 0.5rem;">
-                    <strong>{{ profile_user.walkup_song_title|default:"Custom Walk-Up Audio" }}</strong>
-                    <span class="badge badge-primary">Starts @ {{ profile_user.walkup_start_seconds }}s &bull; Plays {{ profile_user.walkup_duration_seconds }}s</span>
-                </p>
-                {% if profile_user.walkup_song_file %}
-                    <audio id="profile-walkup-audio" src="{{ profile_user.walkup_song_file.url }}" preload="metadata"></audio>
-                    <button type="button" class="btn btn-sm btn-accent" onclick="previewProfileWalkup({{ profile_user.walkup_start_seconds }}, {{ profile_user.walkup_duration_seconds }})">
-                        &#9654; Preview Walk-Up Clip
-                    </button>
-                {% endif %}
-            {% else %}
-                <p style="margin:0; color:var(--text-muted);">
-                    No walk-up song uploaded yet.
-                    {% if user == profile_user %}
-                        <a href="{% url 'edit_profile' %}">Upload an MP3/WAV clip</a>
-                    {% endif %}
-                </p>
-            {% endif %}
-        </div>
 
         <h3>Rostered Teams</h3>
         {% if teams %}
@@ -91,8 +54,51 @@
                 {% endfor %}
             </ul>
         {% else %}
-            <p>Not currently on a team roster.</p>
+            <p style="color:var(--text-muted);">Not currently on a team roster.</p>
         {% endif %}
+
+        <!-- Ancillary Player Extras: Walk-Up Song & Sub Availability -->
+        <details style="background:var(--surface-alt); padding:0.85rem 1rem; border-radius:var(--radius); margin-top:1.25rem; border:1px solid var(--border);">
+            <summary style="font-weight:700; cursor:pointer; color:var(--text);">
+                &#10024; Extras: Walk-Up Song &amp; Sub Pool
+            </summary>
+            <div style="margin-top:0.85rem;">
+                <h4 style="margin:0 0 0.4rem;">Ballpark Walk-Up Song</h4>
+                {% if profile_user.walkup_song_title or profile_user.walkup_song_file %}
+                    <p style="margin:0 0 0.5rem; font-size:0.9rem;">
+                        <strong>{{ profile_user.walkup_song_title|default:"Custom Walk-Up Audio" }}</strong>
+                        <span class="badge badge-primary">Starts @ {{ profile_user.walkup_start_seconds }}s &bull; Plays {{ profile_user.walkup_duration_seconds }}s</span>
+                    </p>
+                    {% if profile_user.walkup_song_file %}
+                        <audio id="profile-walkup-audio" src="{{ profile_user.walkup_song_file.url }}" preload="metadata"></audio>
+                        <button type="button" class="btn btn-sm btn-accent" onclick="previewProfileWalkup({{ profile_user.walkup_start_seconds }}, {{ profile_user.walkup_duration_seconds }})">
+                            &#9654; Preview Walk-Up Clip
+                        </button>
+                    {% endif %}
+                {% else %}
+                    <p style="margin:0 0 0.5rem; font-size:0.88rem; color:var(--text-muted);">No walk-up song uploaded yet.</p>
+                {% endif %}
+
+                {% if user == profile_user %}
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+                    <a href="{% url 'audio_studio' %}" class="btn btn-sm btn-secondary">🎙️ Open Walk-Up Audio Studio</a>
+                    <form method="post" action="{% url 'toggle_sub_availability' %}" style="display:inline; margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        {% if profile_user.is_sub_available %}
+                            <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-weight:700;">
+                                🟢 Available to Sub This Week
+                            </button>
+                        {% else %}
+                            <button type="submit" class="btn btn-sm btn-secondary" title="Mark yourself available to sub for short-handed teams this week">
+                                ⚪ Mark Available to Sub
+                            </button>
+                        {% endif %}
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </details>
     </div>
 
     <div class="card">

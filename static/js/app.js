@@ -204,4 +204,69 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('online', updateNetworkStatus);
     window.addEventListener('offline', updateNetworkStatus);
     updateNetworkStatus();
+
+    initSortableTables();
 });
+
+function initSortableTables() {
+    document.querySelectorAll('table:not([data-no-sort])').forEach(table => {
+        const thead = table.querySelector('thead');
+        const tbody = table.querySelector('tbody');
+        if (!thead || !tbody) return;
+
+        const headers = Array.from(thead.querySelectorAll('tr:first-child th'));
+        headers.forEach((th, colIdx) => {
+            const label = th.textContent.trim();
+            if (!label || ['action', 'actions'].includes(label.toLowerCase())) return;
+
+            th.classList.add('sortable-th');
+            th.style.cursor = 'pointer';
+            th.setAttribute('title', 'Click to sort');
+
+            const indicator = document.createElement('span');
+            indicator.className = 'sort-indicator';
+            indicator.textContent = '⇅';
+            th.appendChild(indicator);
+
+            th.addEventListener('click', () => {
+                const currentDir = th.getAttribute('data-sort-dir');
+                const asc = currentDir !== 'asc';
+
+                headers.forEach(h => {
+                    h.removeAttribute('data-sort-dir');
+                    const ind = h.querySelector('.sort-indicator');
+                    if (ind) ind.textContent = '⇅';
+                });
+
+                th.setAttribute('data-sort-dir', asc ? 'asc' : 'desc');
+                indicator.textContent = asc ? '▲' : '▼';
+
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                rows.sort((rowA, rowB) => {
+                    const cellA = rowA.children[colIdx];
+                    const cellB = rowB.children[colIdx];
+                    const rawA = (cellA ? cellA.textContent : '').trim();
+                    const rawB = (cellB ? cellB.textContent : '').trim();
+
+                    const emptyA = !rawA || rawA === '-' || rawA === '—';
+                    const emptyB = !rawB || rawB === '-' || rawB === '—';
+                    if (emptyA && emptyB) return 0;
+                    if (emptyA) return 1;
+                    if (emptyB) return -1;
+
+                    const numMatchA = rawA.replace(/^[#$]/, '').match(/^(-?\d+(?:\.\d+)?)(?:\s*\/|$)/);
+                    const numMatchB = rawB.replace(/^[#$]/, '').match(/^(-?\d+(?:\.\d+)?)(?:\s*\/|$)/);
+                    if (numMatchA && numMatchB) {
+                        const diff = parseFloat(numMatchA[1]) - parseFloat(numMatchB[1]);
+                        return asc ? diff : -diff;
+                    }
+
+                    const cmp = rawA.localeCompare(rawB, undefined, { numeric: true, sensitivity: 'base' });
+                    return asc ? cmp : -cmp;
+                });
+
+                rows.forEach(r => tbody.appendChild(r));
+            });
+        });
+    });
+}

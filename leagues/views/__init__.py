@@ -37,8 +37,10 @@ from leagues.views.season_views import (
 
 # Team & Roster views
 from leagues.views.team_views import (
+    GlobalTeamListView,
     TeamListView,
     TeamCreateView,
+    TeamUpdateView,
     TeamDetailView,
     ManageRosterPlayerView,
     JoinTeamView,

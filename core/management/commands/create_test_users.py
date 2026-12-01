@@ -9,9 +9,9 @@ from leagues.models import Team, SeasonRegistration
 TEST_USERS = [
     # --- COMMISSIONERS ---
     ("commissioner", "commissioner@sportsball.local", "sportsball123", "Paul", "Andrews", "admin", "Grace Fellowship Church", 99, "Ballpark Organ Fanfare", False, True, "Overall League Administrator"),
-    ("commish_softball", "commish.softball@sportsball.local", "sportsball123", "Paul", "Henderson", "admin", "Grace Fellowship Church", 90, "Softball Commission Fanfare", False, True, "Softball League Commissioner"),
-    ("commish_basketball", "commish.basketball@sportsball.local", "sportsball123", "Marcus", "Bradley", "admin", "Redeemer Presbyterian", 91, "Court Buzzer Fanfare", False, True, "Basketball League Commissioner"),
-    ("commish_football", "commish.football@sportsball.local", "sportsball123", "Brian", "Taylor", "admin", "Hope Community Methodist", 92, "First Down Fanfare", False, True, "Flag Football Commissioner"),
+    ("commish_softball", "commish.softball@sportsball.local", "sportsball123", "Paul", "Henderson", "league_admin", "Grace Fellowship Church", 90, "Softball Commission Fanfare", False, True, "Softball League Commissioner"),
+    ("commish_basketball", "commish.basketball@sportsball.local", "sportsball123", "Marcus", "Bradley", "league_admin", "Redeemer Presbyterian", 91, "Court Buzzer Fanfare", False, True, "Basketball League Commissioner"),
+    ("commish_football", "commish.football@sportsball.local", "sportsball123", "Brian", "Taylor", "league_admin", "Hope Community Methodist", 92, "First Down Fanfare", False, True, "Flag Football Commissioner"),
 
     # --- SOFTBALL COACHES (6 TEAMS) ---
     ("coach_sluggers", "coach.sluggers@sportsball.local", "sportsball123", "Caleb", "Brooks", "church_admin", "Grace Fellowship Church", 34, "Victory Walk-Up Fanfare", False, True, "Grace Sluggers Coach (Grace 1)"),
