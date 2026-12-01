@@ -4,15 +4,18 @@ Views for Season management, standings, calendar feeds, and weather rainouts.
 
 from __future__ import annotations
 import datetime
+import json
 from datetime import timedelta
 from typing import Any
 from django.contrib import messages
 from django.db.models import Max
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import ListView, CreateView, DetailView, View
-from leagues.models import League, Season, Game
+from leagues.models import League, Season, Game, SeasonRegistration
 from leagues.forms import SeasonForm
 from leagues.views.mixins import LeagueAdminRequiredMixin, SeasonAdminRequiredMixin
 from leagues.services.calendar_feed import generate_ics_feed
@@ -31,6 +34,50 @@ class SeasonListView(ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['league'] = self.league
+        user = self.request.user
+        can_manage_league = bool(
+            user.is_authenticated and (
+                user.is_league_admin
+                or user.is_overall_commissioner
+                or user.can_manage_league(self.league)
+            )
+        )
+        if user.is_authenticated:
+            gender_eligible, gender_block_reason = self.league.check_gender_eligibility(user)
+            existing_regs = {
+                r.season_id: r
+                for r in SeasonRegistration.objects.filter(season__league=self.league, player=user)
+            }
+        else:
+            gender_eligible, gender_block_reason = True, None
+            existing_regs = {}
+
+        seasons_modal_data = {}
+        for s in context['seasons']:
+            reg = existing_regs.get(s.id)
+            seasons_modal_data[str(s.id)] = {
+                'id': s.id,
+                'name': s.name,
+                'fee': str(s.registration_fee),
+                'register_url': reverse('register_for_season', args=[s.id]),
+                'teams': [{'id': t.id, 'name': t.name} for t in sorted(s.teams.all(), key=lambda tm: tm.name.lower())],
+                'existing_reg': {
+                    'team_id': str(reg.preferred_team_id) if reg and reg.preferred_team_id else '',
+                    'skill_level': reg.skill_level if reg else '',
+                    'positions': [p.strip() for p in reg.preferred_positions.split(',') if p.strip()] if reg and reg.preferred_positions else [],
+                    'notes': reg.notes if reg else '',
+                    'waiver_agreed': reg.waiver_agreed if reg else (user.waiver_signed if user.is_authenticated else False),
+                },
+            }
+
+        context.update({
+            'can_manage_league': can_manage_league,
+            'gender_eligible': gender_eligible,
+            'gender_block_reason': gender_block_reason,
+            'position_choices': self.league.get_position_choices(),
+            'skill_choices': SeasonRegistration.SKILL_CHOICES,
+            'seasons_modal_json': json.dumps(seasons_modal_data),
+        })
         return context
 
 
@@ -55,6 +102,66 @@ class SeasonCreateView(LeagueAdminRequiredMixin, CreateView):
         context = super().get_context_data(**kwargs)
         context['league'] = self.get_league()
         return context
+
+
+class SeasonUpdateView(SeasonAdminRequiredMixin, View):
+    """Allows league commissioners to edit season dates, fees, roster limits, and status."""
+
+    def get(self, request, season_id: int):
+        season = self.get_season()
+        form = SeasonForm(instance=season)
+        next_url = request.GET.get('next', '')
+        return render(request, 'leagues/edit_season.html', {
+            'form': form,
+            'season': season,
+            'league': season.league,
+            'next_url': next_url,
+        })
+
+    def post(self, request, season_id: int):
+        season = self.get_season()
+        form = SeasonForm(request.POST, instance=season)
+        next_url = request.POST.get('next', '')
+        if form.is_valid():
+            season = form.save()
+            messages.success(request, f"Updated season '{season.name}'.")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
+            return redirect('season_detail', season_id=season.id)
+
+        return render(request, 'leagues/edit_season.html', {
+            'form': form,
+            'season': season,
+            'league': season.league,
+            'next_url': next_url,
+        })
+
+
+class ToggleSeasonCurrentView(SeasonAdminRequiredMixin, View):
+    """Toggles a season between active (current) and inactive."""
+
+    def post(self, request, season_id: int):
+        season = self.get_season()
+        season.current = not season.current
+        season.save(update_fields=['current'])
+        state = "active" if season.current else "inactive"
+        messages.success(request, f"Marked '{season.name}' as {state}.")
+        next_url = request.POST.get('next', '')
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
+        return redirect('season_list', league_id=season.league_id)
+
+
+class DeleteSeasonView(SeasonAdminRequiredMixin, View):
+    """Deletes a season from a league."""
+
+    def post(self, request, season_id: int):
+        season = self.get_season()
+        league_id = season.league_id
+        name = season.name
+        season.delete()
+        messages.info(request, f"Deleted season '{name}'.")
+        return redirect('season_list', league_id=league_id)
 
 
 class SeasonDetailView(DetailView):

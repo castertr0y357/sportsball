@@ -420,6 +420,14 @@ class JoinTeamByInviteView(View):
         if not request.user.is_authenticated:
             return redirect(f"{reverse('register')}?invite={invite_code}")
 
+        ok, reason = team.league.check_gender_eligibility(request.user)
+        if not ok:
+            if reason == 'missing_gender':
+                messages.error(request, "Please set your gender on your Profile before joining a Men's or Women's league team.")
+                return redirect('edit_profile')
+            messages.error(request, reason)
+            return redirect('team_detail', team_id=team.id)
+
         if request.user in team.players.all():
             messages.info(request, f"You are already on the roster for {team.name}!")
             return redirect('team_detail', team_id=team.id)
@@ -433,6 +441,14 @@ class JoinTeamByInviteView(View):
         )
         if not request.user.is_authenticated:
             return redirect(f"{reverse('register')}?invite={invite_code}")
+
+        ok, reason = team.league.check_gender_eligibility(request.user)
+        if not ok:
+            if reason == 'missing_gender':
+                messages.error(request, "Please set your gender on your Profile before joining a Men's or Women's league team.")
+                return redirect('edit_profile')
+            messages.error(request, reason)
+            return redirect('team_detail', team_id=team.id)
 
         if request.user in team.players.all():
             messages.info(request, f"You are already on the roster for {team.name}!")

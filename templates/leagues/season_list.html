@@ -1,53 +1,298 @@
 {% extends "base.html" %}
-{% block title %}{{ league.name }} Seasons | Church Sports Leagues{% endblock %}
+{% block title %}{{ league.name }} | SportsBall{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" style="align-items:flex-start; gap:1rem;">
     <div>
-        <h1>{{ league.name }} <span class="badge badge-primary">{{ league.get_sport_display }}</span></h1>
-        <p style="margin:0.25rem 0 0; color:var(--text-muted);">{{ league.description }}</p>
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <h1 style="margin:0;">{{ league.name }}</h1>
+            <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
+            <span class="badge" style="white-space:nowrap;">{{ league.get_gender_division_display }}</span>
+            {% if not league.is_active %}
+                <span class="badge badge-warning" style="white-space:nowrap;">Inactive</span>
+            {% endif %}
+        </div>
+        {% if league.description %}
+            <p style="margin:0.35rem 0 0; color:var(--text-muted);">{{ league.description }}</p>
+        {% endif %}
+        <p style="margin:0.25rem 0 0; color:var(--text-muted); font-size:0.86rem;">
+            Commissioner: <strong style="color:var(--text);">{{ league.admin.display_name }}</strong>
+        </p>
     </div>
-    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-        <a href="{% url 'league_list' %}" class="btn btn-secondary">&larr; All Leagues</a>
-        {% if user.is_league_admin %}
-            <a href="{% url 'manage_league_pools' league.id %}" class="btn btn-secondary">&#127967;&#65039; Master Pools</a>
-            <a href="{% url 'create_season' league.id %}" class="btn">+ Create Season</a>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; flex-shrink:0;">
+        <a href="{% url 'league_list' %}" class="btn btn-secondary btn-sm">&larr; All Leagues</a>
+        {% if user.is_league_admin or can_manage_league %}
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary class="btn btn-secondary btn-sm" aria-label="League tools" title="League tools &amp; admin"
+                     style="list-style:none; cursor:pointer; outline:none; font-size:1.1rem; line-height:1; padding:0.35rem 0.65rem;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:215px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 24px rgba(0,0,0,0.18); padding:0.4rem; margin-top:0.3rem; display:grid; gap:0.15rem;">
+                <a href="{% url 'create_season' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    + Create Season
+                </a>
+                <a href="{% url 'edit_league' league.id %}?next={{ request.path }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    &#9998; Edit League
+                </a>
+                <a href="{% url 'manage_league_pools' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    &#127967;&#65039; League Resources
+                </a>
+                <form method="post" action="{% url 'toggle_league_active' league.id %}" style="margin:0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.path }}">
+                    <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        {% if league.is_active %}Mark Inactive{% else %}&#10003; Mark Active{% endif %}
+                    </button>
+                </form>
+                <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                <form method="post" action="{% url 'delete_league' league.id %}" style="margin:0;"
+                      onsubmit="return confirm('Decommission and delete {{ league.name|escapejs }}? All seasons, teams, and games in this league will be removed.');">
+                    {% csrf_token %}
+                    <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#ef4444;">
+                        Delete League
+                    </button>
+                </form>
+            </div>
+        </details>
         {% endif %}
     </div>
 </div>
 
 {% if league.rules %}
     <div class="card" style="margin-bottom:1.25rem;">
-        <h3>League Rules &amp; Sportsmanship Covenant</h3>
+        <h3 style="margin-top:0;">League Rules &amp; Sportsmanship Covenant</h3>
         <p style="margin:0; white-space:pre-line;">{{ league.rules }}</p>
     </div>
 {% endif %}
 
 <div class="grid grid-2">
     {% for season in seasons %}
-        <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3><a href="{% url 'season_detail' season.id %}">{{ season.name }}</a></h3>
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; margin:0;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem;">
                 <div>
-                    {% if season.current %}<span class="badge badge-success">Active Season</span>{% endif %}
-                    {% if season.registration_open %}<span class="badge badge-primary">Registration Open</span>{% endif %}
+                    <h3 style="margin:0 0 0.35rem;">
+                        <a href="{% url 'season_detail' season.id %}">{{ season.name }}</a>
+                    </h3>
+                    <p style="color:var(--text-muted); margin:0; font-size:0.88rem; line-height:1.5;">
+                        {{ season.start_date|date:"M d, Y" }} &ndash; {{ season.end_date|date:"M d, Y" }}<br>
+                        Fee: <strong style="color:var(--text);">${{ season.registration_fee }}</strong> &bull; Max Roster: {{ season.max_roster_size }} players
+                    </p>
+                </div>
+
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.65rem; flex-shrink:0;">
+                    <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; justify-content:flex-end;">
+                        {% if season.current %}<span class="badge badge-success" style="white-space:nowrap;">Active Season</span>{% endif %}
+                        {% if season.registration_open %}<span class="badge badge-primary" style="white-space:nowrap;">Registration Open</span>{% endif %}
+                        <span class="badge" style="white-space:nowrap;">{{ season.teams.count }} Team{{ season.teams.count|pluralize }}</span>
+
+                        {% if can_manage_league %}
+                        <details class="org-kebab-menu" style="position:relative;">
+                            <summary aria-label="Season actions" title="Season actions"
+                                     style="list-style:none; cursor:pointer; outline:none; padding:0.1rem 0.4rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                &#8942;
+                            </summary>
+                            <div style="position:absolute; right:0; top:100%; z-index:30; min-width:180px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                <a href="{% url 'edit_season' season.id %}?next={{ request.path }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                    &#9998; Edit Season
+                                </a>
+                                <form method="post" action="{% url 'toggle_season_current' season.id %}" style="margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.path }}">
+                                    <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                        {% if season.current %}Mark Inactive{% else %}&#10003; Mark Active{% endif %}
+                                    </button>
+                                </form>
+                                <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                                <form method="post" action="{% url 'delete_season' season.id %}" style="margin:0;"
+                                      onsubmit="return confirm('Delete {{ season.name|escapejs }}? All teams and games in this season will be removed.');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#ef4444;">
+                                        Delete Season
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
+                        {% endif %}
+                    </div>
+
+                    {% if season.registration_open %}
+                        {% if user.is_authenticated %}
+                            <button type="button" class="btn btn-accent" onclick="openRegisterModal('{{ season.id }}')" style="white-space:nowrap;">
+                                Register Player
+                            </button>
+                        {% else %}
+                            <a href="{% url 'register_for_season' season.id %}" class="btn btn-accent" style="white-space:nowrap;">
+                                Register Player
+                            </a>
+                        {% endif %}
+                    {% endif %}
                 </div>
             </div>
-            <p style="color:var(--text-muted); margin:0.4rem 0;">
-                {{ season.start_date|date:"M d, Y" }} &ndash; {{ season.end_date|date:"M d, Y" }}<br>
-                Registration Fee: ${{ season.registration_fee }} &bull; Max Roster: {{ season.max_roster_size }} players
-            </p>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.85rem;">
-                <a href="{% url 'season_detail' season.id %}" class="btn btn-sm">Standings &amp; Schedule</a>
-                <a href="{% url 'team_list' season.id %}" class="btn btn-sm btn-secondary">Teams ({{ season.teams.count }})</a>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-top:1rem; padding-top:0.75rem; border-top:1px solid var(--border);">
                 <a href="{% url 'playoff_bracket' season.id %}" class="btn btn-sm btn-secondary">Playoff Bracket</a>
-                {% if season.registration_open %}
-                    <a href="{% url 'register_for_season' season.id %}" class="btn btn-sm btn-accent">Register Player</a>
-                {% endif %}
+                <a href="{% url 'season_detail' season.id %}" style="font-size:0.86rem; font-weight:600;">View Season &rarr;</a>
             </div>
         </div>
     {% empty %}
-        <div class="card"><p>No seasons have been created for {{ league.name }} yet.</p></div>
+        <div class="card"><p style="margin:0; color:var(--text-muted);">No seasons have been created for {{ league.name }} yet.</p></div>
     {% endfor %}
 </div>
+
+{% if user.is_authenticated %}
+<dialog id="registerSeasonModal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:620px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; margin-bottom:0.85rem;">
+        <div>
+            <h2 style="margin:0;">Player Registration &mdash; <span id="regModalSeasonName"></span></h2>
+            <p style="margin:0.3rem 0 0; color:var(--text-muted); font-size:0.88rem;">
+                League: <strong style="color:var(--text);">{{ league.name }}</strong>
+                &bull; {{ league.get_sport_display }} ({{ league.get_gender_division_display }})
+                &bull; Season Fee: <strong style="color:var(--text);">$<span id="regModalFee">0.00</span></strong>
+            </p>
+        </div>
+        <button type="button" onclick="closeRegisterModal()" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+
+    {% if not gender_eligible %}
+        {% if gender_block_reason == 'missing_gender' %}
+            <div class="alert alert-warning" style="margin:0 0 1rem;">
+                Please set your gender on your Profile before registering for this <strong>{{ league.get_gender_division_display }}</strong> league.
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Close</button>
+                <a href="{% url 'edit_profile' %}" class="btn btn-accent">Update Profile &rarr;</a>
+            </div>
+        {% else %}
+            <div class="alert alert-error" style="margin:0 0 1rem;">
+                {{ gender_block_reason }}
+            </div>
+            <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Close</button>
+            </div>
+        {% endif %}
+    {% else %}
+        <form id="regModalForm" method="post" action="">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+                <div>
+                    <label for="regModalTeam" style="font-weight:600; display:block; margin-bottom:0.25rem;">Preferred Team</label>
+                    <select id="regModalTeam" name="preferred_team"></select>
+                    <small style="color:var(--text-muted); display:block; margin-top:0.2rem;">Choose a team or leave as Free Agent.</small>
+                </div>
+                <div>
+                    <label for="regModalSkill" style="font-weight:600; display:block; margin-bottom:0.25rem;">Skill Level</label>
+                    <select id="regModalSkill" name="skill_level">
+                        <option value="">-- Select Skill Level --</option>
+                        {% for val, label in skill_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div style="grid-column:1 / -1;">
+                    <label style="font-weight:600; display:block; margin-bottom:0.35rem;">Preferred Positions</label>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.5rem 1rem;">
+                        {% for val, label in position_choices %}
+                        <label style="display:flex; align-items:center; gap:0.35rem; font-size:0.88rem; cursor:pointer; margin:0;">
+                            <input type="checkbox" class="reg-pos-checkbox" name="preferred_positions_choices" value="{{ val }}">
+                            <span>{{ label }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div style="grid-column:1 / -1;">
+                    <label for="regModalNotes" style="font-weight:600; display:block; margin-bottom:0.25rem;">Availability / Notes</label>
+                    <input type="text" id="regModalNotes" name="notes" maxlength="255"
+                           placeholder="e.g. Work duties mean I'm on call and may occasionally leave early">
+                </div>
+                <div style="grid-column:1 / -1;">
+                    <label for="regModalWaiver" style="display:flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer; margin:0;">
+                        <input type="checkbox" id="regModalWaiver" name="waiver_agreed">
+                        <span>I agree to the season liability waiver and sportsmanship code</span>
+                    </label>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+                <button type="submit" class="btn btn-accent">Submit Season Registration</button>
+            </div>
+        </form>
+    {% endif %}
+</dialog>
+{% endif %}
+
+<script id="seasonsModalData" type="application/json">{{ seasons_modal_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const seasonsModalData = JSON.parse(document.getElementById('seasonsModalData').textContent || '{}');
+
+function openRegisterModal(seasonId) {
+    const info = seasonsModalData[String(seasonId)];
+    const dlg = document.getElementById('registerSeasonModal');
+    if (!info || !dlg || typeof dlg.showModal !== 'function') return;
+
+    const nameEl = document.getElementById('regModalSeasonName');
+    const feeEl = document.getElementById('regModalFee');
+    if (nameEl) nameEl.textContent = info.name;
+    if (feeEl) feeEl.textContent = info.fee;
+
+    const form = document.getElementById('regModalForm');
+    if (form) {
+        form.action = info.register_url;
+        const teamSel = document.getElementById('regModalTeam');
+        if (teamSel) {
+            teamSel.innerHTML = '';
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = info.teams.length > 0
+                ? 'Free Agent (place me on any team needing players)'
+                : 'Free Agent (no teams created yet)';
+            teamSel.appendChild(defaultOpt);
+            info.teams.forEach(function(t) {
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = t.name;
+                teamSel.appendChild(opt);
+            });
+            teamSel.value = info.existing_reg ? (info.existing_reg.team_id || '') : '';
+        }
+
+        const skillSel = document.getElementById('regModalSkill');
+        if (skillSel) skillSel.value = info.existing_reg ? (info.existing_reg.skill_level || '') : '';
+
+        const chosenPositions = new Set(info.existing_reg ? (info.existing_reg.positions || []) : []);
+        document.querySelectorAll('.reg-pos-checkbox').forEach(function(cb) {
+            cb.checked = chosenPositions.has(cb.value);
+        });
+
+        const notesEl = document.getElementById('regModalNotes');
+        if (notesEl) notesEl.value = info.existing_reg ? (info.existing_reg.notes || '') : '';
+
+        const waiverEl = document.getElementById('regModalWaiver');
+        if (waiverEl) waiverEl.checked = Boolean(info.existing_reg && info.existing_reg.waiver_agreed);
+    }
+
+    dlg.showModal();
+}
+
+function closeRegisterModal() {
+    const dlg = document.getElementById('registerSeasonModal');
+    if (dlg && dlg.open) dlg.close();
+}
+
+document.addEventListener('click', function(e) {
+    const dlg = document.getElementById('registerSeasonModal');
+    if (dlg && e.target === dlg) closeRegisterModal();
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        if (!menu.contains(e.target)) {
+            menu.removeAttribute('open');
+        }
+    });
+});
+</script>
 {% endblock %}

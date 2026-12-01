@@ -8,6 +8,9 @@ from leagues.views import (
     # League & Master Pools
     LeagueListView,
     LeagueCreateView,
+    LeagueUpdateView,
+    ToggleLeagueActiveView,
+    DeleteLeagueView,
     LeaguePoolsView,
     AddLeagueVenueView,
     ToggleLeagueVenueView,
@@ -17,6 +20,9 @@ from leagues.views import (
     # Seasons & Weather
     SeasonListView,
     SeasonCreateView,
+    SeasonUpdateView,
+    ToggleSeasonCurrentView,
+    DeleteSeasonView,
     SeasonDetailView,
     SeasonCalendarIcsView,
     RainoutTodayGamesView,
@@ -93,6 +99,9 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     path('', LeagueListView.as_view(), name='league_list'),
     path('create/', LeagueCreateView.as_view(), name='create_league'),
+    path('<int:league_id>/edit/', LeagueUpdateView.as_view(), name='edit_league'),
+    path('<int:league_id>/toggle-active/', ToggleLeagueActiveView.as_view(), name='toggle_league_active'),
+    path('<int:league_id>/delete/', DeleteLeagueView.as_view(), name='delete_league'),
     path('<int:league_id>/pools/', LeaguePoolsView.as_view(), name='manage_league_pools'),
     path('<int:league_id>/pools/venues/add/', AddLeagueVenueView.as_view(), name='add_league_venue'),
     path('<int:league_id>/pools/venues/<int:venue_id>/toggle/', ToggleLeagueVenueView.as_view(), name='toggle_league_venue'),
@@ -105,6 +114,9 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     path('<int:league_id>/seasons/', SeasonListView.as_view(), name='season_list'),
     path('<int:league_id>/seasons/create/', SeasonCreateView.as_view(), name='create_season'),
+    path('seasons/<int:season_id>/edit/', SeasonUpdateView.as_view(), name='edit_season'),
+    path('seasons/<int:season_id>/toggle-active/', ToggleSeasonCurrentView.as_view(), name='toggle_season_current'),
+    path('seasons/<int:season_id>/delete/', DeleteSeasonView.as_view(), name='delete_season'),
     path('seasons/<int:season_id>/', SeasonDetailView.as_view(), name='season_detail'),
     path('seasons/<int:season_id>/calendar.ics', SeasonCalendarIcsView.as_view(), name='season_calendar_ics'),
     path('seasons/<int:season_id>/rainout-today/', RainoutTodayGamesView.as_view(), name='rainout_today_games'),

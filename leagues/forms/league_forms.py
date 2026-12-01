@@ -7,16 +7,37 @@ from leagues.services.scheduler import parse_time_str
 from django import forms
 from django.utils import timezone
 from leagues.models import League, Season, LeagueVenue, Team
+from users.models import CustomUser
 
 
 class LeagueForm(forms.ModelForm):
     class Meta:
         model = League
-        fields = ['name', 'sport', 'description', 'rules', 'discord_webhook_url', 'admin']
+        fields = ['name', 'sport', 'gender_division', 'admin', 'description', 'rules', 'discord_webhook_url']
+        labels = {
+            'admin': 'League Commissioner',
+            'gender_division': 'Division',
+        }
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
             'rules': forms.Textarea(attrs={'rows': 4}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        q_filter = (
+            Q(role__in=['admin', 'league_admin', 'committee'])
+            | Q(role_assignments__role__in=['league_admin', 'committee'], role_assignments__is_active=True)
+            | Q(is_superuser=True)
+        )
+        if self.instance and getattr(self.instance, 'admin_id', None):
+            q_filter = q_filter | Q(id=self.instance.admin_id)
+        self.fields['admin'].queryset = (
+            CustomUser.objects
+            .filter(q_filter)
+            .distinct()
+            .order_by('first_name', 'last_name', 'username')
+        )
 
 
 class SeasonForm(forms.ModelForm):

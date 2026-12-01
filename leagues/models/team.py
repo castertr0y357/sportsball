@@ -175,6 +175,11 @@ class SeasonRegistration(models.Model):
         ('approved', 'Approved / Rostered'),
         ('declined', 'Declined'),
     ]
+    SKILL_CHOICES = [
+        ('beginner', 'Beginner / Recreational'),
+        ('intermediate', 'Intermediate'),
+        ('experienced', 'Experienced / Competitive'),
+    ]
 
     season = models.ForeignKey('Season', on_delete=models.CASCADE, related_name='registrations')
     player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='season_registrations')
@@ -187,10 +192,12 @@ class SeasonRegistration(models.Model):
         help_text="Leave blank to register as a Free Agent"
     )
     is_free_agent = models.BooleanField(default=False)
+    skill_level = models.CharField(max_length=20, choices=SKILL_CHOICES, blank=True, default='')
+    preferred_positions = models.CharField(max_length=255, blank=True, default='', help_text="Comma-separated preferred positions")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     waiver_agreed = models.BooleanField(default=False)
     dues_paid = models.BooleanField(default=False)
-    notes = models.CharField(max_length=255, blank=True, help_text="Skill level, position preference, or availability notes")
+    notes = models.CharField(max_length=255, blank=True, help_text="Availability or extra notes (e.g., on-call schedule, may arrive late)")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

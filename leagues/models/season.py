@@ -98,7 +98,7 @@ class Season(models.Model):
         Returns a list of dicts with:
           team, played, wins, losses, ties, win_pct, points_for, points_against, point_diff, streak
         """
-        teams = list(self.teams.select_related('church', 'captain').all())
+        teams = list(self.teams.select_related('church', 'captain').prefetch_related('players').all())
         stats_map = {
             team.id: {
                 'team': team,

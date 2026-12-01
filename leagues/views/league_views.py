@@ -8,11 +8,42 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import ListView, CreateView, View
 from leagues.models import League, LeagueVenue, Season
 from leagues.forms import LeagueForm
 from leagues.views.mixins import LeagueAdminRequiredMixin
-from users.models import CustomUser
+from users.models import CustomUser, UserRoleAssignment
+
+
+def _sync_league_commissioner_roles(league: League, old_admin_id: int | None, assigned_by=None) -> None:
+    """Keep scoped League Commissioner assignments aligned with League.admin."""
+    if old_admin_id and old_admin_id != league.admin_id:
+        UserRoleAssignment.objects.filter(
+            user_id=old_admin_id,
+            role='league_admin',
+            league=league,
+            is_active=True,
+        ).update(is_active=False)
+
+    if league.admin_id:
+        exists = UserRoleAssignment.objects.filter(
+            user_id=league.admin_id,
+            role='league_admin',
+            league=league,
+            is_active=True,
+        ).exists()
+        if not exists:
+            UserRoleAssignment.objects.create(
+                user=league.admin,
+                role='league_admin',
+                league=league,
+                granted_by=assigned_by,
+                is_active=True,
+            )
+        if league.admin.role in ('player', 'coach', 'church_admin', 'referee'):
+            league.admin.role = 'league_admin'
+            league.admin.save(update_fields=['role'])
 
 
 class LeagueListView(ListView):
@@ -22,7 +53,18 @@ class LeagueListView(ListView):
     context_object_name = 'leagues'
 
     def get_queryset(self):
-        return League.objects.select_related('admin').prefetch_related('seasons').all()
+        qs = League.objects.select_related('admin').prefetch_related('seasons').order_by('-is_active', 'name')
+        user = self.request.user
+        if not (user.is_authenticated and (user.is_league_admin or user.is_overall_commissioner)):
+            qs = qs.filter(is_active=True)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        if user.is_authenticated and (user.is_league_admin or user.is_overall_commissioner):
+            context['create_league_form'] = LeagueForm(initial={'admin': user})
+        return context
 
 
 class LeagueCreateView(LoginRequiredMixin, CreateView):
@@ -45,7 +87,67 @@ class LeagueCreateView(LoginRequiredMixin, CreateView):
 
     def form_valid(self, form):
         league = form.save()
+        _sync_league_commissioner_roles(league, old_admin_id=None, assigned_by=self.request.user)
         messages.success(self.request, f"League '{league.name}' created successfully.")
+        return redirect('league_list')
+
+
+class LeagueUpdateView(LeagueAdminRequiredMixin, View):
+    """Allows commissioners to edit an existing league's details, division, and commissioner."""
+
+    def get(self, request, league_id: int):
+        league = self.get_league()
+        form = LeagueForm(instance=league)
+        next_url = request.GET.get('next', '')
+        return render(request, 'leagues/edit_league.html', {
+            'form': form,
+            'league': league,
+            'next_url': next_url,
+        })
+
+    def post(self, request, league_id: int):
+        league = self.get_league()
+        old_admin_id = league.admin_id
+        form = LeagueForm(request.POST, instance=league)
+        next_url = request.POST.get('next', '')
+        if form.is_valid():
+            league = form.save()
+            _sync_league_commissioner_roles(league, old_admin_id=old_admin_id, assigned_by=request.user)
+            messages.success(request, f"Updated league '{league.name}'.")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
+            return redirect('season_list', league_id=league.id)
+
+        return render(request, 'leagues/edit_league.html', {
+            'form': form,
+            'league': league,
+            'next_url': next_url,
+        })
+
+
+class ToggleLeagueActiveView(LeagueAdminRequiredMixin, View):
+    """Toggles active/inactive status of a league."""
+
+    def post(self, request, league_id: int):
+        league = self.get_league()
+        league.is_active = not league.is_active
+        league.save(update_fields=['is_active'])
+        state = "active" if league.is_active else "inactive"
+        messages.success(request, f"Marked '{league.name}' as {state}.")
+        next_url = request.POST.get('next', '')
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
+        return redirect('league_list')
+
+
+class DeleteLeagueView(LeagueAdminRequiredMixin, View):
+    """Decommissions and deletes a league."""
+
+    def post(self, request, league_id: int):
+        league = self.get_league()
+        name = league.name
+        league.delete()
+        messages.info(request, f"Deleted league '{name}'.")
         return redirect('league_list')
 
 

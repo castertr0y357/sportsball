@@ -17,8 +17,16 @@ class League(models.Model):
         ('other', 'Other Fellowship Sport'),
     ]
 
+    DIVISION_CHOICES = [
+        ('coed', 'Co-Ed'),
+        ('mens', "Men's"),
+        ('womens', "Women's"),
+    ]
+
     name = models.CharField(max_length=100)
     sport = models.CharField(max_length=30, choices=SPORT_CHOICES, default='basketball')
+    gender_division = models.CharField(max_length=15, choices=DIVISION_CHOICES, default='coed')
+    is_active = models.BooleanField(default=True)
     description = models.TextField()
     rules = models.TextField(blank=True, help_text="League rules, sportsmanship covenant, and game format")
     discord_webhook_url = models.URLField(
@@ -193,6 +201,70 @@ class League(models.Model):
         elif self.sport in ('soccer',):
             return "Half"
         return "Period"
+
+    def check_gender_eligibility(self, user) -> tuple[bool, str | None]:
+        """Validate whether a user meets the league's division requirements."""
+        if self.gender_division == 'coed':
+            return True, None
+        user_gender = getattr(user, 'gender', '') or ''
+        if not user_gender:
+            return False, "missing_gender"
+        if self.gender_division == 'mens' and user_gender != 'M':
+            return False, "This league is restricted to Men's division players."
+        if self.gender_division == 'womens' and user_gender != 'F':
+            return False, "This league is restricted to Women's division players."
+        return True, None
+
+    def get_position_choices(self) -> list[tuple[str, str]]:
+        """Return sport-appropriate position choices for player registration."""
+        if self.sport in ('softball', 'baseball'):
+            return [
+                ('P', 'Pitcher (P)'),
+                ('C', 'Catcher (C)'),
+                ('1B', 'First Base (1B)'),
+                ('2B', 'Second Base (2B)'),
+                ('3B', 'Third Base (3B)'),
+                ('SS', 'Shortstop (SS)'),
+                ('OF', 'Outfield (OF)'),
+                ('DH/Utility', 'DH / Utility'),
+            ]
+        if self.sport == 'basketball':
+            return [
+                ('PG', 'Point Guard (PG)'),
+                ('SG', 'Shooting Guard (SG)'),
+                ('SF', 'Small Forward (SF)'),
+                ('PF', 'Power Forward (PF)'),
+                ('C', 'Center (C)'),
+            ]
+        if self.sport == 'flag_football':
+            return [
+                ('QB', 'Quarterback (QB)'),
+                ('WR', 'Wide Receiver (WR)'),
+                ('RB', 'Running Back (RB)'),
+                ('Center', 'Center / Snapper'),
+                ('DB/Safety', 'DB / Safety'),
+                ('Rusher', 'Pass Rusher'),
+            ]
+        if self.sport == 'volleyball':
+            return [
+                ('Setter', 'Setter'),
+                ('Outside Hitter', 'Outside Hitter'),
+                ('Middle Blocker', 'Middle Blocker'),
+                ('Opposite', 'Opposite Hitter'),
+                ('Libero/DS', 'Libero / Defensive Specialist'),
+            ]
+        if self.sport == 'soccer':
+            return [
+                ('GK', 'Goalkeeper (GK)'),
+                ('Defender', 'Defender'),
+                ('Midfielder', 'Midfielder'),
+                ('Forward', 'Forward'),
+            ]
+        return [
+            ('All-Around', 'All-Around'),
+            ('Offense', 'Offense'),
+            ('Defense', 'Defense'),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.get_sport_display()})"

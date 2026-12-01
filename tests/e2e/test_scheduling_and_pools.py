@@ -11,12 +11,12 @@ class SchedulingAndPoolsE2ETest(BasePlaywrightTestCase):
         page = self.page
         self.login_as(page, self.admin_user)
 
-        # 1. Open Master Pools Console
+        # 1. Open League Resources Console
         pools_url = f"{self.live_server_url}/leagues/{self.league.id}/pools/"
         page.goto(pools_url)
         page.wait_for_load_state("networkidle")
 
-        self.assertIn("Master Pools", page.content())
+        self.assertIn("League Resources", page.content())
         self.assertIn("Venues & Fields Pool", page.content())
         self.assertIn("Master Officials Pool", page.content())
 

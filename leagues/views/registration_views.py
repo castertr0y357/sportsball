@@ -7,6 +7,7 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View
 from leagues.models import Season, SeasonRegistration, Team
 from leagues.forms import SeasonRegistrationForm
@@ -18,33 +19,58 @@ class RegisterForSeasonView(LoginRequiredMixin, View):
 
     def get(self, request, season_id: int):
         season = get_object_or_404(Season.objects.select_related('league'), id=season_id)
+        gender_eligible, gender_block_reason = season.league.check_gender_eligibility(request.user)
         existing = SeasonRegistration.objects.filter(season=season, player=request.user).first()
         form = SeasonRegistrationForm(
             instance=existing,
             season=season,
             initial={'waiver_agreed': request.user.waiver_signed}
         )
-        return render(request, 'leagues/season_register.html', {'form': form, 'season': season})
+        return render(request, 'leagues/season_register.html', {
+            'form': form,
+            'season': season,
+            'gender_eligible': gender_eligible,
+            'gender_block_reason': gender_block_reason,
+        })
 
     def post(self, request, season_id: int):
         season = get_object_or_404(Season.objects.select_related('league'), id=season_id)
+        next_url = request.POST.get('next', '')
+        gender_eligible, gender_block_reason = season.league.check_gender_eligibility(request.user)
+        if not gender_eligible:
+            if gender_block_reason == 'missing_gender':
+                messages.error(request, "Please set your gender on your Profile before registering for a Men's or Women's league.")
+                return redirect('edit_profile')
+            messages.error(request, gender_block_reason)
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
+            return redirect('season_list', league_id=season.league_id)
+
         existing = SeasonRegistration.objects.filter(season=season, player=request.user).first()
         form = SeasonRegistrationForm(request.POST, instance=existing, season=season)
         if form.is_valid():
             reg = form.save(commit=False)
             reg.season = season
             reg.player = request.user
-            if reg.is_free_agent or not reg.preferred_team:
-                reg.is_free_agent = True
-                request.user.is_free_agent = True
-                request.user.save(update_fields=['is_free_agent'])
+            reg.is_free_agent = reg.preferred_team_id is None
+            positions = form.cleaned_data.get('preferred_positions_choices') or []
+            reg.preferred_positions = ', '.join(positions)
+            request.user.is_free_agent = reg.is_free_agent
+            request.user.save(update_fields=['is_free_agent'])
             if reg.waiver_agreed and not request.user.waiver_signed:
                 request.user.sign_waiver(request.user.display_name)
             reg.save()
             messages.success(request, f"Registration submitted for {season.name}!")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
             return redirect('season_detail', season_id=season.id)
 
-        return render(request, 'leagues/season_register.html', {'form': form, 'season': season})
+        return render(request, 'leagues/season_register.html', {
+            'form': form,
+            'season': season,
+            'gender_eligible': gender_eligible,
+            'gender_block_reason': gender_block_reason,
+        })
 
 
 class AssignRegistrationView(LoginRequiredMixin, View):

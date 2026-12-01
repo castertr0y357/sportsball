@@ -17,6 +17,9 @@ from leagues.views.mixins import (
 from leagues.views.league_views import (
     LeagueListView,
     LeagueCreateView,
+    LeagueUpdateView,
+    ToggleLeagueActiveView,
+    DeleteLeagueView,
     LeaguePoolsView,
     AddLeagueVenueView,
     ToggleLeagueVenueView,
@@ -29,6 +32,9 @@ from leagues.views.league_views import (
 from leagues.views.season_views import (
     SeasonListView,
     SeasonCreateView,
+    SeasonUpdateView,
+    ToggleSeasonCurrentView,
+    DeleteSeasonView,
     SeasonDetailView,
     SeasonCalendarIcsView,
     RainoutTodayGamesView,

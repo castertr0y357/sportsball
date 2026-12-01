@@ -7,6 +7,7 @@
         <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <h1 style="margin:0;">{{ season.name }}</h1>
             <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
+            <span class="badge" style="white-space:nowrap;">{{ league.get_gender_division_display }}</span>
             {% if season.current %}
                 <span class="badge badge-success" style="white-space:nowrap;">Active Season</span>
             {% endif %}
@@ -18,7 +19,6 @@
     </div>
 
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-        <a href="{% url 'team_list' season.id %}" class="btn btn-secondary btn-sm">Teams &amp; Rosters</a>
         <a href="{% url 'playoff_bracket' season.id %}" class="btn btn-secondary btn-sm">Playoff Bracket</a>
         {% if season.registration_open %}
             <a href="{% url 'register_for_season' season.id %}" class="btn btn-accent btn-sm">Player Registration</a>
@@ -52,6 +52,11 @@
                 {% if user.is_league_admin or can_manage_league %}
                     <div style="border-top:1px solid var(--border); margin:0.25rem 0;"></div>
                 {% endif %}
+                {% if can_manage_league %}
+                    <a href="{% url 'edit_season' season.id %}?next={{ request.path }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#9998; Edit Season
+                    </a>
+                {% endif %}
                 {% if user.is_league_admin %}
                     <a href="{% url 'create_team' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
                         + Add Team
@@ -62,7 +67,7 @@
                         &#128260; Import Teams
                     </a>
                     <a href="{% url 'manage_league_pools' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                        &#127967;&#65039; Master Pools
+                        &#127967;&#65039; League Resources
                     </a>
                     <a href="{% url 'officials_hub' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
                         ⚖️ Officials &amp; Budget Hub
@@ -114,33 +119,43 @@
 {% endif %}
 
 <div class="card" style="margin-bottom:1.5rem;">
-    <h2>Season Standings</h2>
+    <h2 style="margin-top:0;">Teams &amp; Standings</h2>
     {% if standings %}
-        <div class="table-wrap">
+        <div class="table-wrap" style="overflow-x:auto;">
             <table>
                 <thead>
                     <tr>
-                        <th>Rank</th>
-                        <th>Team</th>
-                        <th>Church</th>
-                        <th>GP</th>
-                        <th>W</th>
-                        <th>L</th>
-                        <th>T</th>
-                        <th>PCT</th>
-                        <th>PF</th>
-                        <th>PA</th>
-                        <th>DIFF</th>
-                        <th>STRK</th>
-                        {% if can_manage_league %}<th>Team Dues</th>{% endif %}
+                        <th style="white-space:nowrap;">Rank</th>
+                        <th style="white-space:nowrap;">Team</th>
+                        <th style="white-space:nowrap;">Organization</th>
+                        <th style="white-space:nowrap;">Captain</th>
+                        <th style="white-space:nowrap;">Roster</th>
+                        <th style="white-space:nowrap;">GP</th>
+                        <th style="white-space:nowrap;">W</th>
+                        <th style="white-space:nowrap;">L</th>
+                        <th style="white-space:nowrap;">T</th>
+                        <th style="white-space:nowrap;">PCT</th>
+                        <th style="white-space:nowrap;">PF</th>
+                        <th style="white-space:nowrap;">PA</th>
+                        <th style="white-space:nowrap;">DIFF</th>
+                        <th style="white-space:nowrap;">STRK</th>
+                        {% if can_manage_league %}<th style="white-space:nowrap;">Team Dues</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in standings %}
                     <tr>
                         <td><strong>#{{ row.rank }}</strong></td>
-                        <td><a href="{% url 'team_detail' row.team.id %}"><strong>{{ row.team.name }}</strong></a></td>
-                        <td>{{ row.team.church.name|default:"Multi-Church" }}</td>
+                        <td style="white-space:nowrap;"><a href="{% url 'team_detail' row.team.id %}"><strong>{{ row.team.name }}</strong></a></td>
+                        <td>
+                            {% if row.team.church %}
+                                <a href="{% url 'church_detail' row.team.church.id %}">{{ row.team.church.name }}</a>
+                            {% else %}
+                                <span style="color:var(--text-muted);">Community / Multi-Org</span>
+                            {% endif %}
+                        </td>
+                        <td style="white-space:nowrap;">{{ row.team.captain.display_name }}</td>
+                        <td style="white-space:nowrap;">{{ row.team.players.count }} / {{ season.max_roster_size }}</td>
                         <td>{{ row.played }}</td>
                         <td><strong>{{ row.wins }}</strong></td>
                         <td>{{ row.losses }}</td>
@@ -151,7 +166,7 @@
                         <td>{% if row.point_diff > 0 %}+{% endif %}{{ row.point_diff }}</td>
                         <td><span class="badge">{{ row.streak }}</span></td>
                         {% if can_manage_league %}
-                        <td>
+                        <td style="white-space:nowrap;">
                             <form method="post" action="{% url 'toggle_team_dues' row.team.id %}" style="margin:0; display:inline;">
                                 {% csrf_token %}
                                 {% if row.team.dues_paid %}
@@ -246,8 +261,10 @@
                         {% for reg in registrations %}
                         <tr>
                             <td>
-                                <a href="{% url 'player_detail' reg.player.id %}"><strong>{{ reg.player.display_name }}</strong></a><br>
-                                <small style="color:var(--text-muted);">{{ reg.notes }}</small>
+                                <a href="{% url 'player_detail' reg.player.id %}"><strong>{{ reg.player.display_name }}</strong></a>
+                                {% if reg.skill_level %}<span class="badge" style="font-size:0.7rem; margin-left:0.25rem;">{{ reg.get_skill_level_display }}</span>{% endif %}
+                                {% if reg.preferred_positions %}<div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.15rem;">Positions: {{ reg.preferred_positions }}</div>{% endif %}
+                                {% if reg.notes %}<div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.1rem;">{{ reg.notes }}</div>{% endif %}
                             </td>
                             <td>
                                 {% if reg.is_free_agent %}

@@ -7,66 +7,175 @@
         <h1>Leagues</h1>
         <p style="margin:0; color:var(--text-muted);">Choose a league to view seasons, standings, schedules, and rosters.</p>
     </div>
-    {% if user.is_league_admin %}
-        <a href="{% url 'create_league' %}" class="btn btn-accent">+ Create League</a>
+    {% if user.is_league_admin or user.is_overall_commissioner %}
+        <button type="button" class="btn btn-accent" onclick="openCreateLeagueModal()">+ Create League</button>
     {% endif %}
 </div>
 
 <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:1.25rem;">
     {% for league in leagues %}
-        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; margin:0;">
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; margin:0; {% if not league.is_active %}opacity:0.72;{% endif %}">
             <div>
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.35rem;">
-                    <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                        <h2 style="margin:0; font-size:1.15rem;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.45rem;">
+                    <div>
+                        <h2 style="margin:0 0 0.35rem; font-size:1.15rem;">
                             <a href="{% url 'season_list' league.id %}">{{ league.name }}</a>
                         </h2>
-                        <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
+                        <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+                            <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
+                            <span class="badge" style="white-space:nowrap;">{{ league.get_gender_division_display }}</span>
+                            {% if not league.is_active %}
+                                <span class="badge badge-warning" style="white-space:nowrap;">Inactive</span>
+                            {% endif %}
+                        </div>
                     </div>
 
-                    {% if user.is_league_admin %}
+                    {% if user.is_league_admin or user.is_overall_commissioner %}
                     <details class="org-kebab-menu" style="position:relative; flex-shrink:0;">
                         <summary aria-label="League actions" title="More actions"
                                  style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
                             &#8942;
                         </summary>
-                        <div style="position:absolute; right:0; top:100%; z-index:30; min-width:185px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                        <div style="position:absolute; right:0; top:100%; z-index:30; min-width:190px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
                             <a href="{% url 'create_season' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
                                 + Create Season
                             </a>
-                            <a href="{% url 'manage_league_pools' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                                Master Pools
+                            <a href="{% url 'edit_league' league.id %}?next={{ request.path }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                &#9998; Edit League
                             </a>
+                            <form method="post" action="{% url 'toggle_league_active' league.id %}" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.path }}">
+                                <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                    {% if league.is_active %}Mark Inactive{% else %}&#10003; Mark Active{% endif %}
+                                </button>
+                            </form>
+                            <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                            <form method="post" action="{% url 'delete_league' league.id %}" style="margin:0;"
+                                  onsubmit="return confirm('Decommission and delete {{ league.name|escapejs }}? All seasons, teams, and games in this league will be removed.');">
+                                {% csrf_token %}
+                                <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#ef4444;">
+                                    Delete League
+                                </button>
+                            </form>
                         </div>
                     </details>
                     {% endif %}
                 </div>
 
-                <p style="color:var(--text-muted); margin:0.25rem 0 0.65rem; font-size:0.86rem;">
+                <p style="color:var(--text-muted); margin:0.35rem 0 0.55rem; font-size:0.86rem;">
                     Commissioner: <strong style="color:var(--text);">{{ league.admin.display_name }}</strong>
                 </p>
                 {% if league.description %}
                     <p style="margin:0 0 0.5rem; font-size:0.9rem; line-height:1.45;">{{ league.description }}</p>
                 {% endif %}
-                {% if league.rules %}
-                    <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 0.75rem;"><strong>Rules:</strong> {{ league.rules|truncatewords:22 }}</p>
-                {% endif %}
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; padding-top:0.75rem; border-top:1px solid var(--border); margin-top:0.5rem;">
                 <span class="badge">{{ league.seasons.count }} Season{{ league.seasons.count|pluralize }}</span>
-                <a href="{% url 'season_list' league.id %}" class="btn btn-sm btn-secondary">View Seasons &rarr;</a>
             </div>
         </div>
     {% empty %}
         <div class="card"><p style="margin:0; color:var(--text-muted);">No leagues created yet.</p></div>
     {% endfor %}
 </div>
+
+{% if create_league_form %}
+<dialog id="createLeagueModal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:740px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h2 style="margin:0;">Create League</h2>
+        <button type="button" onclick="closeCreateLeagueModal()" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" action="{% url 'create_league' %}">
+        {% csrf_token %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:0.85rem;">
+            <div>
+                <label for="cl_name" style="font-weight:600; display:block; margin-bottom:0.25rem;">Name *</label>
+                <input type="text" name="name" id="cl_name" required maxlength="100" placeholder="e.g. Fall Co-Ed Softball">
+            </div>
+            <div>
+                <label for="cl_sport" style="font-weight:600; display:block; margin-bottom:0.25rem;">Sport *</label>
+                {{ create_league_form.sport }}
+            </div>
+            <div>
+                <label for="cl_admin" style="font-weight:600; display:block; margin-bottom:0.25rem;">League Commissioner *</label>
+                {{ create_league_form.admin }}
+            </div>
+            <div>
+                <label style="font-weight:600; display:block; margin-bottom:0.25rem;">Division</label>
+                <input type="hidden" name="gender_division" id="cl_gender_division" value="coed">
+                <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; min-height:38px;">
+                    <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; margin:0; font-weight:600;">
+                        <input type="checkbox" id="cl_is_coed" checked onchange="syncModalDivision()">
+                        <span>Co-Ed</span>
+                    </label>
+                    <select id="cl_division_pick" onchange="syncModalDivision()" style="display:none; width:auto; min-width:135px; margin:0;">
+                        <option value="mens">Men's</option>
+                        <option value="womens">Women's</option>
+                    </select>
+                </div>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="cl_desc" style="font-weight:600; display:block; margin-bottom:0.25rem;">Description *</label>
+                <textarea name="description" id="cl_desc" rows="2" required placeholder="Brief overview of the league format and schedule..."></textarea>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="cl_rules" style="font-weight:600; display:block; margin-bottom:0.25rem;">Rules</label>
+                <textarea name="rules" id="cl_rules" rows="3" placeholder="League rules, sportsmanship covenant, and game format"></textarea>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <details style="background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:0.65rem 0.85rem;">
+                    <summary style="cursor:pointer; font-weight:600; font-size:0.88rem; color:var(--text-muted);">Advanced / Integrations</summary>
+                    <div style="margin-top:0.65rem;">
+                        <label for="cl_discord" style="font-weight:600; display:block; margin-bottom:0.25rem;">Discord Webhook URL</label>
+                        {{ create_league_form.discord_webhook_url }}
+                        <small style="color:var(--text-muted); display:block; margin-top:0.2rem;">Optional webhook for league-wide score and rainout alerts.</small>
+                    </div>
+                </details>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeCreateLeagueModal()">Cancel</button>
+            <button type="submit" class="btn btn-accent">Create League</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
+function openCreateLeagueModal() {
+    const dlg = document.getElementById('createLeagueModal');
+    if (dlg && typeof dlg.showModal === 'function') {
+        syncModalDivision();
+        dlg.showModal();
+    }
+}
+
+function closeCreateLeagueModal() {
+    const dlg = document.getElementById('createLeagueModal');
+    if (dlg && dlg.open) dlg.close();
+}
+
+function syncModalDivision() {
+    const coed = document.getElementById('cl_is_coed');
+    const pick = document.getElementById('cl_division_pick');
+    const hidden = document.getElementById('cl_gender_division');
+    if (!coed || !pick || !hidden) return;
+    if (coed.checked) {
+        pick.style.display = 'none';
+        hidden.value = 'coed';
+    } else {
+        pick.style.display = '';
+        hidden.value = pick.value || 'mens';
+    }
+}
+
 document.addEventListener('click', function(e) {
+    const dlg = document.getElementById('createLeagueModal');
+    if (dlg && e.target === dlg) closeCreateLeagueModal();
     document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
         if (!menu.contains(e.target)) {
             menu.removeAttribute('open');

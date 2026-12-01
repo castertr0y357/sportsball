@@ -1,0 +1,239 @@
+from datetime import date, timedelta
+from django.test import TestCase
+from django.urls import reverse
+from core.models import Church
+from leagues.forms import LeagueForm, SeasonRegistrationForm
+from leagues.models import League, Season, Team, SeasonRegistration
+from users.models import CustomUser, UserRoleAssignment
+
+
+class TestLeagueAndSeasonPolishCase(TestCase):
+    def setUp(self):
+        self.church = Church.objects.create(name="Grace Fellowship", city="Greenville", state="SC")
+        self.admin_user = CustomUser.objects.create_user(
+            username="overall_commish",
+            email="overall@sportsball.local",
+            password="password123",
+            first_name="Paul",
+            last_name="Andrews",
+            role="admin",
+        )
+        self.league_commish = CustomUser.objects.create_user(
+            username="league_commish",
+            email="league@sportsball.local",
+            password="password123",
+            first_name="Sarah",
+            last_name="Commish",
+            role="league_admin",
+        )
+        self.male_player = CustomUser.objects.create_user(
+            username="male_player",
+            email="male@sportsball.local",
+            password="password123",
+            first_name="Mark",
+            last_name="Davis",
+            role="player",
+            gender="M",
+            church=self.church,
+        )
+        self.female_player = CustomUser.objects.create_user(
+            username="female_player",
+            email="female@sportsball.local",
+            password="password123",
+            first_name="Hannah",
+            last_name="Scott",
+            role="player",
+            gender="F",
+            church=self.church,
+        )
+        self.blank_gender_player = CustomUser.objects.create_user(
+            username="blank_gender",
+            email="blank@sportsball.local",
+            password="password123",
+            first_name="Alex",
+            last_name="Reed",
+            role="player",
+            gender="",
+            church=self.church,
+        )
+
+        self.mens_league = League.objects.create(
+            name="Men's Basketball",
+            sport="basketball",
+            gender_division="mens",
+            description="Men's 5v5 basketball",
+            admin=self.admin_user,
+        )
+        self.womens_league = League.objects.create(
+            name="Women's Volleyball",
+            sport="volleyball",
+            gender_division="womens",
+            description="Women's 6v6 volleyball",
+            admin=self.admin_user,
+        )
+        self.coed_league = League.objects.create(
+            name="Co-Ed Softball",
+            sport="softball",
+            gender_division="coed",
+            description="Co-Ed fellowship softball",
+            admin=self.admin_user,
+        )
+
+        today = date.today()
+        self.mens_season = Season.objects.create(
+            league=self.mens_league,
+            name="Spring Men's",
+            start_date=today,
+            end_date=today + timedelta(days=60),
+            current=True,
+            registration_open=True,
+            registration_fee=35.00,
+        )
+        self.coed_season = Season.objects.create(
+            league=self.coed_league,
+            name="Summer Softball",
+            start_date=today,
+            end_date=today + timedelta(days=60),
+            current=True,
+            registration_open=True,
+            registration_fee=25.00,
+        )
+        self.mens_team = Team.objects.create(
+            name="Grace Warriors",
+            league=self.mens_league,
+            season=self.mens_season,
+            church=self.church,
+            captain=self.male_player,
+        )
+
+    def test_league_form_filters_admin_to_commissioners_and_committee(self):
+        form = LeagueForm()
+        admin_ids = set(form.fields['admin'].queryset.values_list('id', flat=True))
+        self.assertIn(self.admin_user.id, admin_ids)
+        self.assertIn(self.league_commish.id, admin_ids)
+        self.assertNotIn(self.male_player.id, admin_ids)
+
+    def test_league_crud_and_commissioner_role_sync(self):
+        self.client.force_login(self.admin_user)
+
+        # Edit league: change commissioner from overall_commish -> league_commish
+        resp = self.client.post(
+            reverse('edit_league', args=[self.mens_league.id]),
+            {
+                'name': "Men's Fellowship Basketball",
+                'sport': 'basketball',
+                'gender_division': 'mens',
+                'admin': self.league_commish.id,
+                'description': 'Updated description',
+                'rules': 'Rule 1',
+                'discord_webhook_url': '',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.mens_league.refresh_from_db()
+        self.assertEqual(self.mens_league.admin_id, self.league_commish.id)
+        self.assertTrue(
+            UserRoleAssignment.objects.filter(
+                user=self.league_commish, role='league_admin', league=self.mens_league, is_active=True
+            ).exists()
+        )
+
+        # Toggle inactive hides league from public non-admins
+        self.client.post(reverse('toggle_league_active', args=[self.mens_league.id]))
+        self.mens_league.refresh_from_db()
+        self.assertFalse(self.mens_league.is_active)
+
+        self.client.logout()
+        self.client.force_login(self.male_player)
+        public_list = self.client.get(reverse('league_list'))
+        self.assertNotContains(public_list, "Men&#x27;s Fellowship Basketball")
+        self.assertNotContains(public_list, "Men's Fellowship Basketball")
+
+        # Delete league
+        self.client.force_login(self.admin_user)
+        del_resp = self.client.post(reverse('delete_league', args=[self.womens_league.id]))
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertFalse(League.objects.filter(id=self.womens_league.id).exists())
+
+    def test_season_crud_and_merged_standings_detail(self):
+        self.client.force_login(self.admin_user)
+
+        edit_resp = self.client.post(
+            reverse('edit_season', args=[self.coed_season.id]),
+            {
+                'name': 'Fall Co-Ed Softball',
+                'start_date': self.coed_season.start_date.isoformat(),
+                'end_date': self.coed_season.end_date.isoformat(),
+                'current': 'on',
+                'registration_open': 'on',
+                'registration_fee': '40.00',
+                'max_roster_size': '16',
+            },
+        )
+        self.assertEqual(edit_resp.status_code, 302)
+        self.coed_season.refresh_from_db()
+        self.assertEqual(self.coed_season.name, 'Fall Co-Ed Softball')
+
+        detail = self.client.get(reverse('season_detail', args=[self.mens_season.id]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Teams &amp; Standings")
+        self.assertContains(detail, "Mark Davis")
+        self.assertNotContains(detail, "Teams &amp; Rosters")
+
+        self.client.post(reverse('toggle_season_current', args=[self.coed_season.id]))
+        self.coed_season.refresh_from_db()
+        self.assertFalse(self.coed_season.current)
+
+        self.client.post(reverse('delete_season', args=[self.coed_season.id]))
+        self.assertFalse(Season.objects.filter(id=self.coed_season.id).exists())
+
+    def test_gender_division_enforcement_option_a_on_registration_and_invite(self):
+        # 1. Blank gender -> redirected to edit_profile (Option A)
+        self.client.force_login(self.blank_gender_player)
+        r_blank_page = self.client.get(reverse('register_for_season', args=[self.mens_season.id]))
+        self.assertContains(r_blank_page, "Update Profile")
+
+        r_blank_post = self.client.post(
+            reverse('register_for_season', args=[self.mens_season.id]),
+            {'preferred_team': '', 'waiver_agreed': 'on'},
+        )
+        self.assertRedirects(r_blank_post, reverse('edit_profile'))
+        self.assertFalse(SeasonRegistration.objects.filter(season=self.mens_season, player=self.blank_gender_player).exists())
+
+        # 2. Female player blocked from Men's registration & Men's team invite
+        self.client.force_login(self.female_player)
+        r_wrong = self.client.post(
+            reverse('register_for_season', args=[self.mens_season.id]),
+            {'preferred_team': '', 'waiver_agreed': 'on'},
+        )
+        self.assertEqual(r_wrong.status_code, 302)
+        self.assertFalse(SeasonRegistration.objects.filter(season=self.mens_season, player=self.female_player).exists())
+
+        r_invite = self.client.post(reverse('join_team_invite', args=[self.mens_team.invite_code]))
+        self.assertEqual(r_invite.status_code, 302)
+        self.assertFalse(self.mens_team.players.filter(id=self.female_player.id).exists())
+
+        # 3. Male player allowed in Men's league
+        self.client.logout()
+        self.client.force_login(self.male_player)
+        r_ok = self.client.post(
+            reverse('register_for_season', args=[self.mens_season.id]),
+            {
+                'preferred_team': '',
+                'skill_level': 'intermediate',
+                'preferred_positions_choices': ['PG', 'SG'],
+                'notes': 'On call every third Thursday',
+                'waiver_agreed': 'on',
+            },
+        )
+        self.assertEqual(r_ok.status_code, 302)
+        reg = SeasonRegistration.objects.get(season=self.mens_season, player=self.male_player)
+        self.assertTrue(reg.is_free_agent)
+        self.assertEqual(reg.skill_level, 'intermediate')
+        self.assertEqual(reg.preferred_positions, 'PG, SG')
+
+    def test_registration_form_removes_is_free_agent_checkbox(self):
+        form = SeasonRegistrationForm(season=self.coed_season)
+        self.assertNotIn('is_free_agent', form.fields)
+        self.assertIn('skill_level', form.fields)
+        self.assertIn('preferred_positions_choices', form.fields)

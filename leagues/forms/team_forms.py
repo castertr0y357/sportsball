@@ -48,17 +48,44 @@ class TeamForm(forms.ModelForm):
 
 
 class SeasonRegistrationForm(forms.ModelForm):
+    preferred_positions_choices = forms.MultipleChoiceField(
+        label="Preferred Positions",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Select one or more positions you prefer to play",
+    )
+
     class Meta:
         model = SeasonRegistration
-        fields = ['preferred_team', 'is_free_agent', 'waiver_agreed', 'notes']
+        fields = ['preferred_team', 'skill_level', 'waiver_agreed', 'notes']
         labels = {
-            'waiver_agreed': 'I agree to the season liability waiver and Christian sportsmanship code',
-            'is_free_agent': 'Register me as a Free Agent (place me on any church team needing players)',
+            'waiver_agreed': 'I agree to the season liability waiver and sportsmanship code',
+            'skill_level': 'Skill Level',
+        }
+        widgets = {
+            'notes': forms.TextInput(attrs={
+                'placeholder': "e.g. Work duties mean I'm on call and may occasionally leave early",
+            }),
         }
 
     def __init__(self, *args, season=None, **kwargs):
         super().__init__(*args, **kwargs)
         if season is not None:
-            self.fields['preferred_team'].queryset = Team.objects.filter(season=season)
+            teams_qs = Team.objects.filter(season=season).order_by('name')
+            self.fields['preferred_team'].queryset = teams_qs
+            self.fields['preferred_team'].empty_label = (
+                "Free Agent (place me on any team needing players)"
+                if teams_qs.exists()
+                else "Free Agent (no teams created yet)"
+            )
+            self.fields['preferred_team'].help_text = "Choose a team or leave as Free Agent"
+            self.fields['preferred_positions_choices'].choices = season.league.get_position_choices()
+        else:
+            self.fields['preferred_positions_choices'].choices = []
+
+        if self.instance and self.instance.pk and self.instance.preferred_positions:
+            self.initial['preferred_positions_choices'] = [
+                p.strip() for p in self.instance.preferred_positions.split(',') if p.strip()
+            ]
 
 

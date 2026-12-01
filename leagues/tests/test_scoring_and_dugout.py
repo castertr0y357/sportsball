@@ -147,7 +147,7 @@ class TestScoringAndDugoutCase(BaseLeagueTestCase):
         self.client.logout()
         resp_public_season = self.client.get(reverse('season_detail', args=[self.season.id]))
         self.assertEqual(resp_public_season.status_code, 200)
-        self.assertContains(resp_public_season, "Season Standings")
+        self.assertContains(resp_public_season, "Teams &amp; Standings")
 
         resp_public_leagues = self.client.get(reverse('league_list'))
         self.assertEqual(resp_public_leagues.status_code, 200)
