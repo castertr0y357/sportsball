@@ -14,6 +14,7 @@ jobs:
   test:
     name: Run Django Checks, Unit Tests & Playwright E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -52,7 +53,7 @@ jobs:
           DJANGO_SECRET_KEY: 'ci-secret-key-for-testing'
           DJANGO_DEBUG: 'True'
         run: |
-          python manage.py test leagues users core
+          python manage.py test leagues users core --noinput
 
       - name: Run Playwright End-to-End Browser Tests
         env:

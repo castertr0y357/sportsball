@@ -522,18 +522,26 @@ def _get_sqlite_path() -> str:
 def _dump_database_payload() -> Tuple[bytes, str]:
     """Extracts raw database bytes and returns (uncompressed_bytes, extension)."""
     if _is_sqlite():
-        # Perform live SQLite backup using sqlite3.backup API to avoid locks
         db_path = _get_sqlite_path()
-        src_conn = sqlite3.connect(db_path)
-        dest_conn = sqlite3.connect(":memory:")
-        src_conn.backup(dest_conn)
-        src_conn.close()
-
-        # Dump memory connection to bytes
         temp_buffer = io.BytesIO()
-        for line in dest_conn.iterdump():
-            temp_buffer.write(f"{line}\n".encode('utf-8'))
-        dest_conn.close()
+        if db_path == ':memory:' or db_path.startswith('file:') or 'mode=memory' in db_path:
+            # In-memory / shared-cache SQLite (used by Django TestCase) deadlocks
+            # on sqlite3.backup() if a separate connection opens during an active transaction.
+            connection.ensure_connection()
+            for line in connection.connection.iterdump():
+                temp_buffer.write(f"{line}\n".encode('utf-8'))
+            return temp_buffer.getvalue(), "sql"
+
+        # Perform live SQLite backup using sqlite3.backup API to avoid locks
+        src_conn = sqlite3.connect(db_path, timeout=30)
+        dest_conn = sqlite3.connect(":memory:")
+        try:
+            src_conn.backup(dest_conn)
+            for line in dest_conn.iterdump():
+                temp_buffer.write(f"{line}\n".encode('utf-8'))
+        finally:
+            dest_conn.close()
+            src_conn.close()
         return temp_buffer.getvalue(), "sql"
     else:
         # PostgreSQL dump

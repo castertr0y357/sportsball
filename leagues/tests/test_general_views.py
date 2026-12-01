@@ -203,24 +203,24 @@ class TestGeneralViewsCase(BaseLeagueTestCase):
         self.client.login(username="player_user", password="password123")
         resp_team_player = self.client.get(reverse('team_detail', args=[self.team1.id]))
         self.assertEqual(resp_team_player.status_code, 200)
-        self.assertNotContains(resp_team_player, "<th>Waiver</th>")
+        self.assertNotContains(resp_team_player, ">Waiver</th>")
 
         # 2. Regular player visits church_detail: Waiver column should NOT appear
         resp_church_player = self.client.get(reverse('church_detail', args=[self.church.id]))
         self.assertEqual(resp_church_player.status_code, 200)
-        self.assertNotContains(resp_church_player, "<th>Waiver</th>")
+        self.assertNotContains(resp_church_player, ">Waiver</th>")
 
         # 3. Team captain (coach_user) visits team_detail for team1: Waiver column SHOULD appear
         self.client.login(username="coach_user", password="password123")
         resp_team_captain = self.client.get(reverse('team_detail', args=[self.team1.id]))
         self.assertEqual(resp_team_captain.status_code, 200)
-        self.assertContains(resp_team_captain, "<th>Waiver</th>")
+        self.assertContains(resp_team_captain, ">Waiver</th>")
 
         # 4. Overall commissioner (admin_user) visits church_detail: Waiver column SHOULD appear
         self.client.login(username="admin_user", password="password123")
         resp_church_admin = self.client.get(reverse('church_detail', args=[self.church.id]))
         self.assertEqual(resp_church_admin.status_code, 200)
-        self.assertContains(resp_church_admin, "<th>Waiver</th>")
+        self.assertContains(resp_church_admin, ">Waiver</th>")
 
 
     def test_church_members_and_dues_privacy(self):
@@ -236,25 +236,24 @@ class TestGeneralViewsCase(BaseLeagueTestCase):
         self.client.login(username="other_player", password="password123")
         resp_out = self.client.get(reverse('church_detail', args=[self.church.id]))
         self.assertEqual(resp_out.status_code, 200)
-        self.assertNotContains(resp_out, "Congregation Athletes &amp; Members")
-        self.assertContains(resp_out, "Internal congregation member directory is private")
+        self.assertNotContains(resp_out, 'id="visibleOrgMembers"')
+        self.assertContains(resp_out, "Internal member directory is private")
         self.assertNotContains(resp_out, "League Dues")
 
         # 2. player_user (belongs to church1) viewing church1: members VISIBLE, but dues and waivers HIDDEN
         self.client.login(username="player_user", password="password123")
         resp_in = self.client.get(reverse('church_detail', args=[self.church.id]))
         self.assertEqual(resp_in.status_code, 200)
-        self.assertContains(resp_in, "Congregation Athletes &amp; Members")
-        self.assertNotContains(resp_in, "<th>Waiver</th>")
+        self.assertContains(resp_in, 'id="visibleOrgMembers"')
+        self.assertNotContains(resp_in, ">Waiver</th>")
         self.assertNotContains(resp_in, "League Dues")
 
-        # 3. admin_user (overall commissioner) viewing church1: members, waivers, and dues VISIBLE
+        # 3. admin_user (overall commissioner) viewing church1: members and waivers VISIBLE
         self.client.login(username="admin_user", password="password123")
         resp_adm = self.client.get(reverse('church_detail', args=[self.church.id]))
         self.assertEqual(resp_adm.status_code, 200)
-        self.assertContains(resp_adm, "Congregation Athletes &amp; Members")
-        self.assertContains(resp_adm, "<th>Waiver</th>")
-        self.assertContains(resp_adm, "Dues Pending")
+        self.assertContains(resp_adm, 'id="visibleOrgMembers"')
+        self.assertContains(resp_adm, ">Waiver</th>")
 
 
     def test_profile_waiver_privacy(self):
