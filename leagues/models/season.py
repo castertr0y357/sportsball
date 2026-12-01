@@ -64,11 +64,16 @@ class Season(models.Model):
 
     def get_officials_budget_summary(self):
         from decimal import Decimal
-        from leagues.models.official import GameOfficialAssignment
+        from leagues.models.official import GameOfficialAssignment, SeasonExpense
         from django.db.models import Sum
         assignments = GameOfficialAssignment.objects.filter(game__season=self)
-        total_allocated = Decimal(str(assignments.aggregate(Sum('pay_amount'))['pay_amount__sum'] or '0.00'))
-        total_paid = Decimal(str(assignments.filter(pay_status='paid').aggregate(Sum('pay_amount'))['pay_amount__sum'] or '0.00'))
+        assignments_allocated = Decimal(str(assignments.aggregate(Sum('pay_amount'))['pay_amount__sum'] or '0.00'))
+        assignments_paid = Decimal(str(assignments.filter(pay_status='paid').aggregate(Sum('pay_amount'))['pay_amount__sum'] or '0.00'))
+        expenses = SeasonExpense.objects.filter(season=self)
+        expenses_allocated = Decimal(str(expenses.aggregate(Sum('amount'))['amount__sum'] or '0.00'))
+        expenses_paid = Decimal(str(expenses.filter(is_paid=True).aggregate(Sum('amount'))['amount__sum'] or '0.00'))
+        total_allocated = assignments_allocated + expenses_allocated
+        total_paid = assignments_paid + expenses_paid
         budget = Decimal(str(self.officials_budget or '0.00'))
         remaining = budget - total_allocated
         total_owed = total_allocated - total_paid
@@ -81,6 +86,8 @@ class Season(models.Model):
             'total_owed': float(total_owed),
             'owed': float(total_owed),
             'remaining': float(remaining),
+            'expenses_allocated': float(expenses_allocated),
+            'expenses_paid': float(expenses_paid),
             'total_assignments': assignments.count(),
             'needs_sub_count': assignments.filter(status='declined').count(),
         }

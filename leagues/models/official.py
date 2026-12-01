@@ -52,3 +52,30 @@ class GameOfficialAssignment(models.Model):
         return f"{self.official.display_name} - {self.get_role_display()} ({self.game})"
 
 
+class SeasonExpense(models.Model):
+    """Tracks equipment, field rental, uniforms, and miscellaneous season budget expenses."""
+
+    CATEGORY_CHOICES = [
+        ('equipment', 'Equipment (Balls, Bases, Scoreboards)'),
+        ('field_rental', 'Field / Gym Rental'),
+        ('uniforms', 'Uniforms & Jerseys'),
+        ('officials', 'Officials / Misc Stipend'),
+        ('other', 'Other'),
+    ]
+
+    season = models.ForeignKey('Season', on_delete=models.CASCADE, related_name='expenses')
+    category = models.CharField(max_length=25, choices=CATEGORY_CHOICES, default='equipment')
+    description = models.CharField(max_length=200)
+    amount = models.DecimalField(max_digits=8, decimal_places=2)
+    expense_date = models.DateField(default=timezone.localdate)
+    is_paid = models.BooleanField(default=False)
+    notes = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-expense_date', '-created_at']
+
+    def __str__(self):
+        return f"{self.get_category_display()}: {self.description} (${self.amount})"
+
+

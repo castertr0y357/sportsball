@@ -49,7 +49,7 @@
                     📅 Subscribe to Calendar (.ics)
                 </a>
 
-                {% if user.is_league_admin or can_manage_league %}
+                {% if user.is_league_admin or can_manage_league or user.can_manage_teams %}
                     <div style="border-top:1px solid var(--border); margin:0.25rem 0;"></div>
                 {% endif %}
                 {% if can_manage_league %}
@@ -57,33 +57,35 @@
                         &#9998; Edit Season
                     </a>
                 {% endif %}
-                {% if user.is_league_admin %}
-                    <a href="{% url 'create_team' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                {% if user.is_league_admin or can_manage_league %}
+                    <button type="button" class="dropdown-item" onclick="openSeasonModal('addExistingTeamModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
                         + Add Team
-                    </a>
+                    </button>
                 {% endif %}
                 {% if can_manage_league %}
-                    <a href="{% url 'import_season_teams' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                        &#128260; Import Teams
-                    </a>
-                    <a href="{% url 'manage_league_pools' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                        &#127967;&#65039; League Resources
-                    </a>
                     <a href="{% url 'officials_hub' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
                         ⚖️ Officials &amp; Budget Hub
                     </a>
-                    <a href="{% url 'create_game' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    <button type="button" class="dropdown-item" onclick="openSeasonModal('scheduleGameModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
                         + Schedule Game
-                    </a>
+                    </button>
                     <a href="{% url 'generate_schedule' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                        ⚡ Auto-Generate Schedule
+                        ⚡ Generate Schedule
                     </a>
-                    <a href="{% url 'reschedule_rainouts' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                        🌧️ Reschedule Rainouts
-                    </a>
-                    <a href="{% url 'create_announcement' %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    {% if rainout_games %}
+                    <button type="button" class="dropdown-item" onclick="openSeasonModal('rescheduleRainoutsModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        🌧️ Reschedule Rainouts ({{ rainout_games|length }})
+                    </button>
+                    {% endif %}
+                {% endif %}
+                {% if announcement_form %}
+                    <button type="button" class="dropdown-item" onclick="openSeasonModal('postAnnouncementModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
                         📢 Post Announcement
-                    </a>
+                    </button>
                 {% endif %}
             </div>
         </details>
@@ -306,11 +308,247 @@
     </div>
     {% endif %}
 </div>
+
+{% if user.is_league_admin or can_manage_league %}
+<!-- Modal: Add Existing Team to Season -->
+<dialog id="addExistingTeamModal" class="season-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:560px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Add Team to {{ season.name }}</h2>
+        <button type="button" onclick="closeSeasonModal('addExistingTeamModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    {% if available_existing_teams %}
+        <form method="post" action="{% url 'add_existing_teams_to_season' season.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <p style="margin:0 0 0.75rem; font-size:0.88rem; color:var(--text-muted);">
+                Select existing {{ league.get_sport_display }} teams to bring into <strong>{{ season.name }}</strong>:
+            </p>
+            <div style="max-height:240px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:0.5rem; display:grid; gap:0.35rem; margin-bottom:0.85rem;">
+                {% for t in available_existing_teams %}
+                <label style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.4rem 0.5rem; border-radius:6px; cursor:pointer; margin:0; background:var(--surface-alt);">
+                    <span style="display:flex; align-items:center; gap:0.5rem;">
+                        <input type="checkbox" name="team_ids" value="{{ t.id }}">
+                        <strong>{{ t.name }}</strong>
+                        <span style="font-size:0.8rem; color:var(--text-muted);">{{ t.church.name|default:"Community / Multi-Org" }}</span>
+                    </span>
+                    <span style="font-size:0.78rem; color:var(--text-muted);">{{ t.season.name }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer; margin-bottom:1rem;">
+                <input type="checkbox" name="copy_rosters" checked>
+                <span>Copy current player rosters &amp; captains</span>
+            </label>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                <a href="{% url 'global_team_list' %}" style="font-size:0.84rem;">Go to Teams Directory &rarr;</a>
+                <div style="display:flex; gap:0.5rem;">
+                    <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('addExistingTeamModal')">Cancel</button>
+                    <button type="submit" class="btn btn-accent">Add Selected Teams</button>
+                </div>
+            </div>
+        </form>
+    {% else %}
+        <p style="margin:0 0 1rem; color:var(--text-muted); font-size:0.92rem;">
+            No available existing {{ league.get_sport_display }} teams from other seasons to add. Create a team first on the Teams page.
+        </p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('addExistingTeamModal')">Close</button>
+            <a href="{% url 'global_team_list' %}" class="btn btn-secondary">Teams Directory</a>
+            {% if user.is_league_admin %}
+                <a href="{% url 'create_team' season.id %}" class="btn btn-accent">+ Create Team</a>
+            {% endif %}
+        </div>
+    {% endif %}
+</dialog>
+{% endif %}
+
+{% if can_manage_league %}
+<!-- Modal: Schedule Game -->
+<dialog id="scheduleGameModal" class="season-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:620px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Schedule Game &mdash; {{ season.name }}</h2>
+        <button type="button" onclick="closeSeasonModal('scheduleGameModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    {% if season_teams|length >= 2 %}
+        <form method="post" action="{% url 'create_game' season.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <input type="hidden" name="status" value="scheduled">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+                <div>
+                    <label for="sg_team1" style="font-weight:600; display:block; margin-bottom:0.25rem;">Home / Team 1 *</label>
+                    <select id="sg_team1" name="team1" required>
+                        <option value="">-- Select Team --</option>
+                        {% for t in season_teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="sg_team2" style="font-weight:600; display:block; margin-bottom:0.25rem;">Away / Team 2 *</label>
+                    <select id="sg_team2" name="team2" required>
+                        <option value="">-- Select Team --</option>
+                        {% for t in season_teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="sg_date" style="font-weight:600; display:block; margin-bottom:0.25rem;">Date &amp; Time *</label>
+                    <input type="datetime-local" id="sg_date" name="date" value="{{ default_game_dt }}" required>
+                </div>
+                <div>
+                    <label for="sg_location" style="font-weight:600; display:block; margin-bottom:0.25rem;">Location / Field *</label>
+                    <input type="text" id="sg_location" name="location" list="seasonVenueSuggestions" placeholder="e.g. Main Gym / Field #1" required>
+                    <datalist id="seasonVenueSuggestions">
+                        {% for v in league_venues %}<option value="{{ v.name }}">{% endfor %}
+                    </datalist>
+                </div>
+                <div>
+                    <label for="sg_type" style="font-weight:600; display:block; margin-bottom:0.25rem;">Game Type</label>
+                    <select id="sg_type" name="game_type">
+                        <option value="regular">Regular Season</option>
+                        <option value="playoff">Playoff</option>
+                        <option value="championship">Championship</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="sg_week" style="font-weight:600; display:block; margin-bottom:0.25rem;">Week #</label>
+                    <input type="number" id="sg_week" name="week_number" min="1" value="1">
+                </div>
+                <div style="grid-column:1 / -1;">
+                    <label for="sg_notes" style="font-weight:600; display:block; margin-bottom:0.25rem;">Notes</label>
+                    <textarea id="sg_notes" name="notes" rows="2" placeholder="Optional game notes..."></textarea>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('scheduleGameModal')">Cancel</button>
+                <button type="submit" class="btn btn-accent">Schedule Game</button>
+            </div>
+        </form>
+    {% else %}
+        <p style="margin:0 0 1rem; color:var(--text-muted);">At least 2 teams are needed in this season before scheduling a game.</p>
+        <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('scheduleGameModal')">Close</button>
+        </div>
+    {% endif %}
+</dialog>
+
+{% if rainout_games %}
+<!-- Modal: Reschedule Rainouts -->
+<dialog id="rescheduleRainoutsModal" class="season-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:600px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">🌧️ Reschedule Rainouts</h2>
+        <button type="button" onclick="closeSeasonModal('rescheduleRainoutsModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" action="{% url 'reschedule_rainouts' season.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <p style="margin:0 0 0.75rem; font-size:0.88rem; color:var(--text-muted);">
+            Select postponed games to reschedule into makeup time slots:
+        </p>
+        <div style="max-height:200px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:0.5rem; display:grid; gap:0.35rem; margin-bottom:0.85rem;">
+            {% for rg in rainout_games %}
+            <label style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.4rem 0.5rem; border-radius:6px; cursor:pointer; margin:0; background:var(--surface-alt);">
+                <span style="display:flex; align-items:center; gap:0.5rem;">
+                    <input type="checkbox" name="selected_games" value="{{ rg.id }}" checked>
+                    <strong>{{ rg.team1.name }} vs {{ rg.team2.name }}</strong>
+                </span>
+                <span style="font-size:0.8rem; color:var(--text-muted);">{{ rg.date|date:"M d" }} &bull; {{ rg.location }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:0.75rem;">
+            <div>
+                <label for="rr_date" style="font-weight:600; display:block; margin-bottom:0.25rem;">Makeup Date *</label>
+                <input type="date" id="rr_date" name="target_date" required>
+            </div>
+            <div>
+                <label for="rr_time" style="font-weight:600; display:block; margin-bottom:0.25rem;">Start Time *</label>
+                <input type="time" id="rr_time" name="target_time" value="18:00" required>
+            </div>
+            <div>
+                <label for="rr_interval" style="font-weight:600; display:block; margin-bottom:0.25rem;">Slot Interval (min)</label>
+                <input type="number" id="rr_interval" name="interval_minutes" value="60" min="15" step="15">
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('rescheduleRainoutsModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Reschedule Selected</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% endif %}
+
+{% if announcement_form %}
+<!-- Modal: Post Announcement -->
+<dialog id="postAnnouncementModal" class="season-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:640px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">📢 Post Announcement</h2>
+        <button type="button" onclick="closeSeasonModal('postAnnouncementModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" action="{% url 'create_announcement' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <input type="hidden" name="league" value="{{ league.id }}">
+        <input type="hidden" name="season" value="{{ season.id }}">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+            <div>
+                <label for="pa_title" style="font-weight:600; display:block; margin-bottom:0.25rem;">Title *</label>
+                <input type="text" id="pa_title" name="title" required placeholder="e.g. Field #2 Weather Update">
+            </div>
+            <div>
+                <label for="pa_cat" style="font-weight:600; display:block; margin-bottom:0.25rem;">Category</label>
+                {{ announcement_form.category }}
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="pa_content" style="font-weight:600; display:block; margin-bottom:0.25rem;">Message *</label>
+                <textarea id="pa_content" name="content" rows="4" required placeholder="Write your announcement for {{ season.name }}..."></textarea>
+            </div>
+            {% if user.is_overall_commissioner or user.is_league_admin %}
+            <div style="grid-column:1 / -1; display:flex; gap:1.25rem; flex-wrap:wrap;">
+                <label style="display:flex; align-items:center; gap:0.4rem; margin:0; cursor:pointer;">
+                    <input type="checkbox" name="is_urgent">
+                    <span>Mark as Urgent</span>
+                </label>
+                <label style="display:flex; align-items:center; gap:0.4rem; margin:0; cursor:pointer;">
+                    <input type="checkbox" name="send_discord" checked>
+                    <span>Send Discord Alert (if configured)</span>
+                </label>
+            </div>
+            {% endif %}
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('postAnnouncementModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Publish Announcement</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
+function openSeasonModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        menu.removeAttribute('open');
+    });
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') {
+        dlg.showModal();
+    }
+}
+
+function closeSeasonModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
 document.addEventListener('click', function(e) {
+    document.querySelectorAll('dialog.season-modal[open]').forEach(function(dlg) {
+        if (e.target === dlg) dlg.close();
+    });
     document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
         if (!menu.contains(e.target)) {
             menu.removeAttribute('open');

@@ -7,7 +7,7 @@ from .league import League
 from .season import Season
 from .team import Team, SeasonRegistration
 from .venue import LeagueVenue
-from .official import GameOfficialAssignment
+from .official import GameOfficialAssignment, SeasonExpense
 from .game import Game
 from .lineup import GameLineupEntry, GameRSVP
 from .discipline import PlayerDisciplinaryRecord, GameSportsmanshipRating
@@ -22,6 +22,7 @@ __all__ = [
     'GameLineupEntry',
     'GameRSVP',
     'GameOfficialAssignment',
+    'SeasonExpense',
     'LeagueVenue',
     'PlayerDisciplinaryRecord',
     'GameSportsmanshipRating',

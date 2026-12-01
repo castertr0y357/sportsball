@@ -1,9 +1,9 @@
 from datetime import date, timedelta
 from django.test import TestCase
 from django.urls import reverse
-from core.models import Church
+from core.models import Announcement, Church
 from leagues.forms import LeagueForm, SeasonRegistrationForm
-from leagues.models import League, Season, Team, SeasonRegistration
+from leagues.models import League, Season, Team, SeasonRegistration, LeagueVenue, SeasonExpense
 from users.models import CustomUser, UserRoleAssignment
 
 
@@ -237,3 +237,136 @@ class TestLeagueAndSeasonPolishCase(TestCase):
         self.assertNotIn('is_free_agent', form.fields)
         self.assertIn('skill_level', form.fields)
         self.assertIn('preferred_positions_choices', form.fields)
+
+    def test_create_announcement_get_and_post_with_next_redirect(self):
+        self.client.force_login(self.admin_user)
+        resp_get = self.client.get(reverse('create_announcement'))
+        self.assertEqual(resp_get.status_code, 200)
+
+        next_url = reverse('season_detail', args=[self.mens_season.id])
+        resp_post = self.client.post(
+            reverse('create_announcement'),
+            {
+                'title': 'Rain Delay Notice',
+                'category': 'general',
+                'content': 'Field 2 is wet today.',
+                'league': self.mens_league.id,
+                'season': self.mens_season.id,
+                'next': next_url,
+            },
+        )
+        self.assertRedirects(resp_post, next_url)
+        self.assertTrue(Announcement.objects.filter(title='Rain Delay Notice', season=self.mens_season).exists())
+
+    def test_add_existing_teams_to_season_with_roster_copy(self):
+        self.client.force_login(self.admin_user)
+        self.mens_team.players.add(self.male_player)
+        fall_season = Season.objects.create(
+            league=self.mens_league,
+            name="Fall Men's",
+            start_date=date.today() + timedelta(days=90),
+            end_date=date.today() + timedelta(days=150),
+            current=False,
+        )
+        resp = self.client.post(
+            reverse('add_existing_teams_to_season', args=[fall_season.id]),
+            {'team_ids': [self.mens_team.id], 'copy_rosters': '1'},
+        )
+        self.assertRedirects(resp, reverse('season_detail', args=[fall_season.id]))
+        cloned = Team.objects.filter(season=fall_season, name=self.mens_team.name).first()
+        self.assertIsNotNone(cloned)
+        self.assertTrue(cloned.players.filter(id=self.male_player.id).exists())
+        self.assertTrue(
+            SeasonRegistration.objects.filter(season=fall_season, player=self.male_player, preferred_team=cloned).exists()
+        )
+
+    def test_add_and_edit_league_venue_with_organization_and_contacts(self):
+        self.client.force_login(self.admin_user)
+        resp_add = self.client.post(
+            reverse('add_league_venue', args=[self.mens_league.id]),
+            {
+                'name': 'Grace Gym Court A',
+                'organization_id': self.church.id,
+                'address': '100 Grace Pkwy',
+                'contact_name': 'Sam Porter',
+                'contact_phone': '555-0101',
+                'contact_email': 'gym@grace.org',
+                'notes': 'Key in lockbox',
+            },
+        )
+        self.assertRedirects(resp_add, reverse('manage_league_pools', args=[self.mens_league.id]))
+        venue = LeagueVenue.objects.get(league=self.mens_league, name='Grace Gym Court A')
+        self.assertEqual(venue.organization, self.church)
+        self.assertEqual(venue.contact_name, 'Sam Porter')
+
+        resp_edit = self.client.post(
+            reverse('edit_league_venue', args=[self.mens_league.id, venue.id]),
+            {
+                'name': 'Grace Gym Main Court',
+                'organization_id': self.church.id,
+                'address': '102 Grace Pkwy',
+                'contact_name': 'Sam Porter Jr.',
+                'contact_phone': '555-0199',
+                'contact_email': 'facilities@grace.org',
+                'notes': 'Enter via north door',
+            },
+        )
+        self.assertRedirects(resp_edit, reverse('manage_league_pools', args=[self.mens_league.id]))
+        venue.refresh_from_db()
+        self.assertEqual(venue.name, 'Grace Gym Main Court')
+        self.assertEqual(venue.contact_name, 'Sam Porter Jr.')
+        self.assertEqual(venue.notes, 'Enter via north door')
+
+    def test_officials_hub_option_b_pool_and_season_expenses(self):
+        certified_ref = CustomUser.objects.create_user(
+            username="certified_ref",
+            email="cref@sportsball.local",
+            password="password123",
+            first_name="Carl",
+            last_name="Whistle",
+            role="referee",
+        )
+        uncertified_ref = CustomUser.objects.create_user(
+            username="uncertified_ref",
+            email="uref@sportsball.local",
+            password="password123",
+            first_name="Evan",
+            last_name="Other",
+            role="referee",
+        )
+        self.mens_league.master_officials_pool.add(certified_ref)
+
+        self.client.force_login(self.admin_user)
+        hub_url = reverse('officials_hub', args=[self.mens_season.id])
+        resp_get = self.client.get(hub_url)
+        self.assertEqual(resp_get.status_code, 200)
+        candidates = list(resp_get.context['candidate_officials'])
+        self.assertIn(certified_ref, candidates)
+        self.assertNotIn(uncertified_ref, candidates)
+
+        self.client.post(hub_url, {
+            'action': 'update_budget',
+            'officials_budget': '500.00',
+            'official_default_pay': '35.00',
+        })
+        self.client.post(hub_url, {
+            'action': 'add_expense',
+            'category': 'equipment',
+            'description': 'Case of basketballs',
+            'amount': '120.50',
+        })
+        self.mens_season.refresh_from_db()
+        exp = SeasonExpense.objects.get(season=self.mens_season, description='Case of basketballs')
+        summary = self.mens_season.get_officials_budget_summary()
+        self.assertEqual(summary['allocated'], 120.50)
+        self.assertEqual(summary['paid'], 0.00)
+        self.assertEqual(summary['remaining'], 379.50)
+        self.assertEqual(summary['expenses_allocated'], 120.50)
+
+        self.client.post(hub_url, {'action': 'toggle_expense_paid', 'expense_id': exp.id})
+        summary_paid = self.mens_season.get_officials_budget_summary()
+        self.assertEqual(summary_paid['paid'], 120.50)
+
+        self.client.post(hub_url, {'action': 'delete_expense', 'expense_id': exp.id})
+        self.assertFalse(SeasonExpense.objects.filter(id=exp.id).exists())
+        self.assertEqual(self.mens_season.get_officials_budget_summary()['allocated'], 0.00)

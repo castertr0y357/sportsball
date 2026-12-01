@@ -4,13 +4,15 @@ Views for Officials, Referees & Umpires Hub, Assignment claims, and payment disb
 
 from __future__ import annotations
 from typing import Any
+from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.generic import View
-from leagues.models import Season, Game, GameOfficialAssignment
+from leagues.models import Season, Game, GameOfficialAssignment, SeasonExpense
 from leagues.views.mixins import SeasonAdminRequiredMixin
 from users.models import CustomUser
 
@@ -24,9 +26,12 @@ class OfficialsHubView(SeasonAdminRequiredMixin, View):
         pool_members = season.officials_pool.all().order_by('first_name', 'last_name')
         pool_ids = set(pool_members.values_list('id', flat=True))
 
-        candidate_officials = CustomUser.objects.filter(
-            Q(role__in=['referee', 'coach', 'admin']) | Q(is_staff=True)
-        ).exclude(id__in=pool_ids).order_by('first_name', 'last_name')[:25]
+        # Option B: officials are certified at the League level (League Resources)
+        candidate_officials = (
+            season.league.master_officials_pool
+            .exclude(id__in=pool_ids)
+            .order_by('first_name', 'last_name')
+        )
 
         games = season.games.select_related('team1', 'team2').prefetch_related('official_assignments__official').order_by('week_number', 'date', 'location')
 
@@ -38,12 +43,51 @@ class OfficialsHubView(SeasonAdminRequiredMixin, View):
             weeks_dict[w].append(g)
         weeks = sorted(weeks_dict.items(), key=lambda x: x[0])
 
+        expenses = list(season.expenses.all())
+        assignments = (
+            GameOfficialAssignment.objects
+            .filter(game__season=season)
+            .select_related('game', 'game__team1', 'game__team2', 'official')
+        )
+        ledger_rows = []
+        for a in assignments:
+            ledger_rows.append({
+                'kind': 'official',
+                'id': a.id,
+                'date': timezone.localtime(a.game.date).date() if a.game.date else timezone.localdate(),
+                'category': a.get_role_display(),
+                'description': f"{a.official.display_name} — {a.game.team1.name} vs {a.game.team2.name}",
+                'amount': a.pay_amount,
+                'status_code': a.pay_status,
+                'status_label': a.get_pay_status_display(),
+                'is_paid': a.pay_status == 'paid',
+                'notes': a.notes,
+            })
+        for exp in expenses:
+            ledger_rows.append({
+                'kind': 'expense',
+                'id': exp.id,
+                'date': exp.expense_date,
+                'category': exp.get_category_display(),
+                'description': exp.description,
+                'amount': exp.amount,
+                'status_code': 'paid' if exp.is_paid else 'unpaid',
+                'status_label': 'Paid' if exp.is_paid else 'Unpaid',
+                'is_paid': exp.is_paid,
+                'notes': exp.notes,
+            })
+        ledger_rows.sort(key=lambda r: r['date'], reverse=True)
+
         return render(request, 'leagues/officials_hub.html', {
             'season': season,
             'budget_summary': budget_summary,
             'pool_members': pool_members,
             'candidate_officials': candidate_officials,
             'weeks': weeks,
+            'expenses': expenses,
+            'expense_categories': SeasonExpense.CATEGORY_CHOICES,
+            'ledger_rows': ledger_rows,
+            'today': timezone.localdate(),
         })
 
     def post(self, request, season_id: int):
@@ -105,6 +149,51 @@ class OfficialsHubView(SeasonAdminRequiredMixin, View):
             assignment = get_object_or_404(GameOfficialAssignment, id=assignment_id, game__season=season)
             assignment.toggle_payment()
             messages.success(request, f"Marked {assignment.official.display_name} as {assignment.get_pay_status_display()}.")
+
+        elif action == 'add_expense':
+            desc = (request.POST.get('description') or '').strip()
+            cat = request.POST.get('category', 'equipment')
+            amount_raw = (request.POST.get('amount') or '').strip()
+            date_raw = (request.POST.get('expense_date') or '').strip()
+            notes = (request.POST.get('notes') or '').strip()
+            is_paid = request.POST.get('is_paid') in ('on', 'true', '1')
+            try:
+                amount = Decimal(amount_raw)
+            except (InvalidOperation, ValueError):
+                messages.error(request, "Please enter a valid expense amount.")
+                return redirect('officials_hub', season_id=season.id)
+            if not desc:
+                messages.error(request, "Expense description is required.")
+                return redirect('officials_hub', season_id=season.id)
+            exp_date = timezone.localdate()
+            if date_raw:
+                try:
+                    from datetime import date as dt_date
+                    exp_date = dt_date.fromisoformat(date_raw)
+                except ValueError:
+                    pass
+            SeasonExpense.objects.create(
+                season=season,
+                category=cat,
+                description=desc,
+                amount=amount,
+                expense_date=exp_date,
+                is_paid=is_paid,
+                notes=notes,
+            )
+            messages.success(request, f"Added expense '{desc}' (${amount:.2f}).")
+
+        elif action == 'toggle_expense_paid':
+            exp = get_object_or_404(SeasonExpense, id=request.POST.get('expense_id'), season=season)
+            exp.is_paid = not exp.is_paid
+            exp.save(update_fields=['is_paid'])
+            messages.success(request, f"Marked '{exp.description}' as {'Paid' if exp.is_paid else 'Unpaid'}.")
+
+        elif action == 'delete_expense':
+            exp = get_object_or_404(SeasonExpense, id=request.POST.get('expense_id'), season=season)
+            desc = exp.description
+            exp.delete()
+            messages.info(request, f"Deleted expense '{desc}'.")
 
         return redirect('officials_hub', season_id=season.id)
 

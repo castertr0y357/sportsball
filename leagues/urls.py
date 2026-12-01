@@ -13,6 +13,7 @@ from leagues.views import (
     DeleteLeagueView,
     LeaguePoolsView,
     AddLeagueVenueView,
+    EditLeagueVenueView,
     ToggleLeagueVenueView,
     DeleteLeagueVenueView,
     AddLeagueOfficialView,
@@ -43,6 +44,7 @@ from leagues.views import (
     RegisterForSeasonView,
     AssignRegistrationView,
     ImportSeasonTeamsView,
+    AddExistingTeamsToSeasonView,
     # Scheduling & Playoffs
     CreateGameView,
     GenerateScheduleView,
@@ -104,6 +106,7 @@ urlpatterns = [
     path('<int:league_id>/delete/', DeleteLeagueView.as_view(), name='delete_league'),
     path('<int:league_id>/pools/', LeaguePoolsView.as_view(), name='manage_league_pools'),
     path('<int:league_id>/pools/venues/add/', AddLeagueVenueView.as_view(), name='add_league_venue'),
+    path('<int:league_id>/pools/venues/<int:venue_id>/edit/', EditLeagueVenueView.as_view(), name='edit_league_venue'),
     path('<int:league_id>/pools/venues/<int:venue_id>/toggle/', ToggleLeagueVenueView.as_view(), name='toggle_league_venue'),
     path('<int:league_id>/pools/venues/<int:venue_id>/delete/', DeleteLeagueVenueView.as_view(), name='delete_league_venue'),
     path('<int:league_id>/pools/officials/add/', AddLeagueOfficialView.as_view(), name='add_league_official'),
@@ -143,6 +146,7 @@ urlpatterns = [
     path('seasons/<int:season_id>/register/', RegisterForSeasonView.as_view(), name='register_for_season'),
     path('registrations/<int:reg_id>/assign/', AssignRegistrationView.as_view(), name='assign_registration'),
     path('seasons/<int:season_id>/teams/import/', ImportSeasonTeamsView.as_view(), name='import_season_teams'),
+    path('seasons/<int:season_id>/teams/add-existing/', AddExistingTeamsToSeasonView.as_view(), name='add_existing_teams_to_season'),
 
     # -------------------------------------------------------------------------
     # 5. Scheduling, Grid Matrix & Playoff Brackets

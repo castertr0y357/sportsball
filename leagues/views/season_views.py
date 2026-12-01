@@ -15,10 +15,31 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import ListView, CreateView, DetailView, View
-from leagues.models import League, Season, Game, SeasonRegistration
+from leagues.models import League, Season, Game, SeasonRegistration, Team
 from leagues.forms import SeasonForm
 from leagues.views.mixins import LeagueAdminRequiredMixin, SeasonAdminRequiredMixin
 from leagues.services.calendar_feed import generate_ics_feed
+
+
+def get_available_existing_teams(season: Season) -> list[Team]:
+    """Return deduplicated existing teams of the same sport not already registered in `season`."""
+    current_names = {n.strip().lower() for n in season.teams.values_list('name', flat=True)}
+    candidates = (
+        Team.objects
+        .filter(league__sport=season.league.sport)
+        .exclude(season=season)
+        .select_related('church', 'captain', 'season')
+        .order_by('name', '-season__start_date')
+    )
+    seen = set()
+    result = []
+    for t in candidates:
+        key = (t.name.strip().lower(), t.church_id)
+        if t.name.strip().lower() in current_names or key in seen:
+            continue
+        seen.add(key)
+        result.append(t)
+    return result
 
 
 class SeasonListView(ListView):
@@ -191,6 +212,26 @@ class SeasonDetailView(DetailView):
             user_registration = registrations.filter(player=self.request.user).first()
             can_manage_league = self.request.user.can_manage_league(season.league)
 
+        available_existing_teams = []
+        season_teams = []
+        rainout_games = []
+        league_venues = []
+        announcement_form = None
+        if can_manage_league or (self.request.user.is_authenticated and self.request.user.is_league_admin):
+            available_existing_teams = get_available_existing_teams(season)
+            season_teams = list(season.teams.select_related('church', 'captain').order_by('name'))
+            rainout_games = list(
+                season.games.filter(status__in=['rainout', 'postponed']).select_related('team1', 'team2').order_by('date')
+            )
+            league_venues = list(season.league.venues.filter(is_active=True).order_by('name'))
+
+        if self.request.user.is_authenticated and self.request.user.can_manage_teams:
+            from core.forms import AnnouncementForm
+            announcement_form = AnnouncementForm(
+                user=self.request.user,
+                initial={'league': season.league, 'season': season},
+            )
+
         context.update({
             'league': season.league,
             'standings': standings,
@@ -201,6 +242,12 @@ class SeasonDetailView(DetailView):
             'can_manage_league': can_manage_league,
             'today': today,
             'today_games_count': today_games_count,
+            'available_existing_teams': available_existing_teams,
+            'season_teams': season_teams,
+            'rainout_games': rainout_games,
+            'league_venues': league_venues,
+            'announcement_form': announcement_form,
+            'default_game_dt': (timezone.now().replace(minute=0, second=0, microsecond=0) + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'),
         })
         return context
 
@@ -318,4 +365,7 @@ class RescheduleRainoutsView(SeasonAdminRequiredMixin, View):
                 moved_count += 1
 
         messages.success(request, f"✓ Successfully rescheduled {moved_count} game(s) to {target_date.strftime('%A, %b %d, %Y')}.")
+        next_url = request.POST.get('next', '')
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
         return redirect('season_detail', season_id=season.id)

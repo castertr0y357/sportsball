@@ -14,8 +14,19 @@ class LeagueVenue(models.Model):
     ]
 
     league = models.ForeignKey('League', on_delete=models.CASCADE, related_name='venues')
+    organization = models.ForeignKey(
+        'core.Church',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='venues',
+        help_text="Owning or host organization (optional)",
+    )
     name = models.CharField(max_length=150, help_text="Venue / Field / Court Name (e.g. Field #1, North Gym)")
     address = models.CharField(max_length=255, blank=True, help_text="Street address or location directions")
+    contact_name = models.CharField(max_length=120, blank=True, default='', help_text="Facility contact person")
+    contact_phone = models.CharField(max_length=30, blank=True, default='')
+    contact_email = models.EmailField(blank=True, default='')
     notes = models.TextField(blank=True, help_text="Parking notes, gate codes, lighting switches")
     status = models.CharField(max_length=20, choices=VENUE_STATUS_CHOICES, default='open')
     status_note = models.CharField(max_length=255, blank=True, help_text="e.g. Infield standing water. Games moved to Turf Field 2.")

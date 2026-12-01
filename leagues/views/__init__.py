@@ -22,6 +22,7 @@ from leagues.views.league_views import (
     DeleteLeagueView,
     LeaguePoolsView,
     AddLeagueVenueView,
+    EditLeagueVenueView,
     ToggleLeagueVenueView,
     DeleteLeagueVenueView,
     AddLeagueOfficialView,
@@ -62,6 +63,7 @@ from leagues.views.registration_views import (
     RegisterForSeasonView,
     AssignRegistrationView,
     ImportSeasonTeamsView,
+    AddExistingTeamsToSeasonView,
 )
 
 # Scheduling & Playoff views

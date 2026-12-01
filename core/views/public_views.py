@@ -13,6 +13,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View, ListView, DetailView, CreateView
 from core.models import Church, Announcement
 from core.forms import ChurchForm, AnnouncementForm
@@ -477,7 +478,7 @@ class CreateAnnouncementView(LoginRequiredMixin, View):
             messages.error(request, "Only league admins and coaches can post league announcements.")
             return redirect('announcement_list')
         form = AnnouncementForm(user=request.user)
-        return render(request, 'core/create_announcement.html', {'form': form})
+        return render(request, 'core/announcement_form.html', {'form': form})
 
     def post(self, request):
         if not request.user.can_manage_teams:
@@ -485,6 +486,7 @@ class CreateAnnouncementView(LoginRequiredMixin, View):
             return redirect('announcement_list')
 
         form = AnnouncementForm(request.POST, user=request.user)
+        next_url = request.POST.get('next', '')
         if form.is_valid():
             announcement = form.save(commit=False)
             announcement.author = request.user
@@ -502,9 +504,11 @@ class CreateAnnouncementView(LoginRequiredMixin, View):
                     send_discord_notification(webhook, announcement.title, announcement.content)
 
             messages.success(request, "Announcement published.")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
             return redirect('announcement_list')
 
-        return render(request, 'core/create_announcement.html', {'form': form})
+        return render(request, 'core/announcement_form.html', {'form': form})
 
 
 class JoinChurchByInviteView(View):

@@ -9,10 +9,12 @@ from typing import Any
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View, TemplateView
 from leagues.models import Season, Game
 from leagues.forms import GameForm, ScheduleGeneratorForm
 from leagues.views.mixins import SeasonAdminRequiredMixin
+from leagues.views.season_views import get_available_existing_teams
 from leagues.services.scheduler import ScheduleGeneratorService
 from leagues.services import playoff_engine
 
@@ -32,13 +34,20 @@ class CreateGameView(SeasonAdminRequiredMixin, View):
     def post(self, request, season_id: int):
         season = self.get_season()
         form = GameForm(request.POST, season=season)
+        next_url = request.POST.get('next', '')
         if form.is_valid():
             game = form.save(commit=False)
             game.season = season
             game.save()
             messages.success(request, f"Game scheduled: {game.team1.name} vs {game.team2.name}.")
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
             return redirect('season_detail', season_id=season.id)
 
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            for field, errs in form.errors.items():
+                messages.error(request, f"{field}: {errs[0]}")
+            return redirect(next_url)
         return render(request, 'leagues/create_game.html', {'form': form, 'season': season})
 
 
@@ -190,9 +199,12 @@ class ScheduleGridView(View):
         return render(request, 'leagues/schedule_grid.html', {
             'season': season,
             'weeks': weeks,
+            'has_games': bool(weeks),
             'can_manage': can_manage,
             'today': today,
             'today_games_count': today_games_count,
+            'available_existing_teams': get_available_existing_teams(season) if can_manage else [],
+            'league_venues': list(season.league.venues.filter(is_active=True).order_by('name')) if can_manage else [],
         })
 
 

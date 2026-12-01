@@ -155,9 +155,10 @@ class LeaguePoolsView(LeagueAdminRequiredMixin, View):
     """Commissioner dashboard for managing master officials and venues across all seasons."""
 
     def get(self, request, league_id: int):
+        from core.models import Church
         league = self.get_league()
         seasons = league.seasons.all()
-        venues = league.venues.all().order_by('name')
+        venues = league.venues.select_related('organization').all().order_by('name')
         officials = league.master_officials_pool.all().order_by('first_name', 'last_name')
         available_users = CustomUser.objects.filter(is_active=True).exclude(
             id__in=officials.values_list('id', flat=True)
@@ -167,6 +168,7 @@ class LeaguePoolsView(LeagueAdminRequiredMixin, View):
             'league': league,
             'seasons': seasons,
             'venues': venues,
+            'churches': Church.objects.filter(is_active=True).order_by('name'),
             'officials': officials,
             'available_users': available_users,
             'available_officials': available_users,
@@ -177,21 +179,57 @@ class AddLeagueVenueView(LeagueAdminRequiredMixin, View):
     """Adds a new home court or field to the league master venue pool."""
 
     def post(self, request, league_id: int):
+        from core.models import Church
         league = self.get_league()
         name = request.POST.get('name', '').strip()
         address = request.POST.get('address', '').strip()
         notes = request.POST.get('notes', '').strip()
+        org_id = request.POST.get('organization_id') or None
+        org = Church.objects.filter(id=org_id).first() if org_id else None
+        contact_name = request.POST.get('contact_name', '').strip()
+        contact_phone = request.POST.get('contact_phone', '').strip()
+        contact_email = request.POST.get('contact_email', '').strip()
         if name:
             LeagueVenue.objects.create(
                 league=league,
+                organization=org,
                 name=name,
                 address=address,
+                contact_name=contact_name,
+                contact_phone=contact_phone,
+                contact_email=contact_email,
                 notes=notes,
                 is_active=True
             )
-            messages.success(request, f"✓ Added venue '{name}' to league master pool.")
+            messages.success(request, f"✓ Added venue '{name}' to league resources.")
         else:
             messages.error(request, "Venue name cannot be blank.")
+        return redirect('manage_league_pools', league_id=league.id)
+
+
+class EditLeagueVenueView(LeagueAdminRequiredMixin, View):
+    """Updates an existing venue/field's details, organization, contact info, and notes."""
+
+    def post(self, request, league_id: int, venue_id: int):
+        from core.models import Church
+        league = self.get_league()
+        venue = get_object_or_404(LeagueVenue, id=venue_id, league=league)
+        name = request.POST.get('name', '').strip()
+        if not name:
+            messages.error(request, "Venue name cannot be blank.")
+            return redirect('manage_league_pools', league_id=league.id)
+        org_id = request.POST.get('organization_id') or None
+        venue.name = name
+        venue.address = request.POST.get('address', '').strip()
+        venue.organization = Church.objects.filter(id=org_id).first() if org_id else None
+        venue.contact_name = request.POST.get('contact_name', '').strip()
+        venue.contact_phone = request.POST.get('contact_phone', '').strip()
+        venue.contact_email = request.POST.get('contact_email', '').strip()
+        venue.notes = request.POST.get('notes', '').strip()
+        venue.save(update_fields=[
+            'name', 'address', 'organization', 'contact_name', 'contact_phone', 'contact_email', 'notes'
+        ])
+        messages.success(request, f"Updated venue '{venue.name}'.")
         return redirect('manage_league_pools', league_id=league.id)
 
 

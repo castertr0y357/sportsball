@@ -21,10 +21,12 @@ class SchedulingAndPoolsE2ETest(BasePlaywrightTestCase):
         self.assertIn("Master Officials Pool", page.content())
 
         # 2. Add New Venue to Master Pool
-        page.fill('input[name="name"]', 'Eastside Park Field #3')
-        page.fill('input[name="address"]', '500 Eastside Way')
-        page.fill('input[name="notes"]', 'Dugout code 4455')
-        page.locator('form button:has-text("Add Venue to Master Pool")').click()
+        page.locator('summary[aria-label="Venues actions"]').click()
+        page.locator('button:has-text("+ Add Field / Venue")').click()
+        page.fill('#addVenueModal input[name="name"]', 'Eastside Park Field #3')
+        page.fill('#addVenueModal input[name="address"]', '500 Eastside Way')
+        page.fill('#addVenueModal textarea[name="notes"]', 'Dugout code 4455')
+        page.locator('#addVenueModal button:has-text("Add Venue to Master Pool")').click()
         page.wait_for_load_state("networkidle")
 
         venue = LeagueVenue.objects.filter(league=self.league, name='Eastside Park Field #3').first()
@@ -33,8 +35,10 @@ class SchedulingAndPoolsE2ETest(BasePlaywrightTestCase):
         self.assertIn("Eastside Park Field #3", page.content())
 
         # 3. Add Referee to Master Officials Pool
-        page.select_option('select[name="user_id"]', str(self.referee_bob.id))
-        page.locator('form button:has-text("Add Official")').click()
+        page.locator('summary[aria-label="Officials actions"]').click()
+        page.locator('button:has-text("+ Certify & Add Official")').click()
+        page.select_option('#addOfficialModal select[name="user_id"]', str(self.referee_bob.id))
+        page.locator('#addOfficialModal button:has-text("Add Official")').click()
         page.wait_for_load_state("networkidle")
 
         self.assertIn(self.referee_bob, self.league.master_officials_pool.all())

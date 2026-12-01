@@ -7,127 +7,207 @@
         <div style="margin-bottom:0.4rem;">
             <a href="{% url 'season_detail' season.id %}" style="text-decoration:none; font-size:0.9rem; font-weight:600; color:var(--text-muted);">&larr; Back to {{ season.name }}</a>
         </div>
-        <h1 style="display:flex; align-items:center; gap:0.5rem; margin:0;">
-            <span>⚖️ Officials &amp; Budget Hub</span>
+        <h1 style="display:flex; align-items:center; gap:0.5rem; margin:0; flex-wrap:wrap;">
+            <span>&#9878;&#65039; Officials &amp; Budget Hub</span>
             <span class="badge badge-primary" style="font-size:0.8rem; font-weight:600;">{{ season.league.name }}</span>
         </h1>
         <p style="margin:0.25rem 0 0; color:var(--text-muted); font-size:0.92rem;">
-            Season referee &amp; umpire pool, 1-click game assignments, substitute coordination, and stipend ledger.
+            Season referee &amp; umpire staffing, substitute coordination, equipment expenses, and budget ledger.
         </p>
     </div>
-    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-        <a href="{% url 'schedule_grid' season.id %}" class="btn btn-secondary">📊 Master Schedule Grid</a>
-    </div>
 </div>
 
-<!-- Row 1: Budget Ledger & Pool Management -->
-<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
-    <!-- Budget Ledger Card -->
-    <div class="card" style="box-shadow:var(--shadow-sm); border:1px solid var(--border);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem;">
-            <div>
-                <h3 style="margin:0; font-size:1.1rem; display:flex; align-items:center; gap:0.4rem;">
-                    <span>💰 Officials Budget Ledger</span>
-                </h3>
-                <span style="font-size:0.82rem; color:var(--text-muted);">Default pay: <strong>${{ season.official_default_pay }}</strong> / assignment</span>
-            </div>
-            <button class="btn btn-sm btn-secondary" onclick="document.getElementById('budget-edit-form').style.display = document.getElementById('budget-edit-form').style.display === 'none' ? 'block' : 'none';">
-                ⚙️ Adjust
+<!-- Section 1: Season Budget Summary & Expenses Ledger -->
+<div class="card" style="box-shadow:var(--shadow-sm); border:1px solid var(--border); margin-bottom:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem;">
+        <div>
+            <h2 style="margin:0; font-size:1.15rem; display:flex; align-items:center; gap:0.4rem;">
+                <span>&#128176; Season Budget &amp; Expenses Ledger</span>
+            </h2>
+            <span style="font-size:0.82rem; color:var(--text-muted);">
+                Default official pay: <strong>${{ season.official_default_pay }}</strong> / assignment
+            </span>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="openHubModal('budgetSettingsModal')">
+                &#9881;&#65039; Budget Settings
+            </button>
+            <button type="button" class="btn btn-sm btn-accent" onclick="openHubModal('addExpenseModal')">
+                + Add Expense
             </button>
         </div>
+    </div>
 
-        <!-- 4 Metric Counters -->
-        <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:0.75rem; margin-bottom:1rem;">
-            <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border-left:4px solid var(--accent);">
-                <div style="font-size:0.78rem; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Season Budget</div>
-                <div style="font-size:1.4rem; font-weight:800; color:var(--text);">${{ budget_summary.budget|floatformat:2 }}</div>
-            </div>
-            <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border-left:4px solid #3b82f6;">
-                <div style="font-size:0.78rem; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Allocated / Owed</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#2563eb;">${{ budget_summary.allocated|floatformat:2 }}</div>
-            </div>
-            <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border-left:4px solid #10b981;">
-                <div style="font-size:0.78rem; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Paid Out</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#059669;">${{ budget_summary.paid|floatformat:2 }}</div>
-            </div>
-            <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border-left:4px solid {% if budget_summary.remaining < 0 %}#ef4444{% else %}#10b981{% endif %};">
-                <div style="font-size:0.78rem; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Budget Remaining</div>
-                <div style="font-size:1.4rem; font-weight:800; color:{% if budget_summary.remaining < 0 %}#dc2626{% else %}#059669{% endif %};">
-                    ${{ budget_summary.remaining|floatformat:2 }}
-                </div>
-            </div>
+    <!-- Compact Horizontal Summary Strip -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:0.75rem; margin-bottom:1.25rem;">
+        <div style="background:var(--surface-alt); padding:0.75rem 0.9rem; border-radius:8px; border-left:4px solid var(--accent);">
+            <div style="font-size:0.74rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; letter-spacing:0.03em;">Season Budget</div>
+            <div style="font-size:1.35rem; font-weight:800; color:var(--text);">${{ budget_summary.budget|floatformat:2 }}</div>
         </div>
-
-        <!-- Inline Budget Settings Form -->
-        <div id="budget-edit-form" style="display:none; background:var(--surface-alt); padding:1rem; border-radius:8px; margin-top:0.5rem; border:1px solid var(--border);">
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="update_budget">
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
-                    <div>
-                        <label style="font-size:0.82rem; font-weight:600; display:block; margin-bottom:0.25rem;">Total Budget ($)</label>
-                        <input type="number" step="0.01" name="officials_budget" value="{{ season.officials_budget }}" class="form-control" style="width:100%; padding:0.4rem; border-radius:4px; border:1px solid var(--border);" required>
-                    </div>
-                    <div>
-                        <label style="font-size:0.82rem; font-weight:600; display:block; margin-bottom:0.25rem;">Default Pay ($ / Game)</label>
-                        <input type="number" step="0.01" name="official_default_pay" value="{{ season.official_default_pay }}" class="form-control" style="width:100%; padding:0.4rem; border-radius:4px; border:1px solid var(--border);" required>
-                    </div>
-                </div>
-                <button type="submit" class="btn btn-sm btn-primary" style="width:100%;">Save Budget Parameters</button>
-            </form>
+        <div style="background:var(--surface-alt); padding:0.75rem 0.9rem; border-radius:8px; border-left:4px solid #3b82f6;">
+            <div style="font-size:0.74rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; letter-spacing:0.03em;">Allocated</div>
+            <div style="font-size:1.35rem; font-weight:800; color:#2563eb;">${{ budget_summary.allocated|floatformat:2 }}</div>
+        </div>
+        <div style="background:var(--surface-alt); padding:0.75rem 0.9rem; border-radius:8px; border-left:4px solid #10b981;">
+            <div style="font-size:0.74rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; letter-spacing:0.03em;">Paid Out</div>
+            <div style="font-size:1.35rem; font-weight:800; color:#059669;">${{ budget_summary.paid|floatformat:2 }}</div>
+        </div>
+        <div style="background:var(--surface-alt); padding:0.75rem 0.9rem; border-radius:8px; border-left:4px solid {% if budget_summary.remaining < 0 %}#ef4444{% else %}#10b981{% endif %};">
+            <div style="font-size:0.74rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; letter-spacing:0.03em;">Remaining</div>
+            <div style="font-size:1.35rem; font-weight:800; color:{% if budget_summary.remaining < 0 %}#dc2626{% else %}#059669{% endif %};">
+                ${{ budget_summary.remaining|floatformat:2 }}
+            </div>
         </div>
     </div>
 
-    <!-- Approved Officials Pool Card -->
-    <div class="card" style="box-shadow:var(--shadow-sm); border:1px solid var(--border);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem;">
-            <div>
-                <h3 style="margin:0; font-size:1.1rem; display:flex; align-items:center; gap:0.4rem;">
-                    <span>👥 Approved Officials Pool</span>
-                </h3>
-                <span style="font-size:0.82rem; color:var(--text-muted);">{{ pool_members.count }} Certified Referees &amp; Umpires</span>
-            </div>
-        </div>
-
-        <!-- Add Pool Member Form -->
-        <form method="post" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="add_pool_member">
-            <select name="user_id" class="form-control" style="flex:1; padding:0.4rem; border-radius:4px; border:1px solid var(--border);" required>
-                <option value="">-- Add Official / Referee to Pool --</option>
-                {% for cand in candidate_officials %}
-                    <option value="{{ cand.id }}">{{ cand.display_name }} ({{ cand.get_role_display }}{% if cand.church %}, {{ cand.church.name }}{% endif %})</option>
+    <!-- Combined Sortable Ledger Table -->
+    <div class="table-responsive">
+        <table class="table" style="font-size:0.9rem; margin-bottom:0;">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Category</th>
+                    <th>Description</th>
+                    <th style="text-align:right;">Amount</th>
+                    <th>Status</th>
+                    <th data-no-sort style="text-align:right;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in ledger_rows %}
+                    <tr>
+                        <td style="white-space:nowrap; color:var(--text-muted);">{{ row.date|date:"M d, Y" }}</td>
+                        <td>
+                            <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border); color:var(--text); font-size:0.76rem;">
+                                {{ row.category }}
+                            </span>
+                        </td>
+                        <td>
+                            <div style="font-weight:600;">{{ row.description }}</div>
+                            {% if row.notes %}
+                                <div style="font-size:0.78rem; color:var(--text-muted);">{{ row.notes }}</div>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right; font-weight:700; white-space:nowrap;">${{ row.amount|floatformat:2 }}</td>
+                        <td>
+                            {% if row.is_paid %}
+                                <span class="badge badge-success" style="font-size:0.75rem;">Paid</span>
+                            {% else %}
+                                <span class="badge" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; font-size:0.75rem;">Unpaid</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            {% if row.kind == 'expense' %}
+                                <div style="display:inline-flex; gap:0.35rem; align-items:center;">
+                                    <form method="post" style="display:inline; margin:0;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="toggle_expense_paid">
+                                        <input type="hidden" name="expense_id" value="{{ row.id }}">
+                                        {% if row.is_paid %}
+                                            <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-size:0.74rem; padding:0.18rem 0.5rem;">
+                                                &#10003; Paid
+                                            </button>
+                                        {% else %}
+                                            <button type="submit" class="btn btn-sm" style="background:#fffbeb; border:1px solid #f59e0b; color:#b45309; font-size:0.74rem; padding:0.18rem 0.5rem;">
+                                                $ Mark Paid
+                                            </button>
+                                        {% endif %}
+                                    </form>
+                                    <form method="post" style="display:inline; margin:0;" onsubmit="return confirm('Delete expense {{ row.description|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_expense">
+                                        <input type="hidden" name="expense_id" value="{{ row.id }}">
+                                        <button type="submit" class="btn btn-sm btn-secondary" title="Delete expense" style="font-size:0.74rem; padding:0.18rem 0.45rem; color:#dc2626;">
+                                            &times;
+                                        </button>
+                                    </form>
+                                </div>
+                            {% else %}
+                                <form method="post" style="display:inline; margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="toggle_pay_status">
+                                    <input type="hidden" name="assignment_id" value="{{ row.id }}">
+                                    {% if row.is_paid %}
+                                        <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-size:0.74rem; padding:0.18rem 0.5rem;">
+                                            &#10003; Paid
+                                        </button>
+                                    {% else %}
+                                        <button type="submit" class="btn btn-sm" style="background:#fffbeb; border:1px solid #f59e0b; color:#b45309; font-size:0.74rem; padding:0.18rem 0.5rem;">
+                                            $ Mark Paid
+                                        </button>
+                                    {% endif %}
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" style="text-align:center; padding:1.5rem; color:var(--text-muted); font-style:italic;">
+                            No official stipends or season expenses recorded yet. Click "+ Add Expense" or assign an official below.
+                        </td>
+                    </tr>
                 {% endfor %}
-            </select>
-            <button type="submit" class="btn btn-sm btn-accent" style="white-space:nowrap;">+ Add to Pool</button>
-        </form>
-
-        <!-- Current Pool Badges -->
-        <div style="display:flex; flex-wrap:wrap; gap:0.5rem; max-height:160px; overflow-y:auto; padding-right:0.25rem;">
-            {% for member in pool_members %}
-                <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.65rem; border-radius:20px; display:inline-flex; align-items:center; gap:0.4rem; font-size:0.84rem;">
-                    <span>👤 {{ member.display_name }}</span>
-                    {% if member.role == 'referee' %}<span style="color:#059669; font-weight:700; font-size:0.75rem;">[Ref]</span>{% endif %}
-                    <form method="post" style="display:inline; margin:0;" onsubmit="return confirm('Remove {{ member.display_name }} from the officials pool?');">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="remove_pool_member">
-                        <input type="hidden" name="user_id" value="{{ member.id }}">
-                        <button type="submit" style="background:none; border:none; color:var(--text-muted); cursor:pointer; padding:0 2px; font-size:0.9rem;" title="Remove from pool">&times;</button>
-                    </form>
-                </span>
-            {% empty %}
-                <div style="color:var(--text-muted); font-size:0.88rem; font-style:italic;">No pool members yet. Add umpires or referees above to assign games quickly.</div>
-            {% endfor %}
-        </div>
+            </tbody>
+        </table>
     </div>
 </div>
 
-<!-- Section 2: Weekly Game Assignments Matrix -->
+<!-- Section 2: Approved Officials Pool (Scoped to League Resources Certified Pool) -->
+<div class="card" style="box-shadow:var(--shadow-sm); border:1px solid var(--border); margin-bottom:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem;">
+        <div>
+            <h2 style="margin:0; font-size:1.15rem; display:flex; align-items:center; gap:0.4rem;">
+                <span>&#128101; Approved Officials Pool</span>
+            </h2>
+            <span style="font-size:0.82rem; color:var(--text-muted);">{{ pool_members.count }} Active Season Official{{ pool_members.count|pluralize }}</span>
+        </div>
+        <a href="{% url 'manage_league_pools' season.league.id %}" class="btn btn-sm btn-secondary">
+            Manage certified officials in League Resources &rarr;
+        </a>
+    </div>
+
+    <!-- Add Pool Member Form (Option B: pulls from League Resources Certified Pool) -->
+    <form method="post" style="display:flex; gap:0.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_pool_member">
+        <select name="user_id" class="form-control" style="flex:1; min-width:220px; padding:0.4rem; border-radius:4px; border:1px solid var(--border);" required>
+            <option value="">-- Add Certified Official from League Resources --</option>
+            {% for cand in candidate_officials %}
+                <option value="{{ cand.id }}">{{ cand.display_name }} ({{ cand.get_role_display }}{% if cand.church %}, {{ cand.church.name }}{% endif %})</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm btn-accent" style="white-space:nowrap;" {% if not candidate_officials %}disabled title="Certify officials in League Resources first"{% endif %}>+ Add to Pool</button>
+    </form>
+
+    <!-- Current Pool Badges -->
+    <div style="display:flex; flex-wrap:wrap; gap:0.5rem; max-height:160px; overflow-y:auto; padding-right:0.25rem;">
+        {% for member in pool_members %}
+            <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.65rem; border-radius:20px; display:inline-flex; align-items:center; gap:0.4rem; font-size:0.84rem;">
+                <span>&#128100; {{ member.display_name }}</span>
+                {% if member.role == 'referee' %}<span style="color:#059669; font-weight:700; font-size:0.75rem;">[Ref]</span>{% endif %}
+                <form method="post" style="display:inline; margin:0;" onsubmit="return confirm('Remove {{ member.display_name|escapejs }} from the officials pool?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="remove_pool_member">
+                    <input type="hidden" name="user_id" value="{{ member.id }}">
+                    <button type="submit" style="background:none; border:none; color:var(--text-muted); cursor:pointer; padding:0 2px; font-size:0.9rem;" title="Remove from pool">&times;</button>
+                </form>
+            </span>
+        {% empty %}
+            <div style="color:var(--text-muted); font-size:0.88rem; font-style:italic;">
+                No season pool members yet. Certify officials in
+                <a href="{% url 'manage_league_pools' season.league.id %}">League Resources</a>
+                and add them here.
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Section 3: Weekly Game Assignments Matrix -->
 <div class="card" style="box-shadow:var(--shadow-sm); border:1px solid var(--border);">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem;">
         <div>
             <h2 style="margin:0; font-size:1.2rem; display:flex; align-items:center; gap:0.4rem;">
-                <span>📋 Weekly Game Assignments Matrix</span>
+                <span>&#128203; Weekly Game Assignments Matrix</span>
             </h2>
             <div style="font-size:0.85rem; color:var(--text-muted);">
                 Assign Plate/Head Referees, Field Judges, and Official Scorekeepers. Status updates in real-time.
@@ -159,16 +239,14 @@
                                     <span style="font-size:0.84rem; color:var(--text-muted); margin-left:0.5rem;">&bull; {{ game.date|date:"D, M d @ g:i A" }}</span>
                                 </div>
                                 <div style="display:flex; align-items:center; gap:0.5rem;">
-                                    <span class="badge" style="background:#e0e7ff; color:#3730a3; font-size:0.8rem;">📍 {{ game.location|default:"TBD Field" }}</span>
+                                    <span class="badge" style="background:#e0e7ff; color:#3730a3; font-size:0.8rem;">&#128205; {{ game.location|default:"TBD Field" }}</span>
                                     <a href="{% url 'game_detail' game.id %}" class="btn btn-sm btn-secondary" style="font-size:0.75rem; padding:0.2rem 0.5rem;">Game Details</a>
                                 </div>
                             </div>
 
                             <!-- Assignments for this game -->
                             <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:0.75rem;">
-                                <!-- Role 1: Head Ref / Plate Umpire -->
                                 {% with assign=game.official_assignments.all %}
-                                    <!-- Render existing assignments -->
                                     {% for a in assign %}
                                         <div style="background:var(--surface-alt); border:1px solid var(--border); border-radius:6px; padding:0.6rem 0.75rem; display:flex; justify-content:space-between; align-items:center;">
                                             <div>
@@ -178,9 +256,9 @@
                                                 <div style="font-weight:700; font-size:0.92rem; display:flex; align-items:center; gap:0.35rem; margin:0.15rem 0;">
                                                     <span>{{ a.official.display_name }}</span>
                                                     {% if a.status == 'confirmed' %}
-                                                        <span class="badge badge-success" style="font-size:0.72rem;">✓ Confirmed</span>
+                                                        <span class="badge badge-success" style="font-size:0.72rem;">&#10003; Confirmed</span>
                                                     {% elif a.status == 'declined' %}
-                                                        <span class="badge" style="background:#ef4444; color:white; font-size:0.72rem;">⚠️ Needs Sub!</span>
+                                                        <span class="badge" style="background:#ef4444; color:white; font-size:0.72rem;">&#9888;&#65039; Needs Sub!</span>
                                                     {% else %}
                                                         <span class="badge badge-secondary" style="font-size:0.72rem;">Assigned</span>
                                                     {% endif %}
@@ -197,14 +275,13 @@
                                             </div>
 
                                             <div style="display:flex; flex-direction:column; gap:0.3rem; align-items:flex-end;">
-                                                <!-- Toggle Pay Status -->
                                                 <form method="post" style="margin:0;">
                                                     {% csrf_token %}
                                                     <input type="hidden" name="action" value="toggle_pay_status">
                                                     <input type="hidden" name="assignment_id" value="{{ a.id }}">
                                                     {% if a.pay_status == 'paid' %}
                                                         <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-size:0.72rem; padding:0.15rem 0.45rem;">
-                                                            ✓ Paid
+                                                            &#10003; Paid
                                                         </button>
                                                     {% else %}
                                                         <button type="submit" class="btn btn-sm" style="background:#fffbeb; border:1px solid #f59e0b; color:#b45309; font-size:0.72rem; padding:0.15rem 0.45rem;">
@@ -213,7 +290,6 @@
                                                     {% endif %}
                                                 </form>
 
-                                                <!-- Reassign trigger -->
                                                 <button type="button" class="btn btn-sm btn-secondary" style="font-size:0.7rem; padding:0.1rem 0.4rem;" onclick="document.getElementById('assign-form-{{ game.id }}').style.display='block';">
                                                     Edit
                                                 </button>
@@ -233,18 +309,18 @@
                                         {% csrf_token %}
                                         <input type="hidden" name="action" value="assign_official">
                                         <input type="hidden" name="game_id" value="{{ game.id }}">
-                                        
+
                                         <div style="flex:1; min-width:140px;">
                                             <label style="font-size:0.75rem; font-weight:600; display:block; margin-bottom:0.2rem;">Official</label>
                                             <select name="official_id" class="form-control" style="width:100%; padding:0.35rem; font-size:0.82rem; border-radius:4px; border:1px solid var(--border);" required>
                                                 <option value="">-- Select Official --</option>
-                                                <optgroup label="Officials Pool">
+                                                <optgroup label="Approved Season Pool">
                                                     {% for p in pool_members %}
                                                         <option value="{{ p.id }}">{{ p.display_name }} (Pool)</option>
                                                     {% endfor %}
                                                 </optgroup>
                                                 {% if candidate_officials %}
-                                                    <optgroup label="Other Referees / Users">
+                                                    <optgroup label="League Certified Officials">
                                                         {% for c in candidate_officials %}
                                                             <option value="{{ c.id }}">{{ c.display_name }} ({{ c.get_role_display }})</option>
                                                         {% endfor %}
@@ -280,4 +356,100 @@
         {% endfor %}
     {% endif %}
 </div>
+
+<!-- Modal: Budget Settings -->
+<dialog id="budgetSettingsModal" class="hub-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:480px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">&#9881;&#65039; Season Budget Settings</h2>
+        <button type="button" onclick="closeHubModal('budgetSettingsModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_budget">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem;">
+            <div>
+                <label for="id_officials_budget" style="font-weight:600; display:block; margin-bottom:0.25rem;">Total Season Budget ($)</label>
+                <input type="number" step="0.01" id="id_officials_budget" name="officials_budget" value="{{ season.officials_budget }}" required>
+            </div>
+            <div>
+                <label for="id_official_default_pay" style="font-weight:600; display:block; margin-bottom:0.25rem;">Default Pay ($ / Game)</label>
+                <input type="number" step="0.01" id="id_official_default_pay" name="official_default_pay" value="{{ season.official_default_pay }}" required>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeHubModal('budgetSettingsModal')">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Budget Settings</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Add Season Expense -->
+<dialog id="addExpenseModal" class="hub-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:520px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">+ Add Season Expense</h2>
+        <button type="button" onclick="closeHubModal('addExpenseModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_expense">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem;">
+            <div>
+                <label for="exp_category" style="font-weight:600; display:block; margin-bottom:0.25rem;">Category *</label>
+                <select id="exp_category" name="category" required>
+                    {% for val, label in expense_categories %}
+                        <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="exp_date" style="font-weight:600; display:block; margin-bottom:0.25rem;">Date</label>
+                <input type="date" id="exp_date" name="expense_date" value="{{ today|date:'Y-m-d' }}">
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="exp_description" style="font-weight:600; display:block; margin-bottom:0.25rem;">Description *</label>
+                <input type="text" id="exp_description" name="description" placeholder="e.g. Case of 12 game softballs, Scoreboard battery pack" required>
+            </div>
+            <div>
+                <label for="exp_amount" style="font-weight:600; display:block; margin-bottom:0.25rem;">Amount ($) *</label>
+                <input type="number" step="0.01" min="0" id="exp_amount" name="amount" placeholder="0.00" required>
+            </div>
+            <div style="display:flex; align-items:flex-end; padding-bottom:0.35rem;">
+                <label style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                    <input type="checkbox" name="is_paid" value="1">
+                    Mark as already Paid
+                </label>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="exp_notes" style="font-weight:600; display:block; margin-bottom:0.25rem;">Notes</label>
+                <input type="text" id="exp_notes" name="notes" placeholder="Vendor, receipt #, or budget notes (optional)">
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeHubModal('addExpenseModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Save Expense</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+function openHubModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') {
+        dlg.showModal();
+    }
+}
+function closeHubModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) {
+        dlg.close();
+    }
+}
+document.querySelectorAll('dialog.hub-modal').forEach(dlg => {
+    dlg.addEventListener('click', (e) => {
+        if (e.target === dlg) dlg.close();
+    });
+});
+</script>
 {% endblock %}

@@ -110,6 +110,10 @@ class GameDetailView(DetailView):
             'can_dispute_score': can_dispute_score,
             'is_commissioner': is_commish,
             'official_score_locked': official_score_locked,
+            'league_venues': (
+                list(self.object.season.league.venues.filter(is_active=True).order_by('name'))
+                if is_commish and self.object.season_id else []
+            ),
         })
         return context
 

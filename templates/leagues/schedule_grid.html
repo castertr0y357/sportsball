@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Master Schedule Grid | {{ season.name }}{% endblock %}
+{% block title %}Master Schedule | {{ season.name }}{% endblock %}
 
 {% block content %}
-<div style="max-width: 1100px; margin: 0 auto;">
+<div style="max-width: 1180px; margin: 0 auto;">
     <!-- Breadcrumb & Header -->
     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
         <div>
@@ -10,24 +10,51 @@
                 <a href="{% url 'season_detail' season.id %}" style="color: var(--accent);">&larr; Back to {{ season.name }}</a>
                 &middot; {{ season.league.name }} ({{ season.league.get_sport_display }})
             </div>
-            <h1 style="margin: 0; font-size: 1.85rem;">📊 Master Schedule & Visual Grid</h1>
+            <h1 style="margin: 0; font-size: 1.85rem;">📊 Master Schedule &amp; Visual Grid</h1>
             <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">
-                Full chronological season schedule with 1-tap weather rainout and slot management.
+                Full chronological season schedule with weather rainout and slot management.
             </p>
         </div>
 
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <a href="{% url 'season_calendar_ics' season.id %}" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem;">
-                📅 Export / Subscribe (.ics)
-            </a>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items:center;">
             {% if can_manage %}
-                <a href="{% url 'officials_hub' season.id %}" class="btn btn-secondary" style="font-size: 0.9rem;">
-                    ⚖️ Officials &amp; Budget Hub
-                </a>
-                <a href="{% url 'generate_schedule' season.id %}" class="btn btn-primary" style="font-size: 0.9rem;">
-                    ⚡ Auto-Generate Schedule
+                {% if weeks %}
+                    <button type="button" id="toggleEditScheduleBtn" class="btn btn-secondary btn-sm">
+                        &#9998; Edit Schedule
+                    </button>
+                {% endif %}
+                <a href="{% url 'generate_schedule' season.id %}" class="btn btn-primary btn-sm">
+                    ⚡ Generate Schedule
                 </a>
             {% endif %}
+
+            <details class="org-kebab-menu" style="position:relative;">
+                <summary class="btn btn-secondary btn-sm" aria-label="Schedule tools" title="Schedule tools"
+                         style="list-style:none; cursor:pointer; outline:none; font-size:1.1rem; line-height:1; padding:0.35rem 0.65rem;">
+                    &#8942;
+                </summary>
+                <div style="position:absolute; right:0; top:100%; z-index:40; min-width:230px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 24px rgba(0,0,0,0.18); padding:0.4rem; margin-top:0.3rem; display:grid; gap:0.15rem;">
+                    <a href="{% url 'season_calendar_ics' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        📅 Export / Subscribe (.ics)
+                    </a>
+                    {% if can_manage %}
+                        <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                        <button type="button" class="dropdown-item" onclick="openGridModal('addExistingTeamModal')"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            + Add Team
+                        </button>
+                        {% if league_venues %}
+                        <button type="button" class="dropdown-item" onclick="openGridModal('relocateVenueModal')"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            ⚡ Relocate / Postpone Games
+                        </button>
+                        {% endif %}
+                        <a href="{% url 'officials_hub' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                            ⚖️ Officials &amp; Budget Hub
+                        </a>
+                    {% endif %}
+                </div>
+            </details>
         </div>
     </div>
 
@@ -39,7 +66,7 @@
                 <div>
                     <h3 style="margin: 0; font-size: 1.1rem; color: #d97706;">Weather Warning: {{ today_games_count }} Game(s) Today</h3>
                     <p style="margin: 0.2rem 0 0 0; font-size: 0.85rem; color: var(--text-muted);">
-                        Impending rain or severe weather? One click postpones today's games and automatically shifts them into the weather buffer week.
+                        Impending rain or severe weather? One click postpones today's games and shifts them into the weather buffer week.
                     </p>
                 </div>
             </div>
@@ -54,58 +81,61 @@
         </div>
     {% endif %}
 
-    <!-- Commissioner Slot Swapper Bar (Collapsible) -->
+    <!-- Commissioner Slot Swapper Bar (Revealed only when Edit Schedule is active) -->
     {% if can_manage and weeks %}
-        <details class="card" style="margin-bottom: 1.5rem; background: var(--bg-card); border: 1px solid var(--border-color);">
-            <summary style="font-weight: 600; cursor: pointer; font-size: 0.95rem; color: var(--accent); padding: 0.25rem 0;">
-                🔄 Commissioner 1-Click Game Slot Swapper (Swap Times &amp; Venues)
-            </summary>
-            <div style="margin-top: 1rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
-                <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0;">
-                    Need to accommodate a church facility conflict? Select two scheduled games to instantly swap their dates, times, and venues.
-                </p>
-                <form method="post" action="{% url 'swap_game_slots' season.id %}" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end;">
-                    {% csrf_token %}
-                    <div style="flex: 1; min-width: 250px;">
-                        <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">Game 1:</label>
-                        <select name="game1_id" class="form-input" style="width: 100%; font-size: 0.85rem;" required>
-                            <option value="">-- Select First Game --</option>
-                            {% for week_num, game_list in weeks %}
-                                <optgroup label="Week {{ week_num }}">
-                                    {% for g in game_list %}
-                                        <option value="{{ g.id }}">
-                                            Wk {{ week_num }}: {{ g.team1.name }} vs {{ g.team2.name }} ({{ g.date|date:"M j @ g:i A" }} - {{ g.location }})
-                                        </option>
-                                    {% endfor %}
-                                </optgroup>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div style="font-size: 1.25rem; align-self: center; padding-bottom: 0.25rem;">⇄</div>
-
-                    <div style="flex: 1; min-width: 250px;">
-                        <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">Game 2:</label>
-                        <select name="game2_id" class="form-input" style="width: 100%; font-size: 0.85rem;" required>
-                            <option value="">-- Select Second Game --</option>
-                            {% for week_num, game_list in weeks %}
-                                <optgroup label="Week {{ week_num }}">
-                                    {% for g in game_list %}
-                                        <option value="{{ g.id }}">
-                                            Wk {{ week_num }}: {{ g.team1.name }} vs {{ g.team2.name }} ({{ g.date|date:"M j @ g:i A" }} - {{ g.location }})
-                                        </option>
-                                    {% endfor %}
-                                </optgroup>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <button type="submit" class="btn btn-secondary" style="height: 38px;">
-                        Swap Slots
+        <div id="scheduleEditControls" class="card schedule-edit-only" style="display: none; margin-bottom: 1.5rem; background: var(--bg-card); border: 1px solid var(--accent);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+                <h3 style="margin:0; font-size:1rem; color: var(--accent);">🔄 Edit Schedule: Swap Game Slots</h3>
+                {% if league_venues %}
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="openGridModal('relocateVenueModal')">
+                        ⚡ Relocate / Postpone by Field
                     </button>
-                </form>
+                {% endif %}
             </div>
-        </details>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0;">
+                Need to resolve a facility or team conflict? Select two scheduled games to instantly swap their dates, times, and venues.
+            </p>
+            <form method="post" action="{% url 'swap_game_slots' season.id %}" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end;">
+                {% csrf_token %}
+                <div style="flex: 1; min-width: 240px;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">Game 1:</label>
+                    <select name="game1_id" class="form-input" style="width: 100%; font-size: 0.85rem;" required>
+                        <option value="">-- Select First Game --</option>
+                        {% for week_num, game_list in weeks %}
+                            <optgroup label="Week {{ week_num }}">
+                                {% for g in game_list %}
+                                    <option value="{{ g.id }}">
+                                        Wk {{ week_num }}: {{ g.team1.name }} vs {{ g.team2.name }} ({{ g.date|date:"M j @ g:i A" }} - {{ g.location }})
+                                    </option>
+                                {% endfor %}
+                            </optgroup>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div style="font-size: 1.25rem; align-self: center; padding-bottom: 0.25rem;">⇄</div>
+
+                <div style="flex: 1; min-width: 240px;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">Game 2:</label>
+                    <select name="game2_id" class="form-input" style="width: 100%; font-size: 0.85rem;" required>
+                        <option value="">-- Select Second Game --</option>
+                        {% for week_num, game_list in weeks %}
+                            <optgroup label="Week {{ week_num }}">
+                                {% for g in game_list %}
+                                    <option value="{{ g.id }}">
+                                        Wk {{ week_num }}: {{ g.team1.name }} vs {{ g.team2.name }} ({{ g.date|date:"M j @ g:i A" }} - {{ g.location }})
+                                    </option>
+                                {% endfor %}
+                            </optgroup>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-accent" style="height: 38px;">
+                    Swap Slots
+                </button>
+            </form>
+        </div>
     {% endif %}
 
     <!-- Master Weeks Grid -->
@@ -134,7 +164,7 @@
                                 <th style="padding: 0.5rem;">Venue</th>
                                 <th style="padding: 0.5rem;">Matchup</th>
                                 <th style="padding: 0.5rem;">Status / Score</th>
-                                <th style="padding: 0.5rem; text-align: right;">Actions</th>
+                                <th data-no-sort style="padding: 0.5rem; text-align: right;">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -224,14 +254,172 @@
             <div style="font-size: 3rem; margin-bottom: 0.75rem;">📅</div>
             <h2 style="margin: 0 0 0.5rem 0;">No Games Scheduled Yet</h2>
             <p style="color: var(--text-muted); max-width: 500px; margin: 0 auto 1.5rem auto;">
-                There are no scheduled games for this season yet. As a commissioner, you can auto-generate a balanced schedule with church service protections.
+                There are no scheduled games for this season yet. As a commissioner, you can generate a balanced schedule with blackout date &amp; schedule protections.
             </p>
             {% if can_manage %}
                 <a href="{% url 'generate_schedule' season.id %}" class="btn btn-primary">
-                    ⚡ Generate Schedule Now
+                    ⚡ Generate Schedule
                 </a>
             {% endif %}
         </div>
     {% endif %}
 </div>
+
+{% if can_manage %}
+<!-- Modal: Add Existing Team to Season -->
+<dialog id="addExistingTeamModal" class="grid-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:560px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Add Team to {{ season.name }}</h2>
+        <button type="button" onclick="closeGridModal('addExistingTeamModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    {% if available_existing_teams %}
+        <form method="post" action="{% url 'add_existing_teams_to_season' season.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <div style="max-height:240px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:0.5rem; display:grid; gap:0.35rem; margin-bottom:0.85rem;">
+                {% for t in available_existing_teams %}
+                <label style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.4rem 0.5rem; border-radius:6px; cursor:pointer; margin:0; background:var(--surface-alt);">
+                    <span style="display:flex; align-items:center; gap:0.5rem;">
+                        <input type="checkbox" name="team_ids" value="{{ t.id }}">
+                        <strong>{{ t.name }}</strong>
+                        <span style="font-size:0.8rem; color:var(--text-muted);">{{ t.church.name|default:"Community / Multi-Org" }}</span>
+                    </span>
+                    <span style="font-size:0.78rem; color:var(--text-muted);">{{ t.season.name }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer; margin-bottom:1rem;">
+                <input type="checkbox" name="copy_rosters" checked>
+                <span>Copy current player rosters &amp; captains</span>
+            </label>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                <a href="{% url 'global_team_list' %}" style="font-size:0.84rem;">Go to Teams Directory &rarr;</a>
+                <div style="display:flex; gap:0.5rem;">
+                    <button type="button" class="btn btn-secondary" onclick="closeGridModal('addExistingTeamModal')">Cancel</button>
+                    <button type="submit" class="btn btn-accent">Add Selected Teams</button>
+                </div>
+            </div>
+        </form>
+    {% else %}
+        <p style="margin:0 0 1rem; color:var(--text-muted); font-size:0.92rem;">
+            No available existing {{ season.league.get_sport_display }} teams from other seasons to add. Create a team first on the Teams page.
+        </p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGridModal('addExistingTeamModal')">Close</button>
+            <a href="{% url 'global_team_list' %}" class="btn btn-secondary">Teams Directory</a>
+            {% if user.is_league_admin %}
+                <a href="{% url 'create_team' season.id %}" class="btn btn-accent">+ Create Team</a>
+            {% endif %}
+        </div>
+    {% endif %}
+</dialog>
+
+{% if league_venues %}
+<!-- Modal: 1-Click Game Relocation & Postponement -->
+<dialog id="relocateVenueModal" class="grid-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:560px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">⚡ Relocate or Postpone Games</h2>
+        <button type="button" onclick="closeGridModal('relocateVenueModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.88rem; color:var(--text-muted); margin:0 0 1rem;">
+        Atomically move all scheduled games at a field on a target date to another venue, or postpone them.
+    </p>
+    <form id="relocateVenueForm" method="post" action="{% url 'relocate_venue_games' league_venues.0.id %}"
+          data-url-template="{% url 'relocate_venue_games' 999999 %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.85rem;">
+            <div>
+                <label for="rel_src_venue" style="font-weight:600; display:block; margin-bottom:0.25rem;">Affected Field *</label>
+                <select id="rel_src_venue" onchange="updateRelocateAction(this.value)">
+                    {% for v in league_venues %}
+                        <option value="{{ v.id }}">{{ v.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="rel_action" style="font-weight:600; display:block; margin-bottom:0.25rem;">Action *</label>
+                <select id="rel_action" name="action_type">
+                    <option value="relocate">Relocate Games to New Field</option>
+                    <option value="postpone">Postpone Games</option>
+                </select>
+            </div>
+            <div>
+                <label for="rel_date" style="font-weight:600; display:block; margin-bottom:0.25rem;">Target Date (Optional)</label>
+                <input type="date" id="rel_date" name="target_date">
+            </div>
+            <div>
+                <label for="rel_new_venue" style="font-weight:600; display:block; margin-bottom:0.25rem;">Move To Field</label>
+                <select id="rel_new_venue" name="new_venue_id">
+                    {% for v in league_venues %}
+                        <option value="{{ v.id }}">{{ v.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="rel_reason" style="font-weight:600; display:block; margin-bottom:0.25rem;">Reason / Note</label>
+                <input type="text" id="rel_reason" name="reason" placeholder="e.g. Standing water on Diamond #1">
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGridModal('relocateVenueModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Apply Change</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openGridModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        menu.removeAttribute('open');
+    });
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+}
+
+function closeGridModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
+function updateRelocateAction(venueId) {
+    const form = document.getElementById('relocateVenueForm');
+    if (form && form.dataset.urlTemplate) {
+        form.action = form.dataset.urlTemplate.replace('999999', String(venueId));
+    }
+}
+
+(function() {
+    const editBtn = document.getElementById('toggleEditScheduleBtn');
+    let editing = false;
+    if (editBtn) {
+        editBtn.addEventListener('click', function() {
+            editing = !editing;
+            document.querySelectorAll('.schedule-edit-only').forEach(function(el) {
+                el.style.display = editing ? 'block' : 'none';
+            });
+            editBtn.innerHTML = editing ? '&#10003; Done Editing' : '&#9998; Edit Schedule';
+            editBtn.classList.toggle('btn-accent', editing);
+            editBtn.classList.toggle('btn-secondary', !editing);
+        });
+    }
+
+    document.addEventListener('click', function(e) {
+        document.querySelectorAll('dialog.grid-modal[open]').forEach(function(dlg) {
+            if (e.target === dlg) dlg.close();
+        });
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+            if (!menu.contains(e.target)) {
+                menu.removeAttribute('open');
+            }
+        });
+    });
+})();
+</script>
 {% endblock %}

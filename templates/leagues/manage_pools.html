@@ -7,13 +7,11 @@
     <div>
         <h1 style="margin: 0; font-size: 1.85rem; font-weight: 800;">&#127967;&#65039; League Resources &bull; {{ league.name }}</h1>
         <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">
-            Manage certified venues, fields, and officials eligible for reuse across all past and future seasons.
+            Manage certified venues, fields, facility contacts, and league-approved officials reusable across all seasons.
         </p>
     </div>
     <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-        <a href="{% url 'manage_disciplinary_hub' league.id %}" class="btn btn-secondary">⚖️ Disciplinary Hub</a>
-        <a href="{% url 'manage_sportsmanship_dashboard' league.id %}" class="btn btn-secondary">🤝 Sportsmanship Dashboard</a>
-        <a href="{% url 'season_list' league.id %}" class="btn btn-secondary">&larr; Seasons</a>
+        <a href="{% url 'season_list' league.id %}" class="btn btn-secondary">&larr; Back to League</a>
     </div>
 </div>
 
@@ -22,70 +20,25 @@
     <div class="admin-card">
         <div class="admin-card-header">
             <h2 class="admin-card-title">&#128205; Venues &amp; Fields Pool</h2>
-            <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.8rem;">
-                {{ venues.count }} Field{{ venues.count|pluralize }}
-            </span>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+                <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.8rem;">
+                    {{ venues.count }} Field{{ venues.count|pluralize }}
+                </span>
+                <details class="org-kebab-menu" style="position:relative;">
+                    <summary aria-label="Venues actions" title="Venues actions"
+                             style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                        &#8942;
+                    </summary>
+                    <div style="position:absolute; right:0; top:100%; z-index:30; min-width:190px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                        <button type="button" class="dropdown-item" onclick="openResourceModal('addVenueModal')"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            + Add Field / Venue
+                        </button>
+                    </div>
+                </details>
+            </div>
         </div>
 
-        <!-- Add Venue Form -->
-        <form method="post" action="{% url 'add_league_venue' league.id %}" style="margin-bottom: 1.5rem; background: var(--surface-alt); padding: 1rem; border-radius: var(--radius); border: 1px solid var(--border);">
-            {% csrf_token %}
-            <h4 style="margin: 0 0 0.75rem 0; font-size: 0.95rem;">+ Add New Venue / Diamond / Gym</h4>
-            <div style="margin-bottom: 0.75rem;">
-                <label for="venue_name" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Venue / Field Name *</label>
-                <input type="text" name="name" id="venue_name" class="form-control" placeholder="e.g. Heritage Park Field #2" required style="width: 100%;">
-            </div>
-            <div style="margin-bottom: 0.75rem;">
-                <label for="venue_address" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Address / Directions</label>
-                <input type="text" name="address" id="venue_address" class="form-control" placeholder="e.g. 100 Heritage Way" style="width: 100%;">
-            </div>
-            <div style="margin-bottom: 0.75rem;">
-                <label for="venue_notes" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Notes (Gate codes, lighting, dugout rules)</label>
-                <input type="text" name="notes" id="venue_notes" class="form-control" placeholder="e.g. Light switch box on 1st base side" style="width: 100%;">
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm" style="font-weight: 700;">Add Venue to Master Pool</button>
-        </form>
-
-
-        <!-- 1-Click Field Relocation / Conflict Manager -->
-        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px dashed var(--border);">
-            <details>
-                <summary style="font-size: 0.88rem; font-weight: 700; color: #0284c7; cursor: pointer;">
-                    ⚡ 1-Click Game Relocation &amp; Postponement Tool
-                </summary>
-                <form method="post" action="{% if venues.first %}{% url 'relocate_venue_games' venues.first.id %}{% endif %}" style="margin-top: 0.75rem; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 4px; padding: 0.85rem;">
-                    {% csrf_token %}
-                    <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.5rem;">
-                        Atomically move all games scheduled at a field on a specific date to another field or postpone them.
-                    </p>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem;">
-                        <div>
-                            <label style="font-size: 0.75rem; font-weight: 700;">Action:</label>
-                            <select name="action_type" class="form-control" style="width: 100%; font-size: 0.8rem; padding: 0.3rem;">
-                                <option value="relocate">Relocate Games to New Field</option>
-                                <option value="postpone">Postpone Games</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label style="font-size: 0.75rem; font-weight: 700;">Target Date (Optional):</label>
-                            <input type="date" name="target_date" class="form-control" style="width: 100%; font-size: 0.8rem; padding: 0.3rem;">
-                        </div>
-                    </div>
-                    <div style="margin-bottom: 0.5rem;">
-                        <label style="font-size: 0.75rem; font-weight: 700;">Relocate to Field:</label>
-                        <select name="new_venue_id" class="form-control" style="width: 100%; font-size: 0.8rem; padding: 0.3rem;">
-                            {% for v in venues %}
-                                <option value="{{ v.id }}">{{ v.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-sm" style="font-weight: 700;">
-                        Apply &amp; Broadcast Alert
-                    </button>
-                </form>
-            </details>
-        </div>
-        <!-- Venues List -->
         {% if venues %}
             <div class="table-responsive">
                 <table class="table" style="font-size: 0.9rem;">
@@ -93,58 +46,90 @@
                         <tr>
                             <th>Field Name</th>
                             <th>Status</th>
-                            <th style="text-align: right;">Action</th>
+                            <th data-no-sort style="text-align: right;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for v in venues %}
-                        <tr>
+                        <tr style="{% if not v.is_active %}opacity:0.65;{% endif %}">
                             <td>
-                                <div style="font-weight: 700;">{{ v.name }}</div>
+                                <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                                    <strong>{{ v.name }}</strong>
+                                    {% if v.organization %}
+                                        <span class="badge" style="font-size:0.72rem;">{{ v.organization.name }}</span>
+                                    {% endif %}
+                                    {% if not v.is_active %}
+                                        <span class="badge badge-warning" style="font-size:0.72rem;">Inactive</span>
+                                    {% endif %}
+                                </div>
                                 {% if v.address %}<div style="font-size: 0.8rem; color: var(--text-muted);">&#128205; {{ v.address }}</div>{% endif %}
+                                {% if v.contact_name or v.contact_phone or v.contact_email %}
+                                    <div style="font-size: 0.78rem; color: var(--text-muted);">
+                                        Contact: {{ v.contact_name|default:"Facility Contact" }}{% if v.contact_phone %} &bull; {{ v.contact_phone }}{% endif %}{% if v.contact_email %} &bull; {{ v.contact_email }}{% endif %}
+                                    </div>
+                                {% endif %}
                                 {% if v.notes %}<div style="font-size: 0.75rem; color: var(--text-muted); font-style: italic;">{{ v.notes }}</div>{% endif %}
                             </td>
-                            <td>
-                                <div style="display: flex; flex-direction: column; gap: 0.35rem;">
-                                    {% if v.status == 'open' %}
-                                        <span class="badge" style="background:#16a34a; color:#fff; font-size:0.75rem; width:fit-content;">🟢 Open</span>
-                                    {% elif v.status == 'caution' %}
-                                        <span class="badge" style="background:#d97706; color:#fff; font-size:0.75rem; width:fit-content;">🟡 Caution</span>
-                                    {% elif v.status == 'closed' %}
-                                        <span class="badge" style="background:#dc2626; color:#fff; font-size:0.75rem; width:fit-content;">🔴 Closed</span>
-                                    {% elif v.status == 'conflict' %}
-                                        <span class="badge" style="background:#9333ea; color:#fff; font-size:0.75rem; width:fit-content;">⚠️ Relocated</span>
-                                    {% else %}
-                                        <span class="badge" style="background:#64748b; color:#fff; font-size:0.75rem; width:fit-content;">🔧 Maintenance</span>
-                                    {% endif %}
-                                    {% if v.status_note %}
-                                        <div style="font-size: 0.72rem; color: var(--text-muted); font-style: italic;">"{{ v.status_note }}"</div>
-                                    {% endif %}
-
-                                    <!-- Quick Status Toggle Form -->
-                                    <form method="post" action="{% url 'update_venue_status' v.id %}" style="margin: 0.2rem 0 0; display: flex; gap: 0.25rem;">
-                                        {% csrf_token %}
-                                        <select name="status" class="form-control" style="font-size: 0.75rem; padding: 0.2rem;" onchange="this.form.submit()">
-                                            <option value="open" {% if v.status == 'open' %}selected{% endif %}>🟢 Set Open</option>
-                                            <option value="caution" {% if v.status == 'caution' %}selected{% endif %}>🟡 Set Caution</option>
-                                            <option value="closed" {% if v.status == 'closed' %}selected{% endif %}>🔴 Set Closed</option>
-                                            <option value="conflict" {% if v.status == 'conflict' %}selected{% endif %}>⚠️ Set Conflict</option>
-                                            <option value="maintenance" {% if v.status == 'maintenance' %}selected{% endif %}>🔧 Maintenance</option>
-                                        </select>
-                                    </form>
-                                </div>
+                            <td style="white-space:nowrap;">
+                                {% if v.status == 'open' %}
+                                    <span class="badge" style="background:#16a34a; color:#fff; font-size:0.75rem;">🟢 Open</span>
+                                {% elif v.status == 'caution' %}
+                                    <span class="badge" style="background:#d97706; color:#fff; font-size:0.75rem;">🟡 Caution</span>
+                                {% elif v.status == 'closed' %}
+                                    <span class="badge" style="background:#dc2626; color:#fff; font-size:0.75rem;">🔴 Closed</span>
+                                {% elif v.status == 'conflict' %}
+                                    <span class="badge" style="background:#9333ea; color:#fff; font-size:0.75rem;">⚠️ Relocated</span>
+                                {% else %}
+                                    <span class="badge" style="background:#64748b; color:#fff; font-size:0.75rem;">🔧 Maintenance</span>
+                                {% endif %}
+                                {% if v.status_note %}
+                                    <div style="font-size: 0.72rem; color: var(--text-muted); font-style: italic; margin-top:0.2rem; white-space:normal;">"{{ v.status_note }}"</div>
+                                {% endif %}
                             </td>
                             <td style="text-align: right; white-space: nowrap;">
-                                <form method="post" action="{% url 'toggle_league_venue' league.id v.id %}" style="display: inline;">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-secondary btn-sm" title="Toggle active status">
-                                        {% if v.is_active %}&#128504; Deactivate{% else %}&#9989; Activate{% endif %}
-                                    </button>
-                                </form>
-                                <form method="post" action="{% url 'delete_league_venue' league.id v.id %}" style="display: inline;" onsubmit="return confirm('Remove venue \'{{ v.name }}\' from league master pool?');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-danger btn-sm" title="Delete">&#128465;</button>
-                                </form>
+                                <details class="org-kebab-menu" style="position:relative; display:inline-block;">
+                                    <summary aria-label="Field actions" title="Field actions"
+                                             style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                        &#8942;
+                                    </summary>
+                                    <div style="position:absolute; right:0; top:100%; z-index:30; min-width:190px; text-align:left; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                        <button type="button" class="dropdown-item"
+                                                onclick="openEditVenueModal(this)"
+                                                data-edit-url="{% url 'edit_league_venue' league.id v.id %}"
+                                                data-name="{{ v.name }}"
+                                                data-address="{{ v.address }}"
+                                                data-org-id="{{ v.organization_id|default:'' }}"
+                                                data-contact-name="{{ v.contact_name }}"
+                                                data-contact-phone="{{ v.contact_phone }}"
+                                                data-contact-email="{{ v.contact_email }}"
+                                                data-notes="{{ v.notes }}"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                            &#9998; Edit Field
+                                        </button>
+                                        <button type="button" class="dropdown-item"
+                                                onclick="openVenueStatusModal(this)"
+                                                data-status-url="{% url 'update_venue_status' v.id %}"
+                                                data-name="{{ v.name }}"
+                                                data-status="{{ v.status }}"
+                                                data-status-note="{{ v.status_note }}"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                            🔄 Set Status
+                                        </button>
+                                        <form method="post" action="{% url 'toggle_league_venue' league.id v.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                                {% if v.is_active %}Mark Inactive{% else %}&#10003; Activate{% endif %}
+                                            </button>
+                                        </form>
+                                        <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                                        <form method="post" action="{% url 'delete_league_venue' league.id v.id %}" style="margin:0;" onsubmit="return confirm('Remove venue \'{{ v.name|escapejs }}\' from league resources?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="dropdown-item" style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#ef4444;">
+                                                Delete Field
+                                            </button>
+                                        </form>
+                                    </div>
+                                </details>
                             </td>
                         </tr>
                         {% endfor %}
@@ -152,7 +137,7 @@
                 </table>
             </div>
         {% else %}
-            <p style="color: var(--text-muted); font-size: 0.95rem;">No venues added to this league pool yet.</p>
+            <p style="color: var(--text-muted); font-size: 0.95rem; margin:0;">No venues added yet. Use the &vellip; menu above to add a field or court.</p>
         {% endif %}
     </div>
 
@@ -160,27 +145,25 @@
     <div class="admin-card">
         <div class="admin-card-header">
             <h2 class="admin-card-title">&#127937; Master Officials Pool</h2>
-            <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.8rem;">
-                {{ officials.count }} Official{{ officials.count|pluralize }}
-            </span>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+                <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.8rem;">
+                    {{ officials.count }} Official{{ officials.count|pluralize }}
+                </span>
+                <details class="org-kebab-menu" style="position:relative;">
+                    <summary aria-label="Officials actions" title="Officials actions"
+                             style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                        &#8942;
+                    </summary>
+                    <div style="position:absolute; right:0; top:100%; z-index:30; min-width:195px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                        <button type="button" class="dropdown-item" onclick="openResourceModal('addOfficialModal')"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            + Certify &amp; Add Official
+                        </button>
+                    </div>
+                </details>
+            </div>
         </div>
 
-        <!-- Add Official Form -->
-        <form method="post" action="{% url 'add_league_official' league.id %}" style="margin-bottom: 1.5rem; background: var(--surface-alt); padding: 1rem; border-radius: var(--radius); border: 1px solid var(--border);">
-            {% csrf_token %}
-            <h4 style="margin: 0 0 0.75rem 0; font-size: 0.95rem;">+ Certify &amp; Add Official to Pool</h4>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <select name="user_id" class="form-control" style="flex: 1; min-width: 200px;" required>
-                    <option value="">Select User to Certify...</option>
-                    {% for u in available_users %}
-                        <option value="{{ u.id }}">{{ u.display_name }} (@{{ u.username }}) - {{ u.get_role_display }}</option>
-                    {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-primary btn-sm" style="font-weight: 700;">Add Official</button>
-            </div>
-        </form>
-
-        <!-- Officials List -->
         {% if officials %}
             <div class="table-responsive">
                 <table class="table" style="font-size: 0.9rem;">
@@ -188,7 +171,7 @@
                         <tr>
                             <th>Official</th>
                             <th>Role</th>
-                            <th style="text-align: right;">Action</th>
+                            <th data-no-sort style="text-align: right;">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -204,7 +187,7 @@
                                 </span>
                             </td>
                             <td style="text-align: right;">
-                                <form method="post" action="{% url 'remove_league_official' league.id off.id %}" style="display: inline;" onsubmit="return confirm('Remove {{ off.display_name }} from master officials pool?');">
+                                <form method="post" action="{% url 'remove_league_official' league.id off.id %}" style="display: inline;" onsubmit="return confirm('Remove {{ off.display_name|escapejs }} from master officials pool?');">
                                     {% csrf_token %}
                                     <button type="submit" class="btn btn-danger btn-sm" title="Remove from pool">&#10007; Remove</button>
                                 </form>
@@ -215,8 +198,217 @@
                 </table>
             </div>
         {% else %}
-            <p style="color: var(--text-muted); font-size: 0.95rem;">No officials assigned to this league pool yet. Any new season created will automatically inherit officials added here.</p>
+            <p style="color: var(--text-muted); font-size: 0.95rem; margin:0;">
+                No certified officials added yet. Use the &vellip; menu above to certify officials for this league.
+            </p>
         {% endif %}
     </div>
 </div>
+
+<!-- Modal: Add Venue -->
+<dialog id="addVenueModal" class="resource-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:600px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">+ Add Venue / Field</h2>
+        <button type="button" onclick="closeResourceModal('addVenueModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" action="{% url 'add_league_venue' league.id %}">
+        {% csrf_token %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+            <div>
+                <label for="add_v_name" style="font-weight:600; display:block; margin-bottom:0.25rem;">Field / Court Name *</label>
+                <input type="text" name="name" id="add_v_name" placeholder="e.g. Heritage Park Field #2" required>
+            </div>
+            <div>
+                <label for="add_v_org" style="font-weight:600; display:block; margin-bottom:0.25rem;">Host Organization</label>
+                <select name="organization_id" id="add_v_org">
+                    <option value="">-- Community / Municipal --</option>
+                    {% for org in churches %}
+                        <option value="{{ org.id }}">{{ org.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="add_v_addr" style="font-weight:600; display:block; margin-bottom:0.25rem;">Address / Directions</label>
+                <input type="text" name="address" id="add_v_addr" placeholder="e.g. 100 Heritage Way">
+            </div>
+            <div>
+                <label for="add_v_cname" style="font-weight:600; display:block; margin-bottom:0.25rem;">Contact Person</label>
+                <input type="text" name="contact_name" id="add_v_cname" placeholder="e.g. Grounds Director">
+            </div>
+            <div>
+                <label for="add_v_cphone" style="font-weight:600; display:block; margin-bottom:0.25rem;">Contact Phone</label>
+                <input type="text" name="contact_phone" id="add_v_cphone" placeholder="e.g. 555-123-4567">
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="add_v_cemail" style="font-weight:600; display:block; margin-bottom:0.25rem;">Contact Email</label>
+                <input type="email" name="contact_email" id="add_v_cemail" placeholder="facilities@example.org">
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="add_v_notes" style="font-weight:600; display:block; margin-bottom:0.25rem;">Notes (Gate codes, lighting, rules)</label>
+                <textarea name="notes" id="add_v_notes" rows="2" placeholder="e.g. Light switch box on 1st base side"></textarea>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeResourceModal('addVenueModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Add Venue to Master Pool</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Edit Venue -->
+<dialog id="editVenueModal" class="resource-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:600px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Edit Field / Venue</h2>
+        <button type="button" onclick="closeResourceModal('editVenueModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form id="editVenueForm" method="post" action="">
+        {% csrf_token %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+            <div>
+                <label for="edit_v_name" style="font-weight:600; display:block; margin-bottom:0.25rem;">Field / Court Name *</label>
+                <input type="text" name="name" id="edit_v_name" required>
+            </div>
+            <div>
+                <label for="edit_v_org" style="font-weight:600; display:block; margin-bottom:0.25rem;">Host Organization</label>
+                <select name="organization_id" id="edit_v_org">
+                    <option value="">-- Community / Municipal --</option>
+                    {% for org in churches %}
+                        <option value="{{ org.id }}">{{ org.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="edit_v_addr" style="font-weight:600; display:block; margin-bottom:0.25rem;">Address / Directions</label>
+                <input type="text" name="address" id="edit_v_addr">
+            </div>
+            <div>
+                <label for="edit_v_cname" style="font-weight:600; display:block; margin-bottom:0.25rem;">Contact Person</label>
+                <input type="text" name="contact_name" id="edit_v_cname">
+            </div>
+            <div>
+                <label for="edit_v_cphone" style="font-weight:600; display:block; margin-bottom:0.25rem;">Contact Phone</label>
+                <input type="text" name="contact_phone" id="edit_v_cphone">
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="edit_v_cemail" style="font-weight:600; display:block; margin-bottom:0.25rem;">Contact Email</label>
+                <input type="email" name="contact_email" id="edit_v_cemail">
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="edit_v_notes" style="font-weight:600; display:block; margin-bottom:0.25rem;">Notes (Gate codes, lighting, rules)</label>
+                <textarea name="notes" id="edit_v_notes" rows="2"></textarea>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeResourceModal('editVenueModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Save Field Changes</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Change Venue Status -->
+<dialog id="venueStatusModal" class="resource-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:460px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Set Status &mdash; <span id="vsModalName"></span></h2>
+        <button type="button" onclick="closeResourceModal('venueStatusModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form id="venueStatusForm" method="post" action="">
+        {% csrf_token %}
+        <div style="margin-bottom:0.85rem;">
+            <label for="vs_status" style="font-weight:600; display:block; margin-bottom:0.25rem;">Condition</label>
+            <select id="vs_status" name="status">
+                <option value="open">🟢 Open &amp; Playable</option>
+                <option value="caution">🟡 Caution / Wet Conditions</option>
+                <option value="closed">🔴 Closed / Unplayable</option>
+                <option value="conflict">⚠️ Conflict / Relocated</option>
+                <option value="maintenance">🔧 Facility Maintenance</option>
+            </select>
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label for="vs_note" style="font-weight:600; display:block; margin-bottom:0.25rem;">Status Note (Optional)</label>
+            <input type="text" id="vs_note" name="status_note" placeholder="e.g. Infield standing water">
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeResourceModal('venueStatusModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Update Status</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Add Certified Official -->
+<dialog id="addOfficialModal" class="resource-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:480px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">+ Certify &amp; Add Official</h2>
+        <button type="button" onclick="closeResourceModal('addOfficialModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" action="{% url 'add_league_official' league.id %}">
+        {% csrf_token %}
+        <div style="margin-bottom:1rem;">
+            <label for="add_off_user" style="font-weight:600; display:block; margin-bottom:0.25rem;">Select User to Certify</label>
+            <select id="add_off_user" name="user_id" required>
+                <option value="">Select User to Certify...</option>
+                {% for u in available_users %}
+                    <option value="{{ u.id }}">{{ u.display_name }} (@{{ u.username }}) - {{ u.get_role_display }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeResourceModal('addOfficialModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Add Official</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openResourceModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        menu.removeAttribute('open');
+    });
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+}
+
+function closeResourceModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
+function openEditVenueModal(btn) {
+    const form = document.getElementById('editVenueForm');
+    if (form) form.action = btn.dataset.editUrl || '';
+    document.getElementById('edit_v_name').value = btn.dataset.name || '';
+    document.getElementById('edit_v_addr').value = btn.dataset.address || '';
+    document.getElementById('edit_v_org').value = btn.dataset.orgId || '';
+    document.getElementById('edit_v_cname').value = btn.dataset.contactName || '';
+    document.getElementById('edit_v_cphone').value = btn.dataset.contactPhone || '';
+    document.getElementById('edit_v_cemail').value = btn.dataset.contactEmail || '';
+    document.getElementById('edit_v_notes').value = btn.dataset.notes || '';
+    openResourceModal('editVenueModal');
+}
+
+function openVenueStatusModal(btn) {
+    const form = document.getElementById('venueStatusForm');
+    if (form) form.action = btn.dataset.statusUrl || '';
+    document.getElementById('vsModalName').textContent = btn.dataset.name || '';
+    document.getElementById('vs_status').value = btn.dataset.status || 'open';
+    document.getElementById('vs_note').value = btn.dataset.statusNote || '';
+    openResourceModal('venueStatusModal');
+}
+
+document.addEventListener('click', function(e) {
+    document.querySelectorAll('dialog.resource-modal[open]').forEach(function(dlg) {
+        if (e.target === dlg) dlg.close();
+    });
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(function(menu) {
+        if (!menu.contains(e.target)) {
+            menu.removeAttribute('open');
+        }
+    });
+});
+</script>
 {% endblock %}

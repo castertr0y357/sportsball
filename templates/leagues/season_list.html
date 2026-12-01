@@ -45,6 +45,13 @@
                     </button>
                 </form>
                 <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                <a href="{% url 'manage_disciplinary_hub' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    ⚖️ Disciplinary Hub
+                </a>
+                <a href="{% url 'manage_sportsmanship_dashboard' league.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    🤝 Sportsmanship Dashboard
+                </a>
+                <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
                 <form method="post" action="{% url 'delete_league' league.id %}" style="margin:0;"
                       onsubmit="return confirm('Decommission and delete {{ league.name|escapejs }}? All seasons, teams, and games in this league will be removed.');">
                     {% csrf_token %}

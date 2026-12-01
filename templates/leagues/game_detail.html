@@ -97,6 +97,11 @@ function submitGameRsvp(responseVal) {
         {% if can_score %}
             <a href="{% url 'dugout_console' game.id %}" class="btn btn-accent">Open Dugout Console &amp; Walk-Up DJ</a>
         {% endif %}
+        {% if is_commissioner and league_venues %}
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('gameRelocateModal').showModal()">
+                &#9889; Relocate / Postpone
+            </button>
+        {% endif %}
         {% if game.season %}
             <a href="{% url 'season_detail' game.season.id %}" class="btn btn-secondary">&larr; Back to Season</a>
         {% endif %}
@@ -532,5 +537,77 @@ function shareGameLink() {
         </form>
     </div>
 </div>
+{% endif %}
+
+{% if is_commissioner and league_venues %}
+<dialog id="gameRelocateModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:540px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">&#9889; Relocate or Postpone Games</h2>
+        <button type="button" onclick="document.getElementById('gameRelocateModal').close()" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.88rem; color:var(--text-muted); margin:0 0 1rem;">
+        Move scheduled games at the affected field on {{ game.date|date:"M d, Y" }} to another field, or mark them postponed.
+    </p>
+    <form id="gameRelocateForm" method="post"
+          action="{% if game.venue_id %}{% url 'relocate_venue_games' game.venue_id %}{% else %}{% url 'relocate_venue_games' league_venues.0.id %}{% endif %}"
+          data-url-template="{% url 'relocate_venue_games' 999999 %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.85rem;">
+            <div>
+                <label for="game_rel_src_venue" style="font-weight:600; display:block; margin-bottom:0.25rem;">Affected Field *</label>
+                <select id="game_rel_src_venue" onchange="updateGameRelocateAction(this.value)">
+                    {% for v in league_venues %}
+                        <option value="{{ v.id }}" {% if game.venue_id == v.id %}selected{% endif %}>{{ v.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="game_rel_action" style="font-weight:600; display:block; margin-bottom:0.25rem;">Action *</label>
+                <select id="game_rel_action" name="action_type">
+                    <option value="relocate">Relocate to Another Field</option>
+                    <option value="postpone">Postpone Games</option>
+                </select>
+            </div>
+            <div>
+                <label for="game_rel_date" style="font-weight:600; display:block; margin-bottom:0.25rem;">Target Date</label>
+                <input type="date" id="game_rel_date" name="target_date" value="{{ game.date|date:'Y-m-d' }}">
+            </div>
+            <div>
+                <label for="game_rel_new_venue" style="font-weight:600; display:block; margin-bottom:0.25rem;">Move To Field</label>
+                <select id="game_rel_new_venue" name="new_venue_id">
+                    {% for v in league_venues %}
+                        <option value="{{ v.id }}">{{ v.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="grid-column:1 / -1;">
+                <label for="game_rel_reason" style="font-weight:600; display:block; margin-bottom:0.25rem;">Reason / Note</label>
+                <input type="text" id="game_rel_reason" name="reason" placeholder="e.g. Heavy rain / lighting issue">
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('gameRelocateModal').close()">Cancel</button>
+            <button type="submit" class="btn btn-accent">Apply Change</button>
+        </div>
+    </form>
+</dialog>
+<script>
+function updateGameRelocateAction(venueId) {
+    var form = document.getElementById('gameRelocateForm');
+    if (form && form.dataset.urlTemplate) {
+        form.action = form.dataset.urlTemplate.replace('999999', String(venueId));
+    }
+}
+(function() {
+    var dlg = document.getElementById('gameRelocateModal');
+    if (dlg) {
+        dlg.addEventListener('click', function(e) {
+            if (e.target === dlg) dlg.close();
+        });
+    }
+})();
+</script>
 {% endif %}
 {% endblock %}
