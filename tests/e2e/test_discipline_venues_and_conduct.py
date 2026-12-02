@@ -20,19 +20,20 @@ class DisciplineVenuesAndConductE2ETest(BasePlaywrightTestCase):
         self.assertIn("Conduct Hub", page.content())
         self.assertIn("Disciplinary", page.content())
 
-        # Fill disciplinary form
-        page.select_option('select[name="player_id"]', str(self.player_josh.id))
-        page.select_option('select[name="team_id"]', str(self.team_sluggers.id))
-        page.select_option('select[name="penalty_type"]', 'game_count')
-        page.fill('input[name="games_suspended_total"]', '1')
-        page.fill('textarea[name="reason"]', 'Technical foul for unsportsmanlike bench arguing')
-        page.locator('form button:has-text("Record Disciplinary Action")').click()
+        # Fill disciplinary form inside modal
+        page.locator('button:has-text("+ Add Ruling")').click()
+        page.select_option('#addRulingModal select[name="player_id"]', str(self.player_josh.id))
+        page.select_option('#addRulingModal select[name="team_id"]', str(self.team_sluggers.id))
+        page.select_option('#addRulingModal select[name="penalty_type"]', 'game_count')
+        page.fill('#addRulingModal input[name="games_suspended_total"]', '1')
+        page.fill('#addRulingModal textarea[name="reason"]', 'Technical foul for unsportsmanlike bench arguing')
+        page.locator('#addRulingModal button:has-text("Record Disciplinary Action")').click()
         page.wait_for_load_state("networkidle")
 
         # Verify active penalty appears on disciplinary dashboard
         self.assertIn("Active Penalties", page.content())
         self.assertIn("Josh Peterson", page.content())
-        self.assertIn("1 remaining", page.content())
+        self.assertIn("1 game", page.content())
 
         # Coach Grace logs in and views Lineup Builder -> Josh Peterson is locked!
         self.login_as(page, self.coach_grace)
@@ -107,15 +108,17 @@ class DisciplineVenuesAndConductE2ETest(BasePlaywrightTestCase):
         page.wait_for_load_state("networkidle")
 
         dash_content = page.content()
-        self.assertIn("Sportsmanship Dashboard", dash_content)
-        self.assertIn("Christian Fellowship", dash_content)
+        self.assertIn("Sportsmanship", dash_content)
+        self.assertIn("Fellowship", dash_content)
         self.assertIn("Grace Sluggers", dash_content)
         self.assertIn("Good Standing", dash_content)
 
-        # Tune thresholds
-        page.fill('input[name="sportsmanship_good_threshold"]', '4.75')
-        page.fill('input[name="sportsmanship_review_threshold"]', '3.50')
-        page.locator('form button:has-text("Update Standards")').click()
+        # Tune thresholds inside modal
+        page.locator('summary[aria-label="Sportsmanship settings"]').click()
+        page.locator('button:has-text("Edit Standards")').click()
+        page.fill('#editStandardsModal input[name="sportsmanship_good_threshold"]', '4.75')
+        page.fill('#editStandardsModal input[name="sportsmanship_review_threshold"]', '3.50')
+        page.locator('#editStandardsModal button:has-text("Save Standards")').click()
         page.wait_for_load_state("networkidle")
 
         self.assertIn("Updated league sportsmanship thresholds", page.content())
