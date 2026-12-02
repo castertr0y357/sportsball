@@ -116,15 +116,15 @@ class ScheduleGeneratorForm(forms.Form):
     )
     protect_wednesdays = forms.BooleanField(
         label="Protect Wednesday Evenings",
-        initial=True,
+        initial=False,
         required=False,
-        help_text="Never schedule games at or after 5:00 PM on Wednesdays (worship/prayer/choir services)."
+        help_text="Optional: skip Wednesday games at or after 5:00 PM."
     )
     protect_sunday_mornings = forms.BooleanField(
         label="Protect Sunday Mornings",
-        initial=True,
+        initial=False,
         required=False,
-        help_text="Never schedule games before 1:00 PM on Sundays (church worship services)."
+        help_text="Optional: skip Sunday games before 1:00 PM."
     )
     double_round_robin = forms.BooleanField(
         label="Double Round Robin (Home & Away)",
@@ -136,13 +136,30 @@ class ScheduleGeneratorForm(forms.Form):
         label="Reserve Weather Buffer Week",
         initial=True,
         required=False,
-        help_text="Reserves an extra makeup week before playoffs for rained out or postponed games."
+        help_text="Legacy flag synced from buffer_weeks_count."
+    )
+    buffer_weeks_count = forms.IntegerField(
+        label="Buffer / Makeup Weeks",
+        min_value=0,
+        max_value=6,
+        initial=1,
+        required=False,
+        widget=forms.NumberInput(attrs={'min': 0, 'max': 6}),
+        help_text="1 reserves a week before playoffs; 2+ spaces mid-season rest/makeup weeks plus pre-playoffs."
+    )
+    buffer_week_override = forms.IntegerField(
+        label="Override Buffer Week (After Week #)",
+        min_value=1,
+        max_value=30,
+        required=False,
+        widget=forms.NumberInput(attrs={'min': 1, 'max': 30, 'placeholder': 'Auto (Before Playoffs)'}),
+        help_text="Optional when 1 buffer week is set: insert break after this regular-season week instead."
     )
     clear_existing_scheduled = forms.BooleanField(
-        label="Clear Existing Scheduled Games",
+        label="Clear Existing Unplayed Games",
         initial=True,
         required=False,
-        help_text="Delete previously generated regular-season games that have not yet been played."
+        help_text="Replace previously generated scheduled games that have not been scored yet."
     )
 
     def clean(self):
@@ -191,6 +208,14 @@ class ScheduleGeneratorForm(forms.Form):
                     except ValueError:
                         pass
         cleaned_data['parsed_blackout_dates'] = blackouts
+
+        raw_buf_count = self.data.get('buffer_weeks_count') if hasattr(self, 'data') else None
+        if raw_buf_count not in (None, ''):
+            buf_count = cleaned_data.get('buffer_weeks_count') or 0
+        else:
+            buf_count = 1 if cleaned_data.get('add_weather_buffer', True) else 0
+        cleaned_data['parsed_buffer_weeks_count'] = max(0, int(buf_count))
+        cleaned_data['add_weather_buffer'] = cleaned_data['parsed_buffer_weeks_count'] > 0
 
         return cleaned_data
 

@@ -370,3 +370,192 @@ class TestLeagueAndSeasonPolishCase(TestCase):
         self.client.post(hub_url, {'action': 'delete_expense', 'expense_id': exp.id})
         self.assertFalse(SeasonExpense.objects.filter(id=exp.id).exists())
         self.assertEqual(self.mens_season.get_officials_budget_summary()['allocated'], 0.00)
+
+    def test_open_teams_excludes_full_teams_and_blocks_overcapacity_assign(self):
+        self.mens_season.max_roster_size = 1
+        self.mens_season.save(update_fields=['max_roster_size'])
+        self.mens_team.players.add(self.male_player)
+
+        open_team = Team.objects.create(
+            name="Grace Second Squad",
+            league=self.mens_league,
+            season=self.mens_season,
+            church=self.church,
+            captain=self.admin_user,
+        )
+        p2 = CustomUser.objects.create_user(
+            username="extra_male_player",
+            email="extramale@sportsball.local",
+            password="password123",
+            first_name="Sam",
+            last_name="Hoops",
+            role="player",
+            gender="M",
+            church=self.church,
+        )
+        reg = SeasonRegistration.objects.create(
+            season=self.mens_season,
+            player=p2,
+            is_free_agent=True,
+            waiver_agreed=True,
+        )
+
+        self.client.force_login(self.admin_user)
+        resp = self.client.get(reverse('season_detail', args=[self.mens_season.id]))
+        self.assertEqual(resp.status_code, 200)
+        open_teams = resp.context['open_teams']
+        self.assertNotIn(self.mens_team, open_teams)
+        self.assertIn(open_team, open_teams)
+
+        # Direct POST attempting to assign into full mens_team must be rejected
+        self.client.post(
+            reverse('assign_registration', args=[reg.id]),
+            {'action': 'approve', 'team_id': self.mens_team.id},
+        )
+        self.assertFalse(self.mens_team.players.filter(id=p2.id).exists())
+
+    def test_team_dues_synced_to_all_rostered_players(self):
+        p2 = CustomUser.objects.create_user(
+            username="teammate_dues",
+            email="tdues@sportsball.local",
+            password="password123",
+            first_name="Luke",
+            last_name="Pay",
+            role="player",
+            gender="M",
+            church=self.church,
+        )
+        self.mens_team.players.add(self.male_player, p2)
+        reg1 = SeasonRegistration.objects.create(
+            season=self.mens_season, player=self.male_player, preferred_team=self.mens_team, dues_paid=False
+        )
+        reg2 = SeasonRegistration.objects.create(
+            season=self.mens_season, player=p2, preferred_team=self.mens_team, dues_paid=False
+        )
+
+        self.client.force_login(self.admin_user)
+        # Paying 1 of 2 players keeps team unpaid
+        self.client.post(reverse('assign_registration', args=[reg1.id]), {'action': 'toggle_dues'})
+        self.mens_team.refresh_from_db()
+        self.assertFalse(self.mens_team.dues_paid)
+
+        # Paying 2 of 2 players marks team paid automatically
+        self.client.post(reverse('assign_registration', args=[reg2.id]), {'action': 'toggle_dues'})
+        self.mens_team.refresh_from_db()
+        self.assertTrue(self.mens_team.dues_paid)
+
+        # Toggling one player back to unpaid reverts team dues to unpaid
+        self.client.post(reverse('assign_registration', args=[reg1.id]), {'action': 'toggle_dues'})
+        self.mens_team.refresh_from_db()
+        self.assertFalse(self.mens_team.dues_paid)
+
+        # Toggling team dues from standings pays both rostered players
+        self.client.post(reverse('toggle_team_dues', args=[self.mens_team.id]))
+        self.mens_team.refresh_from_db()
+        reg1.refresh_from_db()
+        reg2.refresh_from_db()
+        self.assertTrue(self.mens_team.dues_paid)
+        self.assertTrue(reg1.dues_paid)
+        self.assertTrue(reg2.dues_paid)
+
+    def test_scheduler_buffer_weeks_spacing_and_holidays(self):
+        from leagues.services.scheduler import compute_buffer_pause_rounds, get_us_holidays_in_range
+
+        # 0 buffers -> none
+        self.assertEqual(compute_buffer_pause_rounds(6, 0), (set(), False))
+        # 1 buffer default -> before playoffs only
+        self.assertEqual(compute_buffer_pause_rounds(6, 1), (set(), True))
+        # 1 buffer overridden -> after week 2
+        self.assertEqual(compute_buffer_pause_rounds(6, 1, 2), ({2}, False))
+        # 2 buffers -> 1 mid-season (after round 3) + 1 before playoffs
+        self.assertEqual(compute_buffer_pause_rounds(6, 2), ({3}, True))
+
+        holidays = get_us_holidays_in_range(date(2026, 11, 1), date(2026, 12, 31))
+        names = [h['name'] for h in holidays]
+        self.assertIn("Thanksgiving Day", names)
+        self.assertIn("Christmas Day", names)
+
+    def test_playoff_edit_matchup_and_third_place_toggle(self):
+        t2 = Team.objects.create(name="Grace B", league=self.mens_league, season=self.mens_season, church=self.church, captain=self.admin_user)
+        t3 = Team.objects.create(name="Grace C", league=self.mens_league, season=self.mens_season, church=self.church, captain=self.admin_user)
+        t4 = Team.objects.create(name="Grace D", league=self.mens_league, season=self.mens_season, church=self.church, captain=self.admin_user)
+
+        self.client.force_login(self.admin_user)
+        self.client.post(reverse('generate_playoffs', args=[self.mens_season.id]))
+        semis = list(self.mens_season.games.filter(game_type='playoff_sf').order_by('id'))
+        self.assertEqual(len(semis), 2)
+
+        # Edit semifinal matchup location and teams
+        self.client.post(reverse('edit_playoff_game', args=[self.mens_season.id, semis[0].id]), {
+            'team1_id': t4.id,
+            'team2_id': t2.id,
+            'date': '2027-01-10T18:30',
+            'location': 'Heritage Court B',
+        })
+        semis[0].refresh_from_db()
+        self.assertEqual(semis[0].team1, t4)
+        self.assertEqual(semis[0].location, 'Heritage Court B')
+
+        for g in semis:
+            g.team1_score = 50
+            g.team2_score = 40
+            g.status = 'completed'
+            g.save()
+
+        # Advance with Include 3rd Place unchecked -> no consolation created
+        self.client.post(reverse('advance_playoffs_to_final', args=[self.mens_season.id]), {
+            'include_third_place_present': '1',
+        })
+        self.assertEqual(self.mens_season.games.filter(game_type='playoff_final').count(), 1)
+        self.assertEqual(self.mens_season.games.filter(game_type='consolation').count(), 0)
+
+    def test_disciplinary_edit_reactivate_delete_and_sportsmanship_decision(self):
+        from leagues.models import PlayerDisciplinaryRecord
+
+        self.client.force_login(self.admin_user)
+        hub_url = reverse('manage_disciplinary_hub', args=[self.mens_league.id])
+        self.client.post(hub_url, {
+            'action': 'create_disciplinary_record',
+            'player_id': self.male_player.id,
+            'team_id': self.mens_team.id,
+            'penalty_type': 'game_count',
+            'games_suspended_total': '2',
+            'reason': 'Technical foul',
+        })
+        rec = PlayerDisciplinaryRecord.objects.get(league=self.mens_league, player=self.male_player)
+        self.client.post(hub_url, {
+            'action': 'edit_disciplinary_record',
+            'record_id': rec.id,
+            'team_id': self.mens_team.id,
+            'penalty_type': 'game_count',
+            'games_suspended_total': '3',
+            'reason': 'Updated technical foul',
+        })
+        rec.refresh_from_db()
+        self.assertEqual(rec.games_suspended_total, 3)
+        self.assertEqual(rec.reason, 'Updated technical foul')
+
+        # Reinstate then reactivate from history
+        self.client.post(reverse('reinstate_disciplinary_penalty', args=[rec.id]))
+        rec.refresh_from_db()
+        self.assertFalse(rec.is_currently_active())
+
+        self.client.post(hub_url, {'action': 'reactivate_disciplinary_record', 'record_id': rec.id})
+        rec.refresh_from_db()
+        self.assertTrue(rec.is_currently_active())
+
+        self.client.post(hub_url, {'action': 'delete_disciplinary_record', 'record_id': rec.id})
+        self.assertFalse(PlayerDisciplinaryRecord.objects.filter(id=rec.id).exists())
+
+        # Sportsmanship decision override -> excluded
+        dash_url = reverse('manage_sportsmanship_dashboard', args=[self.mens_league.id])
+        self.client.post(dash_url, {
+            'action': 'update_team_standing',
+            'team_id': self.mens_team.id,
+            'sportsmanship_standing': 'excluded',
+            'sportsmanship_review_notes': 'Committee voted not to renew.',
+        })
+        self.mens_team.refresh_from_db()
+        summary = self.mens_team.get_sportsmanship_summary()
+        self.assertEqual(summary['status'], 'excluded')
+        self.assertEqual(summary['review_notes'], 'Committee voted not to renew.')

@@ -16,6 +16,109 @@ WEEKDAY_MAP = {
 }
 
 
+def _easter_sunday(year: int) -> datetime.date:
+    """Anonymous Gregorian Easter computus."""
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = ((h + l - 7 * m + 114) % 31) + 1
+    return datetime.date(year, month, day)
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> datetime.date:
+    """Returns nth occurrence (1-indexed) of weekday (0=Mon..6=Sun) in month."""
+    first = datetime.date(year, month, 1)
+    offset = (weekday - first.weekday()) % 7
+    return first + datetime.timedelta(days=offset + (n - 1) * 7)
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> datetime.date:
+    if month == 12:
+        nxt = datetime.date(year + 1, 1, 1)
+    else:
+        nxt = datetime.date(year, month + 1, 1)
+    last_day = nxt - datetime.timedelta(days=1)
+    offset = (last_day.weekday() - weekday) % 7
+    return last_day - datetime.timedelta(days=offset)
+
+
+def get_us_holidays_in_range(start_date: datetime.date, end_date: datetime.date) -> List[Dict[str, str]]:
+    """Auto-detects common US & Christian holidays falling within [start_date, end_date]."""
+    if end_date < start_date:
+        return []
+    candidates = []
+    for yr in range(start_date.year, end_date.year + 1):
+        easter = _easter_sunday(yr)
+        thanksgiving = _nth_weekday(yr, 11, 3, 4)
+        year_holidays = [
+            (datetime.date(yr, 1, 1), "New Year's Day"),
+            (_nth_weekday(yr, 1, 0, 3), "Martin Luther King Jr. Day"),
+            (_nth_weekday(yr, 2, 0, 3), "Presidents' Day"),
+            (easter - datetime.timedelta(days=2), "Good Friday"),
+            (easter, "Easter Sunday"),
+            (_last_weekday(yr, 5, 0), "Memorial Day"),
+            (datetime.date(yr, 6, 19), "Juneteenth"),
+            (datetime.date(yr, 7, 4), "Independence Day"),
+            (_nth_weekday(yr, 9, 0, 1), "Labor Day"),
+            (_nth_weekday(yr, 10, 0, 2), "Columbus Day / Indigenous Peoples' Day"),
+            (datetime.date(yr, 11, 11), "Veterans Day"),
+            (thanksgiving, "Thanksgiving Day"),
+            (thanksgiving + datetime.timedelta(days=1), "Day After Thanksgiving"),
+            (datetime.date(yr, 12, 24), "Christmas Eve"),
+            (datetime.date(yr, 12, 25), "Christmas Day"),
+            (datetime.date(yr, 12, 31), "New Year's Eve"),
+        ]
+        for dt, label in year_holidays:
+            if start_date <= dt <= end_date:
+                candidates.append({
+                    'date': dt.strftime('%Y-%m-%d'),
+                    'display': dt.strftime('%a, %b %d, %Y'),
+                    'name': label,
+                })
+    candidates.sort(key=lambda h: h['date'])
+    return candidates
+
+
+def compute_buffer_pause_rounds(
+    total_rounds: int,
+    buffer_weeks_count: int,
+    buffer_week_override: int | None = None,
+) -> Tuple[Set[int], bool]:
+    """
+    Determines which regular-season round indices (1-based) are followed by a 1-week buffer break,
+    and whether a trailing buffer week sits right before playoffs.
+    - 0 buffer weeks -> no mid-season breaks, no trailing buffer.
+    - 1 buffer week -> trailing before playoffs by default, or inserted after buffer_week_override if < total_rounds.
+    - 2+ buffer weeks -> 1 trailing before playoffs + remaining (N-1) spaced evenly mid-season.
+    """
+    if buffer_weeks_count <= 0 or total_rounds <= 0:
+        return set(), False
+
+    if buffer_weeks_count == 1:
+        if buffer_week_override and 1 <= buffer_week_override < total_rounds:
+            return {buffer_week_override}, False
+        return set(), True
+
+    mid_breaks = buffer_weeks_count - 1
+    pause_rounds = set()
+    if total_rounds > 1:
+        for k in range(1, mid_breaks + 1):
+            r = round(k * total_rounds / (mid_breaks + 1))
+            r = max(1, min(total_rounds - 1, r))
+            pause_rounds.add(r)
+    return pause_rounds, True
+
+
 def parse_time_str(time_str: str) -> datetime.time:
     """Parse time string like '18:30', '6:30 PM', '09:00', '19:45'."""
     s = time_str.strip()
@@ -36,10 +139,12 @@ class ScheduleGeneratorService:
         time_slots: List[datetime.time],
         venues: List[str],
         blackout_dates: Set[datetime.date] = None,
-        protect_wednesdays: bool = True,
-        protect_sunday_mornings: bool = True,
+        protect_wednesdays: bool = False,
+        protect_sunday_mornings: bool = False,
         double_round_robin: bool = False,
         add_weather_buffer: bool = True,
+        buffer_weeks_count: int | None = None,
+        buffer_week_override: int | None = None,
     ):
         self.season = season
         self.start_date = start_date
@@ -50,7 +155,13 @@ class ScheduleGeneratorService:
         self.protect_wednesdays = protect_wednesdays
         self.protect_sunday_mornings = protect_sunday_mornings
         self.double_round_robin = double_round_robin
-        self.add_weather_buffer = add_weather_buffer
+        self.buffer_weeks_count = (
+            max(0, int(buffer_weeks_count))
+            if buffer_weeks_count is not None
+            else (1 if add_weather_buffer else 0)
+        )
+        self.buffer_week_override = buffer_week_override
+        self.add_weather_buffer = self.buffer_weeks_count > 0
 
     def generate_round_robin_pairings(self, teams: List[Team]) -> List[List[Tuple[Team, Team]]]:
         """Generate balanced home/away round robin pairings using circle method."""
@@ -125,6 +236,11 @@ class ScheduleGeneratorService:
             return []
 
         rounds_matchups = self.generate_round_robin_pairings(teams)
+        pause_after_rounds, has_pre_playoff_buffer = compute_buffer_pause_rounds(
+            len(rounds_matchups),
+            self.buffer_weeks_count,
+            self.buffer_week_override,
+        )
 
         # Find the Monday corresponding to start_date
         monday_offset = self.start_date.weekday()
@@ -133,7 +249,7 @@ class ScheduleGeneratorService:
         planned_games = []
         week_idx = 1
 
-        for matchups in rounds_matchups:
+        for round_idx, matchups in enumerate(rounds_matchups, start=1):
             # Advance to find a week that has available slots
             slots = []
             while not slots:
@@ -161,7 +277,13 @@ class ScheduleGeneratorService:
 
             week_idx += 1
             week_monday += datetime.timedelta(days=7)
+            if round_idx in pause_after_rounds:
+                week_monday += datetime.timedelta(days=7)
 
+        self.planned_buffer_summary = {
+            'pause_after_rounds': sorted(pause_after_rounds),
+            'has_pre_playoff_buffer': has_pre_playoff_buffer,
+        }
         return planned_games
 
     @transaction.atomic

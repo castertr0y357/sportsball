@@ -4,151 +4,147 @@
 {% block content %}
 <div class="header-action-row" style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
     <div>
-        <h1 style="margin: 0; font-size: 1.85rem; font-weight: 800;">⚖️ Disciplinary &amp; Participant Conduct Hub</h1>
+        <div style="margin-bottom:0.3rem;">
+            {% if back_season %}
+                <a href="{% url 'season_detail' back_season.id %}" style="text-decoration:none; font-size:0.9rem; font-weight:600; color:var(--text-muted);">&larr; Back to {{ back_season.name }}</a>
+            {% else %}
+                <a href="{% url 'season_list' league.id %}" style="text-decoration:none; font-size:0.9rem; font-weight:600; color:var(--text-muted);">&larr; {{ league.name }}</a>
+            {% endif %}
+        </div>
+        <h1 style="margin: 0; font-size: 1.85rem; font-weight: 800;">&#9878;&#65039; Disciplinary &amp; Conduct Hub</h1>
         <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">
-            Manage player conduct hearings, suspensions (game-count or date-bound), and league expulsions for <strong>{{ league.name }}</strong>.
+            Manage active suspensions, league bans, and historical conduct records for <strong>{{ league.name }}</strong>.
         </p>
     </div>
     <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-        <a href="{% url 'manage_sportsmanship_dashboard' league.id %}" class="btn btn-secondary">🤝 Sportsmanship Dashboard</a>
-        <a href="{% url 'manage_league_pools' league.id %}" class="btn btn-secondary">🏟️ Master Pools</a>
-        <a href="{% url 'season_list' league.id %}" class="btn btn-secondary">&larr; Seasons</a>
+        <button type="button" class="btn btn-accent" onclick="openDiscModal('addRulingModal')">+ Add Ruling</button>
     </div>
 </div>
 
-<div class="form-grid-2">
-    <!-- Issue Disciplinary Action Card -->
-    <div class="admin-card">
-        <div class="admin-card-header">
-            <h2 class="admin-card-title">+ Issue Disciplinary Ruling</h2>
-            <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border);">Commissioner Authority</span>
-        </div>
-
-        <form method="post" style="display: flex; flex-direction: column; gap: 0.85rem;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="create_disciplinary_record">
-
-            <div>
-                <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Participant / Player *</label>
-                <select name="player_id" class="form-control" required style="width: 100%; padding: 0.45rem;">
-                    <option value="">-- Select League Participant --</option>
-                    {% for p in league_players %}
-                        <option value="{{ p.id }}">{{ p.display_name }} ({{ p.email }})</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div>
-                <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Team Affiliation (Optional)</label>
-                <select name="team_id" class="form-control" style="width: 100%; padding: 0.45rem;">
-                    <option value="">-- Select Team --</option>
-                    {% for t in league_teams %}
-                        <option value="{{ t.id }}">{{ t.name }} ({{ t.season.name }})</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div>
-                <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Penalty Type *</label>
-                <select name="penalty_type" id="penaltyTypeSelect" class="form-control" required style="width: 100%; padding: 0.45rem;">
-                    <option value="game_count">Game Count Suspension (Auto-decrements as team plays)</option>
-                    <option value="date_bound">Date-Bound Suspension (Suspended until date)</option>
-                    <option value="permanent_expulsion">Permanent Expulsion / League Ban (Account Locked)</option>
-                    <option value="formal_warning">Official Written Warning (On record)</option>
-                </select>
-            </div>
-
-            <div id="gameCountWrap">
-                <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Number of Games Suspended</label>
-                <input type="number" name="games_suspended_total" value="1" min="1" max="20" class="form-control" style="width: 100%; padding: 0.45rem;">
-                <span style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-top: 0.2rem;">
-                    System automatically counts each official game the team completes and reinstates the player when served.
-                </span>
-            </div>
-
-            <div id="dateBoundWrap" style="display: none;">
-                <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Suspended Through Date</label>
-                <input type="datetime-local" name="suspended_until" class="form-control" style="width: 100%; padding: 0.45rem;">
-            </div>
-
-            <div id="expulsionNoticeWrap" style="display: none; background: #fef2f2; border: 1px solid #fecaca; border-radius: 4px; padding: 0.75rem;">
-                <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #991b1b; font-size: 0.85rem; margin: 0;">
-                    <input type="checkbox" name="dues_forfeited" value="1" checked>
-                    Forfeit paid league dues and disable user login credentials immediately.
-                </label>
-            </div>
-
-            <div>
-                <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Violation Incident &amp; Rationale *</label>
-                <textarea name="reason" rows="3" class="form-control" required placeholder="Detail specific misconduct, ejection notes, or bylaw violations..." style="width: 100%; padding: 0.45rem;"></textarea>
-            </div>
-
-            <button type="submit" class="btn btn-primary" style="font-weight: 700; margin-top: 0.5rem;">
-                ⚖️ Record Disciplinary Action
-            </button>
-        </form>
-    </div>
-
-    <!-- Active Suspensions & Bans List -->
-    <div class="admin-card">
-        <div class="admin-card-header">
-            <h2 class="admin-card-title">⛔ Active Penalties &amp; Suspensions</h2>
-            <span class="badge" style="background: rgba(220,38,38,0.1); color: #dc2626; border: 1px solid #dc2626; font-size: 0.8rem;">
-                {{ active_records|length }} Active
-            </span>
-        </div>
-
-        {% if active_records %}
-            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                {% for r in active_records %}
-                <div style="background: var(--surface-alt); border: 1px solid var(--border); border-left: 4px solid #dc2626; border-radius: 4px; padding: 0.85rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
-                        <div>
-                            <strong style="font-size: 0.95rem;">{{ r.player.display_name }}</strong>
-                            {% if r.team %}<span class="badge" style="font-size: 0.75rem;">{{ r.team.name }}</span>{% endif %}
-                            <div style="font-size: 0.82rem; color: #dc2626; font-weight: 700; margin-top: 0.2rem;">
-                                {{ r.get_penalty_type_display }}
-                                {% if r.penalty_type == 'game_count' %}
-                                    &bull; {{ r.games_served }}/{{ r.games_suspended_total }} Games Served ({{ r.remaining_games }} remaining)
-                                {% elif r.penalty_type == 'date_bound' %}
-                                    &bull; Until {{ r.suspended_until|date:"M j, Y @ g:i A" }}
-                                {% elif r.penalty_type == 'permanent_expulsion' %}
-                                    &bull; Permanent Expulsion &amp; Ban
-                                {% endif %}
-                            </div>
-                        </div>
-                        <form method="post" action="{% url 'reinstate_disciplinary_penalty' r.id %}" onsubmit="return confirm('Lift suspension and reinstate {{ r.player.display_name }}?');">
-                            {% csrf_token %}
-                            <input type="hidden" name="reinstatement_notes" value="Reinstated early by commissioner">
-                            <button type="submit" class="btn btn-sm" style="background: #16a34a; color: #fff; font-size: 0.78rem;">
-                                ✓ Reinstate
-                            </button>
-                        </form>
-                    </div>
-
-                    <p style="margin: 0.4rem 0 0; font-size: 0.82rem; color: var(--text-muted);">
-                        <strong>Incident:</strong> {{ r.reason }}
-                    </p>
-                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.3rem;">
-                        Issued by {{ r.issued_by.display_name|default:"Commissioner" }} on {{ r.issued_at|date:"M j, Y" }}
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div style="background: rgba(22,163,74,0.06); border: 1px solid #16a34a; border-radius: 4px; padding: 1.5rem; text-align: center;">
-                <span style="font-size: 2rem;">🕊️</span>
-                <p style="margin: 0.5rem 0 0; color: #16a34a; font-weight: 700;">No Active Disciplinary Penalties</p>
-                <p style="margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--text-muted);">All league players are in good standing.</p>
-            </div>
-        {% endif %}
-    </div>
-</div>
-
-<!-- Past / Served Incidents Log -->
-<div class="admin-card" style="margin-top: 1.5rem;">
+<!-- Main Table: Active Penalties & Suspensions -->
+<div class="admin-card" style="margin-bottom: 1.5rem;">
     <div class="admin-card-header">
-        <h2 class="admin-card-title">📋 Historical Disciplinary Audit Trail</h2>
+        <h2 class="admin-card-title">&#9940; Active Penalties &amp; Suspensions</h2>
+        <span class="badge" style="background: rgba(220,38,38,0.1); color: #dc2626; border: 1px solid #dc2626; font-size: 0.8rem;">
+            {{ active_records|length }} Active
+        </span>
+    </div>
+
+    {% if active_records %}
+        <div class="table-responsive">
+            <table class="table" style="font-size: 0.9rem;">
+                <thead>
+                    <tr>
+                        <th>Player</th>
+                        <th>Team</th>
+                        <th>Reason</th>
+                        <th>Type</th>
+                        <th>Remaining</th>
+                        <th data-no-sort style="text-align:right;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in active_records %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'player_detail' r.player.id %}"><strong>{{ r.player.display_name }}</strong></a>
+                            {% if r.global_record_count > 1 %}
+                                <div style="margin-top:0.2rem;">
+                                    <span class="badge badge-warning" style="font-size:0.7rem;" title="Total disciplinary records across all leagues/seasons">
+                                        &#9888;&#65039; {{ r.global_record_count }} Total Records
+                                    </span>
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if r.team %}
+                                <a href="{% url 'team_detail' r.team.id %}">{{ r.team.name }}</a>
+                            {% else %}
+                                <span style="color:var(--text-muted);">&mdash;</span>
+                            {% endif %}
+                        </td>
+                        <td style="max-width:260px;">
+                            <div>{{ r.reason }}</div>
+                            <div style="font-size:0.74rem; color:var(--text-muted);">
+                                Issued {{ r.issued_at|date:"M j, Y" }} by {{ r.issued_by.display_name|default:"Commissioner" }}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge" style="background:rgba(220,38,38,0.1); color:#dc2626; border:1px solid rgba(220,38,38,0.3); font-size:0.78rem;">
+                                {{ r.get_penalty_type_display }}
+                            </span>
+                        </td>
+                        <td style="white-space:nowrap; font-weight:600;">
+                            {% if r.penalty_type == 'game_count' %}
+                                {{ r.remaining_games }} game{{ r.remaining_games|pluralize }} ({{ r.games_served }}/{{ r.games_suspended_total }})
+                            {% elif r.penalty_type == 'date_bound' %}
+                                Until {{ r.suspended_until|date:"M j, Y" }}
+                            {% elif r.penalty_type == 'permanent_expulsion' %}
+                                Permanent Ban
+                            {% else %}
+                                On Record
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;">
+                            <details class="org-kebab-menu" style="position:relative; display:inline-block; text-align:left;">
+                                <summary aria-label="Ruling actions" title="Manage ruling"
+                                         style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                    &#8942;
+                                </summary>
+                                <div style="position:absolute; right:0; top:100%; z-index:30; min-width:175px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                    <button type="button" class="dropdown-item"
+                                            data-record-id="{{ r.id }}"
+                                            data-player-name="{{ r.player.display_name }}"
+                                            data-team-id="{{ r.team_id|default:'' }}"
+                                            data-penalty-type="{{ r.penalty_type }}"
+                                            data-games="{{ r.games_suspended_total }}"
+                                            data-until="{{ r.suspended_until|date:'Y-m-d\TH:i'|default:'' }}"
+                                            data-reason="{{ r.reason }}"
+                                            onclick="openEditRulingModal(this)"
+                                            style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                        &#9998; Edit Ruling
+                                    </button>
+                                    <form method="post" action="{% url 'reinstate_disciplinary_penalty' r.id %}" style="margin:0;" onsubmit="return confirm('Lift suspension and reinstate {{ r.player.display_name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        {% if back_season %}
+                                            <input type="hidden" name="next" value="{% url 'manage_disciplinary_hub' league.id %}?season={{ back_season.id }}">
+                                        {% endif %}
+                                        <input type="hidden" name="reinstatement_notes" value="Reinstated early by commissioner">
+                                        <button type="submit" class="dropdown-item"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#16a34a;">
+                                            &#10003; Reinstate Player
+                                        </button>
+                                    </form>
+                                    <form method="post" style="margin:0;" onsubmit="return confirm('Permanently delete this ruling for {{ r.player.display_name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_disciplinary_record">
+                                        <input type="hidden" name="record_id" value="{{ r.id }}">
+                                        {% if back_season %}<input type="hidden" name="season_id" value="{{ back_season.id }}">{% endif %}
+                                        <button type="submit" class="dropdown-item"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626;">
+                                            Delete Ruling
+                                        </button>
+                                    </form>
+                                </div>
+                            </details>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div style="background: rgba(22,163,74,0.06); border: 1px solid #16a34a; border-radius: 8px; padding: 1.25rem; text-align: center;">
+            <p style="margin: 0; color: #16a34a; font-weight: 700;">&#128330;&#65039; No Active Disciplinary Penalties</p>
+            <p style="margin: 0.25rem 0 0; font-size: 0.84rem; color: var(--text-muted);">All league participants are currently in good standing.</p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Historical Incidents Log -->
+<div class="admin-card">
+    <div class="admin-card-header">
+        <h2 class="admin-card-title">&#128203; Historical Disciplinary Audit Trail</h2>
         <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.8rem;">
             {{ past_records|length }} Archived
         </span>
@@ -160,24 +156,62 @@
                 <thead>
                     <tr>
                         <th>Participant</th>
+                        <th>Team</th>
                         <th>Penalty</th>
                         <th>Status</th>
                         <th>Incident Notes</th>
                         <th>Issued</th>
                         <th>Reinstated</th>
+                        <th data-no-sort style="text-align:right;"></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for p in past_records %}
                     <tr>
-                        <td><strong>{{ p.player.display_name }}</strong></td>
+                        <td>
+                            <a href="{% url 'player_detail' p.player.id %}"><strong>{{ p.player.display_name }}</strong></a>
+                            {% if p.global_record_count > 1 %}
+                                <span class="badge badge-warning" style="font-size:0.68rem;">{{ p.global_record_count }}x</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ p.team.name|default:"—" }}</td>
                         <td>{{ p.get_penalty_type_display }}</td>
                         <td>
                             <span class="badge" style="font-size: 0.75rem; background: var(--surface-alt);">{{ p.get_status_display }}</span>
                         </td>
-                        <td style="max-width: 250px;">{{ p.reason }}</td>
+                        <td style="max-width: 240px;">{{ p.reason }}</td>
                         <td style="white-space: nowrap;">{{ p.issued_at|date:"M j, Y" }}</td>
                         <td style="white-space: nowrap;">{{ p.reinstated_at|date:"M j, Y"|default:"-" }}</td>
+                        <td style="text-align:right;">
+                            <details class="org-kebab-menu" style="position:relative; display:inline-block; text-align:left;">
+                                <summary aria-label="Archived ruling actions" title="Manage archived ruling"
+                                         style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                    &#8942;
+                                </summary>
+                                <div style="position:absolute; right:0; top:100%; z-index:30; min-width:185px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                    <form method="post" style="margin:0;" onsubmit="return confirm('Undo reinstatement and make ruling active again for {{ p.player.display_name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="reactivate_disciplinary_record">
+                                        <input type="hidden" name="record_id" value="{{ p.id }}">
+                                        {% if back_season %}<input type="hidden" name="season_id" value="{{ back_season.id }}">{% endif %}
+                                        <button type="submit" class="dropdown-item"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                            &#8634; Undo / Reactivate
+                                        </button>
+                                    </form>
+                                    <form method="post" style="margin:0;" onsubmit="return confirm('Delete archived record for {{ p.player.display_name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_disciplinary_record">
+                                        <input type="hidden" name="record_id" value="{{ p.id }}">
+                                        {% if back_season %}<input type="hidden" name="season_id" value="{{ back_season.id }}">{% endif %}
+                                        <button type="submit" class="dropdown-item"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626;">
+                                            Delete Record
+                                        </button>
+                                    </form>
+                                </div>
+                            </details>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -188,16 +222,224 @@
     {% endif %}
 </div>
 
-<script>
-const select = document.getElementById('penaltyTypeSelect');
-const countWrap = document.getElementById('gameCountWrap');
-const dateWrap = document.getElementById('dateBoundWrap');
-const expWrap = document.getElementById('expulsionNoticeWrap');
+<!-- Modal: Add Disciplinary Ruling -->
+<dialog id="addRulingModal" class="disc-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:560px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">+ Issue Disciplinary Ruling</h2>
+        <button type="button" onclick="closeDiscModal('addRulingModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_disciplinary_record">
+        {% if back_season %}<input type="hidden" name="season_id" value="{{ back_season.id }}">{% endif %}
 
-select.addEventListener('change', function() {
-    countWrap.style.display = (this.value === 'game_count') ? 'block' : 'none';
-    dateWrap.style.display = (this.value === 'date_bound') ? 'block' : 'none';
-    expWrap.style.display = (this.value === 'permanent_expulsion') ? 'block' : 'none';
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="addPlayerSelect" style="font-weight:600; display:block; margin-bottom:0.25rem;">Participant / Player *</label>
+                <select name="player_id" id="addPlayerSelect" required>
+                    <option value="">-- Select Player --</option>
+                    {% for p in league_players %}
+                        <option value="{{ p.id }}">{{ p.display_name }} ({{ p.email|default:p.username }})</option>
+                    {% endfor %}
+                </select>
+                <div id="repeatOffenderAlert" style="display:none; margin-top:0.25rem; font-size:0.78rem; font-weight:700; color:#b45309;"></div>
+            </div>
+            <div>
+                <label for="addTeamSelect" style="font-weight:600; display:block; margin-bottom:0.25rem;">Team Affiliation</label>
+                <select name="team_id" id="addTeamSelect">
+                    <option value="">-- All / Free Agent --</option>
+                    {% for t in league_teams %}
+                        <option value="{{ t.id }}">{{ t.name }} ({{ t.season.name }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div>
+            <label for="penaltyTypeSelect" style="font-weight:600; display:block; margin-bottom:0.25rem;">Penalty Type *</label>
+            <select name="penalty_type" id="penaltyTypeSelect" required>
+                <option value="game_count">Game Count Suspension (Auto-decrements as team plays)</option>
+                <option value="date_bound">Date-Bound Suspension (Suspended until date)</option>
+                <option value="permanent_expulsion">Permanent Expulsion / League Ban (Account Locked)</option>
+                <option value="formal_warning">Official Written Warning (On record)</option>
+            </select>
+        </div>
+
+        <div id="gameCountWrap">
+            <label for="addGamesCount" style="font-weight:600; display:block; margin-bottom:0.25rem;">Number of Games Suspended</label>
+            <input type="number" id="addGamesCount" name="games_suspended_total" value="1" min="1" max="20">
+        </div>
+
+        <div id="dateBoundWrap" style="display:none;">
+            <label for="addSuspendedUntil" style="font-weight:600; display:block; margin-bottom:0.25rem;">Suspended Through Date &amp; Time</label>
+            <input type="datetime-local" id="addSuspendedUntil" name="suspended_until">
+        </div>
+
+        <div id="expulsionNoticeWrap" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:0.75rem;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-weight:700; color:#991b1b; font-size:0.85rem; margin:0;">
+                <input type="checkbox" name="dues_forfeited" value="1" checked>
+                Forfeit paid league dues and disable user login credentials across future seasons.
+            </label>
+        </div>
+
+        <div>
+            <label for="addReason" style="font-weight:600; display:block; margin-bottom:0.25rem;">Violation Incident &amp; Rationale *</label>
+            <textarea id="addReason" name="reason" rows="3" required placeholder="Detail specific misconduct, ejection notes, or bylaw violations..."></textarea>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeDiscModal('addRulingModal')">Cancel</button>
+            <button type="submit" class="btn btn-primary">&#9878;&#65039; Record Disciplinary Action</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Edit Disciplinary Ruling -->
+<dialog id="editRulingModal" class="disc-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:540px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Edit Ruling &mdash; <span id="erPlayerName"></span></h2>
+        <button type="button" onclick="closeDiscModal('editRulingModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_disciplinary_record">
+        <input type="hidden" name="record_id" id="erRecordId">
+        {% if back_season %}<input type="hidden" name="season_id" value="{{ back_season.id }}">{% endif %}
+
+        <div>
+            <label for="erTeamSelect" style="font-weight:600; display:block; margin-bottom:0.25rem;">Team Affiliation</label>
+            <select name="team_id" id="erTeamSelect">
+                <option value="">-- None --</option>
+                {% for t in league_teams %}
+                    <option value="{{ t.id }}">{{ t.name }} ({{ t.season.name }})</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div>
+            <label for="erPenaltyType" style="font-weight:600; display:block; margin-bottom:0.25rem;">Penalty Type *</label>
+            <select name="penalty_type" id="erPenaltyType" required>
+                <option value="game_count">Game Count Suspension</option>
+                <option value="date_bound">Date-Bound Suspension</option>
+                <option value="permanent_expulsion">Permanent Expulsion / League Ban</option>
+                <option value="formal_warning">Official Written Warning</option>
+            </select>
+        </div>
+
+        <div id="erGameCountWrap">
+            <label for="erGames" style="font-weight:600; display:block; margin-bottom:0.25rem;">Total Games Suspended</label>
+            <input type="number" id="erGames" name="games_suspended_total" min="1" max="20">
+        </div>
+
+        <div id="erDateWrap" style="display:none;">
+            <label for="erUntil" style="font-weight:600; display:block; margin-bottom:0.25rem;">Suspended Through</label>
+            <input type="datetime-local" id="erUntil" name="suspended_until">
+        </div>
+
+        <div>
+            <label for="erReason" style="font-weight:600; display:block; margin-bottom:0.25rem;">Reason / Notes *</label>
+            <textarea id="erReason" name="reason" rows="3" required></textarea>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeDiscModal('editRulingModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Save Changes</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+const PLAYER_PRIMARY_TEAM = {{ player_primary_team_json|safe }};
+const TEAM_PLAYERS_MAP = {{ team_players_json|safe }};
+const PLAYER_PRIOR_MAP = {{ player_prior_json|safe }};
+
+function openDiscModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(m => m.removeAttribute('open'));
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+}
+function closeDiscModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
+function toggleAddPenaltyFields() {
+    const val = document.getElementById('penaltyTypeSelect').value;
+    document.getElementById('gameCountWrap').style.display = (val === 'game_count') ? 'block' : 'none';
+    document.getElementById('dateBoundWrap').style.display = (val === 'date_bound') ? 'block' : 'none';
+    document.getElementById('expulsionNoticeWrap').style.display = (val === 'permanent_expulsion') ? 'block' : 'none';
+}
+
+function toggleEditPenaltyFields() {
+    const val = document.getElementById('erPenaltyType').value;
+    document.getElementById('erGameCountWrap').style.display = (val === 'game_count') ? 'block' : 'none';
+    document.getElementById('erDateWrap').style.display = (val === 'date_bound') ? 'block' : 'none';
+}
+
+function openEditRulingModal(btn) {
+    document.getElementById('erRecordId').value = btn.dataset.recordId || '';
+    document.getElementById('erPlayerName').textContent = btn.dataset.playerName || '';
+    document.getElementById('erTeamSelect').value = btn.dataset.teamId || '';
+    document.getElementById('erPenaltyType').value = btn.dataset.penaltyType || 'game_count';
+    document.getElementById('erGames').value = btn.dataset.games || '1';
+    document.getElementById('erUntil').value = btn.dataset.until || '';
+    document.getElementById('erReason').value = btn.dataset.reason || '';
+    toggleEditPenaltyFields();
+    openDiscModal('editRulingModal');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const pSelect = document.getElementById('addPlayerSelect');
+    const tSelect = document.getElementById('addTeamSelect');
+    const priorAlert = document.getElementById('repeatOffenderAlert');
+
+    function updateRepeatBadge(pid) {
+        const cnt = PLAYER_PRIOR_MAP[String(pid)] || 0;
+        if (pid && cnt > 0) {
+            priorAlert.textContent = '⚠️ ' + cnt + ' prior disciplinary record(s) on file across leagues';
+            priorAlert.style.display = 'block';
+        } else {
+            priorAlert.style.display = 'none';
+        }
+    }
+
+    if (pSelect && tSelect) {
+        pSelect.addEventListener('change', function() {
+            const pid = this.value;
+            updateRepeatBadge(pid);
+            if (pid && PLAYER_PRIMARY_TEAM[String(pid)]) {
+                tSelect.value = String(PLAYER_PRIMARY_TEAM[String(pid)]);
+            }
+        });
+
+        tSelect.addEventListener('change', function() {
+            const tid = this.value;
+            const allowed = tid ? new Set((TEAM_PLAYERS_MAP[String(tid)] || []).map(String)) : null;
+            Array.from(pSelect.options).forEach(opt => {
+                if (!opt.value) return;
+                opt.hidden = allowed ? !allowed.has(String(opt.value)) : false;
+            });
+            if (pSelect.value && allowed && !allowed.has(String(pSelect.value))) {
+                pSelect.value = '';
+                updateRepeatBadge('');
+            }
+        });
+    }
+
+    document.getElementById('penaltyTypeSelect').addEventListener('change', toggleAddPenaltyFields);
+    document.getElementById('erPenaltyType').addEventListener('change', toggleEditPenaltyFields);
+    toggleAddPenaltyFields();
+
+    document.addEventListener('click', function(e) {
+        document.querySelectorAll('dialog.disc-modal[open]').forEach(dlg => {
+            if (e.target === dlg) dlg.close();
+        });
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach(menu => {
+            if (!menu.contains(e.target)) menu.removeAttribute('open');
+        });
+    });
 });
 </script>
 {% endblock %}

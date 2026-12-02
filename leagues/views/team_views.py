@@ -363,6 +363,7 @@ class ManageRosterPlayerView(TeamCoachRequiredMixin, View):
                 messages.error(request, "Cannot drop the team captain. Assign a different captain first.")
             else:
                 team.players.remove(player)
+                team.sync_dues_status()
                 GameLineupEntry.objects.filter(team=team, player=player, game__status='scheduled').delete()
                 messages.success(request, f"Removed {player.display_name} from the {team.name} roster.")
 
@@ -393,6 +394,7 @@ class ManageRosterPlayerView(TeamCoachRequiredMixin, View):
                             'waiver_agreed': player.waiver_signed,
                         }
                     )
+                    team.sync_dues_status()
                     messages.success(request, f"⚡ Added {player.display_name} to {team.name} roster!")
                 else:
                     messages.error(request, f"{player.display_name} is not a member of {team.church.name if team.church else 'this church'}.")
@@ -492,6 +494,23 @@ class ToggleTeamDuesView(LoginRequiredMixin, View):
 
         team.dues_paid = not team.dues_paid
         team.save(update_fields=['dues_paid'])
+
+        for player in team.players.all():
+            reg = SeasonRegistration.objects.filter(season=team.season, player=player).first()
+            if reg:
+                if reg.dues_paid != team.dues_paid:
+                    reg.dues_paid = team.dues_paid
+                    reg.save(update_fields=['dues_paid'])
+            else:
+                SeasonRegistration.objects.create(
+                    season=team.season,
+                    player=player,
+                    preferred_team=team,
+                    status='approved',
+                    is_free_agent=False,
+                    waiver_agreed=player.waiver_signed,
+                    dues_paid=team.dues_paid,
+                )
 
         if request.headers.get('x-requested-with') == 'XMLHttpRequest':
             return JsonResponse({'status': 'ok', 'dues_paid': team.dues_paid, 'team_name': team.name})

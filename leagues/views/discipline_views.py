@@ -5,38 +5,92 @@ Sportsmanship Evaluations, and League Renewal Dashboard.
 
 from __future__ import annotations
 import datetime
+import json
 from typing import Any
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View
-from leagues.models import League, Game, Team, PlayerDisciplinaryRecord
+from leagues.models import League, Season, Game, Team, PlayerDisciplinaryRecord, GameSportsmanshipRating
 from leagues.views.mixins import LeagueAdminRequiredMixin
 from leagues.services import discipline_service
 from users.models import CustomUser
 
 
+def _parse_suspended_until(raw: str | None):
+    raw = (raw or '').strip()
+    if not raw:
+        return None
+    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d'):
+        try:
+            dt = datetime.datetime.strptime(raw, fmt)
+            return timezone.make_aware(dt) if timezone.is_naive(dt) else dt
+        except ValueError:
+            pass
+    return None
+
+
 class ManageDisciplinaryHubView(LeagueAdminRequiredMixin, View):
     """Commissioner and Committee interface to review incidents, issue suspensions, or ban participants."""
 
+    def _redirect_hub(self, request, league_id: int):
+        season_id = request.POST.get('season_id') or request.GET.get('season')
+        url = reverse('manage_disciplinary_hub', args=[league_id])
+        if season_id and str(season_id).isdigit():
+            return redirect(f"{url}?season={season_id}")
+        return redirect(url)
+
     def get(self, request, league_id: int):
         league = self.get_league()
-        records = PlayerDisciplinaryRecord.objects.filter(league=league).select_related('player', 'team', 'issued_by').order_by('-issued_at')
+        season_param = request.GET.get('season')
+        back_season = league.seasons.filter(id=season_param).first() if (season_param and season_param.isdigit()) else None
+
+        records = list(
+            PlayerDisciplinaryRecord.objects.filter(league=league)
+            .select_related('player', 'team', 'issued_by')
+            .order_by('-issued_at')
+        )
+        prior_counts = dict(
+            PlayerDisciplinaryRecord.objects.values_list('player_id').annotate(total=Count('id'))
+        )
+        for r in records:
+            r.global_record_count = prior_counts.get(r.player_id, 1)
+
         active_records = [r for r in records if r.is_currently_active()]
         past_records = [r for r in records if not r.is_currently_active()]
 
-        league_players = CustomUser.objects.filter(
-            Q(teams__league=league) | Q(season_registrations__season__league=league)
-        ).distinct().order_by('first_name', 'last_name')
+        league_teams = list(league.teams.select_related('season').prefetch_related('players').order_by('-season__start_date', 'name'))
+        league_players = list(
+            CustomUser.objects.filter(
+                Q(teams__league=league) | Q(season_registrations__season__league=league)
+            ).distinct().order_by('first_name', 'last_name')
+        )
+
+        player_primary_team = {}
+        team_player_map = {}
+        for t in league_teams:
+            pids = [p.id for p in t.players.all()]
+            team_player_map[str(t.id)] = pids
+            for pid in pids:
+                player_primary_team.setdefault(str(pid), t.id)
+
+        player_prior_map = {str(p.id): prior_counts.get(p.id, 0) for p in league_players}
 
         return render(request, 'leagues/disciplinary_hub.html', {
             'league': league,
+            'back_season': back_season,
             'records': records,
             'active_records': active_records,
             'past_records': past_records,
             'league_players': league_players,
-            'league_teams': league.teams.all(),
+            'league_teams': league_teams,
+            'player_primary_team_json': json.dumps(player_primary_team),
+            'team_players_json': json.dumps(team_player_map),
+            'player_prior_json': json.dumps(player_prior_map),
         })
 
     def post(self, request, league_id: int):
@@ -49,15 +103,8 @@ class ManageDisciplinaryHubView(LeagueAdminRequiredMixin, View):
             penalty_type = request.POST.get('penalty_type', 'game_count')
             reason = request.POST.get('reason', '').strip()
             games_count = int(request.POST.get('games_suspended_total', 1) or 1)
-            suspended_until_str = request.POST.get('suspended_until')
+            suspended_until = _parse_suspended_until(request.POST.get('suspended_until'))
             dues_forfeited = bool(request.POST.get('dues_forfeited'))
-
-            suspended_until = None
-            if suspended_until_str:
-                try:
-                    suspended_until = datetime.datetime.strptime(suspended_until_str, '%Y-%m-%d').date()
-                except ValueError:
-                    pass
 
             player = get_object_or_404(CustomUser, id=player_id)
             team = Team.objects.filter(id=team_id, league=league).first() if team_id else None
@@ -71,7 +118,7 @@ class ManageDisciplinaryHubView(LeagueAdminRequiredMixin, View):
                 team=team,
                 games_count=games_count,
                 suspended_until=suspended_until,
-                dues_forfeited=dues_forfeited
+                dues_forfeited=dues_forfeited,
             )
 
             if penalty_type == 'permanent_expulsion':
@@ -79,7 +126,46 @@ class ManageDisciplinaryHubView(LeagueAdminRequiredMixin, View):
             else:
                 messages.success(request, f"Recorded disciplinary action for {player.display_name}: {rec.get_penalty_type_display()}.")
 
-        return redirect('manage_disciplinary_hub', league_id=league.id)
+        elif action == 'edit_disciplinary_record':
+            rec = get_object_or_404(PlayerDisciplinaryRecord, id=request.POST.get('record_id'), league=league)
+            team_id = request.POST.get('team_id') or None
+            rec.team = Team.objects.filter(id=team_id, league=league).first() if team_id else None
+            rec.penalty_type = request.POST.get('penalty_type', rec.penalty_type)
+            rec.reason = (request.POST.get('reason') or rec.reason).strip()
+            if rec.penalty_type == 'game_count':
+                rec.games_suspended_total = max(1, int(request.POST.get('games_suspended_total', 1) or 1))
+            elif rec.penalty_type == 'date_bound':
+                parsed_dt = _parse_suspended_until(request.POST.get('suspended_until'))
+                if parsed_dt:
+                    rec.suspended_until = parsed_dt
+            rec.save()
+            messages.success(request, f"Updated ruling for {rec.player.display_name}.")
+
+        elif action == 'reactivate_disciplinary_record':
+            rec = get_object_or_404(PlayerDisciplinaryRecord.objects.select_related('player'), id=request.POST.get('record_id'), league=league)
+            rec.status = 'active'
+            rec.reinstated_at = None
+            rec.save(update_fields=['status', 'reinstated_at'])
+            if rec.penalty_type == 'permanent_expulsion':
+                rec.player.is_expelled = True
+                rec.player.is_active = False
+                rec.player.save(update_fields=['is_expelled', 'is_active'])
+            messages.success(request, f"Reactivated disciplinary ruling for {rec.player.display_name}.")
+
+        elif action == 'delete_disciplinary_record':
+            rec = get_object_or_404(PlayerDisciplinaryRecord.objects.select_related('player'), id=request.POST.get('record_id'), league=league)
+            player = rec.player
+            was_expulsion = rec.penalty_type == 'permanent_expulsion' and rec.status == 'active'
+            rec.delete()
+            if was_expulsion and not PlayerDisciplinaryRecord.objects.filter(
+                player=player, penalty_type='permanent_expulsion', status='active'
+            ).exists():
+                player.is_expelled = False
+                player.is_active = True
+                player.save(update_fields=['is_expelled', 'is_active'])
+            messages.info(request, f"Deleted disciplinary record for {player.display_name}.")
+
+        return self._redirect_hub(request, league.id)
 
 
 class ReinstateDisciplinaryPenaltyView(LeagueAdminRequiredMixin, View):
@@ -97,6 +183,9 @@ class ReinstateDisciplinaryPenaltyView(LeagueAdminRequiredMixin, View):
         notes = request.POST.get('reinstatement_notes', '').strip()
         discipline_service.reinstate_player_penalty(record, notes, request.user)
         messages.success(request, f"✓ Lifted suspension for {record.player.display_name}. Player is reinstated.")
+        next_url = request.POST.get('next', '')
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
         return redirect('manage_disciplinary_hub', league_id=record.league.id)
 
 
@@ -177,17 +266,50 @@ class SubmitSportsmanshipRatingView(LoginRequiredMixin, View):
 class ManageSportsmanshipDashboardView(LeagueAdminRequiredMixin, View):
     """League Committee dashboard reviewing team fellowship scores and customizable renewal thresholds."""
 
+    def _redirect_dash(self, request, league_id: int):
+        season_id = request.POST.get('season_id') or request.GET.get('season')
+        url = reverse('manage_sportsmanship_dashboard', args=[league_id])
+        if season_id and str(season_id).isdigit():
+            return redirect(f"{url}?season={season_id}")
+        return redirect(url)
+
     def get(self, request, league_id: int):
         league = self.get_league()
+        season_param = request.GET.get('season')
+        back_season = league.seasons.filter(id=season_param).first() if (season_param and season_param.isdigit()) else None
+
         teams_summary = discipline_service.get_league_sportsmanship_rankings(league)
+        ratings = (
+            GameSportsmanshipRating.objects
+            .filter(rated_team__league=league)
+            .select_related('game', 'game__team1', 'game__team2', 'evaluator', 'rated_team')
+            .order_by('-created_at')
+        )
+        team_reviews_map = {}
+        for rt in ratings:
+            tid = str(rt.rated_team_id)
+            team_reviews_map.setdefault(tid, []).append({
+                'date': timezone.localtime(rt.created_at).strftime('%b %d, %Y') if rt.created_at else '',
+                'matchup': f"{rt.game.team1.name} vs {rt.game.team2.name}" if rt.game_id else 'General Review',
+                'evaluator': rt.evaluator.display_name if rt.evaluator_id else 'Reviewer',
+                'role': rt.get_evaluator_role_display(),
+                'score': rt.score,
+                'respect': rt.respect_for_officials,
+                'bench': rt.bench_conduct,
+                'notes': rt.notes,
+            })
+
         return render(request, 'leagues/sportsmanship_dashboard.html', {
             'league': league,
+            'back_season': back_season,
             'teams_summary': teams_summary,
+            'team_reviews_json': json.dumps(team_reviews_map),
+            'standing_choices': Team.SPORTSMANSHIP_STANDING_CHOICES,
         })
 
     def post(self, request, league_id: int):
         league = self.get_league()
-        if 'update_thresholds' in request.POST:
+        if 'update_thresholds' in request.POST or request.POST.get('action') == 'update_thresholds':
             try:
                 good_val = float(request.POST.get('sportsmanship_good_threshold', 4.0))
                 rev_val = float(request.POST.get('sportsmanship_review_threshold', 3.0))
@@ -198,4 +320,14 @@ class ManageSportsmanshipDashboardView(LeagueAdminRequiredMixin, View):
             except (ValueError, TypeError):
                 messages.error(request, "Invalid threshold values entered.")
 
-        return redirect('manage_sportsmanship_dashboard', league_id=league.id)
+        elif request.POST.get('action') == 'update_team_standing':
+            team = get_object_or_404(Team, id=request.POST.get('team_id'), league=league)
+            standing = request.POST.get('sportsmanship_standing', 'auto')
+            valid = {c[0] for c in Team.SPORTSMANSHIP_STANDING_CHOICES}
+            if standing in valid:
+                team.sportsmanship_standing = standing
+                team.sportsmanship_review_notes = (request.POST.get('sportsmanship_review_notes') or '').strip()
+                team.save(update_fields=['sportsmanship_standing', 'sportsmanship_review_notes'])
+                messages.success(request, f"Updated renewal standing for {team.name}: {team.get_sportsmanship_standing_display()}.")
+
+        return self._redirect_dash(request, league.id)

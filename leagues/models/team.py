@@ -44,6 +44,13 @@ class Team(models.Model):
         db_index=True,
         help_text="Unique 1-tap player invite code"
     )
+    SPORTSMANSHIP_STANDING_CHOICES = [
+        ('auto', 'Auto (By Rating)'),
+        ('good', 'Good Standing'),
+        ('probation', 'On Probation'),
+        ('excluded', 'Do Not Renew / Exclude'),
+    ]
+
     intro_track = models.ForeignKey(
         'users.AudioTrack',
         null=True,
@@ -52,6 +59,13 @@ class Team(models.Model):
         related_name='teams_using_as_intro',
         help_text="Official team walk-on / intro anthem across all sports"
     )
+    sportsmanship_standing = models.CharField(
+        max_length=20,
+        choices=SPORTSMANSHIP_STANDING_CHOICES,
+        default='auto',
+        help_text="Committee renewal decision override"
+    )
+    sportsmanship_review_notes = models.TextField(blank=True, default='')
 
     class Meta:
         ordering = ['name']
@@ -129,14 +143,24 @@ class Team(models.Model):
         good_th = float(self.league.sportsmanship_good_threshold) if (self.league and self.league.sportsmanship_good_threshold) else 4.0
         rev_th = float(self.league.sportsmanship_review_threshold) if (self.league and self.league.sportsmanship_review_threshold) else 3.0
 
+        override = self.sportsmanship_standing or 'auto'
+        override_labels = {
+            'good': ('good', 'Good Standing (Committee Approved)'),
+            'probation': ('probation', 'On Probation (Committee Decision)'),
+            'excluded': ('excluded', 'Do Not Renew / Exclude Next Season'),
+        }
+
         if not ratings:
+            status, status_label = override_labels.get(override, ('good', 'Good Standing (Unrated)'))
             return {
                 'count': 0,
                 'avg_score': 5.0,
                 'avg_respect': 5.0,
                 'avg_bench': 5.0,
-                'status': 'good',
-                'status_label': 'Good Standing (Unrated)',
+                'status': status,
+                'status_label': status_label,
+                'standing_override': override,
+                'review_notes': self.sportsmanship_review_notes,
                 'good_threshold': good_th,
                 'review_threshold': rev_th,
             }
@@ -145,7 +169,9 @@ class Team(models.Model):
         avg_respect = round(sum(r.respect_for_officials for r in ratings) / len(ratings), 2)
         avg_bench = round(sum(r.bench_conduct for r in ratings) / len(ratings), 2)
 
-        if avg_score >= good_th:
+        if override in override_labels:
+            status, status_label = override_labels[override]
+        elif avg_score >= good_th:
             status = 'good'
             status_label = 'Good Standing (Auto-Renew)'
         elif avg_score >= rev_th:
@@ -162,9 +188,32 @@ class Team(models.Model):
             'avg_bench': avg_bench,
             'status': status,
             'status_label': status_label,
+            'standing_override': override,
+            'review_notes': self.sportsmanship_review_notes,
             'good_threshold': good_th,
             'review_threshold': rev_th,
         }
+
+    def sync_dues_status(self) -> bool:
+        """
+        Keep Team.dues_paid aligned with its rostered players' SeasonRegistration.dues_paid:
+        paid only when all rostered players in this season have paid dues.
+        Empty rosters preserve their current dues_paid flag.
+        """
+        player_ids = list(self.players.values_list('id', flat=True))
+        if not player_ids:
+            return self.dues_paid
+
+        paid_count = SeasonRegistration.objects.filter(
+            season=self.season,
+            player_id__in=player_ids,
+            dues_paid=True,
+        ).count()
+        all_paid = paid_count == len(player_ids)
+        if self.dues_paid != all_paid:
+            self.dues_paid = all_paid
+            self.save(update_fields=['dues_paid'])
+        return self.dues_paid
 
 
 

@@ -101,6 +101,8 @@ class AssignRegistrationView(LoginRequiredMixin, View):
 
             reg.dues_paid = not reg.dues_paid
             reg.save(update_fields=['dues_paid'])
+            for t in reg.season.teams.filter(players=reg.player):
+                t.sync_dues_status()
             messages.success(request, f"Updated dues status for {reg.player.display_name}.")
 
         elif action == 'approve':
@@ -119,11 +121,24 @@ class AssignRegistrationView(LoginRequiredMixin, View):
                 messages.error(request, f"You do not have permission to roster players to {target_team.name}.")
                 return redirect('season_detail', season_id=reg.season_id)
 
+            already_on_target = target_team.players.filter(id=reg.player_id).exists()
+            if not already_on_target and target_team.players.count() >= reg.season.max_roster_size:
+                messages.error(
+                    request,
+                    f"{target_team.name} is already full ({reg.season.max_roster_size}/{reg.season.max_roster_size})."
+                )
+                return redirect('season_detail', season_id=reg.season_id)
+
+            for old_team in reg.season.teams.filter(players=reg.player).exclude(id=target_team.id):
+                old_team.players.remove(reg.player)
+                old_team.sync_dues_status()
+
             target_team.players.add(reg.player)
             reg.preferred_team = target_team
             reg.status = 'approved'
             reg.is_free_agent = False
             reg.save()
+            target_team.sync_dues_status()
             reg.player.is_free_agent = False
             reg.player.save(update_fields=['is_free_agent'])
             messages.success(request, f"{reg.player.display_name} assigned to {target_team.name}!")

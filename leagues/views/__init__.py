@@ -73,6 +73,7 @@ from leagues.views.schedule_views import (
     PlayoffBracketView,
     GeneratePlayoffsView,
     AdvancePlayoffsToFinalView,
+    EditPlayoffGameView,
     ScheduleGridView,
     SwapGameSlotsView,
 )

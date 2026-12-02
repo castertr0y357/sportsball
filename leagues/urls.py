@@ -51,6 +51,7 @@ from leagues.views import (
     PlayoffBracketView,
     GeneratePlayoffsView,
     AdvancePlayoffsToFinalView,
+    EditPlayoffGameView,
     ScheduleGridView,
     SwapGameSlotsView,
     # Officials & Umpires
@@ -158,6 +159,7 @@ urlpatterns = [
     path('seasons/<int:season_id>/playoffs/', PlayoffBracketView.as_view(), name='playoff_bracket'),
     path('seasons/<int:season_id>/playoffs/generate/', GeneratePlayoffsView.as_view(), name='generate_playoffs'),
     path('seasons/<int:season_id>/playoffs/advance/', AdvancePlayoffsToFinalView.as_view(), name='advance_playoffs_to_final'),
+    path('seasons/<int:season_id>/playoffs/games/<int:game_id>/edit/', EditPlayoffGameView.as_view(), name='edit_playoff_game'),
 
     # -------------------------------------------------------------------------
     # 6. Officials Hub, Assignments & Fee Payments

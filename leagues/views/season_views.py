@@ -232,12 +232,62 @@ class SeasonDetailView(DetailView):
                 initial={'league': season.league, 'season': season},
             )
 
+        player_team_map = {}
+        team_player_ids_map = {}
+        for t in season.teams.prefetch_related('players').all():
+            pids = [p.id for p in t.players.all()]
+            team_player_ids_map[t.id] = pids
+            for pid in pids:
+                player_team_map.setdefault(pid, t)
+
+        paid_player_ids = {r.player_id for r in registrations if r.dues_paid}
+        open_teams = []
+        for row in standings:
+            roster_ids = team_player_ids_map.get(row['team'].id, [])
+            roster_count = len(roster_ids)
+            is_full = roster_count >= season.max_roster_size
+            paid_count = sum(1 for pid in roster_ids if pid in paid_player_ids)
+            all_players_paid = (
+                (roster_count > 0 and paid_count == roster_count)
+                or (roster_count == 0 and row['team'].dues_paid)
+            )
+            row['roster_count'] = roster_count
+            row['is_full'] = is_full
+            row['paid_count'] = paid_count
+            row['all_players_paid'] = all_players_paid
+            if not is_full:
+                open_teams.append(row['team'])
+
+        registration_rows = []
+        for reg in registrations:
+            assigned_team = player_team_map.get(reg.player_id)
+            needs_team = assigned_team is None
+            needs_waiver = not reg.waiver_agreed
+            needs_dues = (not reg.dues_paid) and (season.registration_fee > 0)
+            needs_action = needs_team or needs_waiver or needs_dues
+            registration_rows.append({
+                'reg': reg,
+                'assigned_team': assigned_team,
+                'needs_team': needs_team,
+                'needs_waiver': needs_waiver,
+                'needs_dues': needs_dues,
+                'needs_action': needs_action,
+            })
+        registration_rows.sort(
+            key=lambda r: (not r['needs_action'], r['reg'].player.display_name.lower())
+        )
+        action_needed_count = sum(1 for r in registration_rows if r['needs_action'])
+
         context.update({
             'league': season.league,
             'standings': standings,
+            'open_teams': open_teams,
             'regular_games': regular_games,
             'playoff_games': playoff_games,
             'registrations': registrations,
+            'registration_rows': registration_rows,
+            'action_needed_count': action_needed_count,
+            'total_registrations_count': len(registration_rows),
             'user_registration': user_registration,
             'can_manage_league': can_manage_league,
             'today': today,

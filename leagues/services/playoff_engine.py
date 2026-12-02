@@ -80,9 +80,9 @@ def generate_playoff_bracket(season: Season) -> tuple[bool, str]:
 
 
 @transaction.atomic
-def advance_semifinals_to_final(season: Season) -> tuple[bool, str]:
+def advance_semifinals_to_final(season: Season, include_third_place: bool = True) -> tuple[bool, str]:
     """
-    Advances completed semifinals to Championship Final and 3rd Place Consolation match.
+    Advances completed semifinals to Championship Final and optionally 3rd Place Consolation match.
     Returns (success: bool, message: str).
     """
     semis = list(season.games.filter(game_type='playoff_sf', status='completed').order_by('id'))
@@ -97,24 +97,27 @@ def advance_semifinals_to_final(season: Season) -> tuple[bool, str]:
     final_dt = semis[-1].date + timedelta(days=3)
     season.games.filter(game_type__in=['playoff_final', 'consolation'], status='scheduled').delete()
 
-    Game.objects.create(
-        season=season,
-        team1=l1,
-        team2=l2,
-        date=final_dt,
-        location="Main Sanctuary Gym - Fellowship Court",
-        game_type='consolation',
-        week_number=100,
-        notes="3rd Place Fellowship Match",
-    )
+    if include_third_place:
+        Game.objects.create(
+            season=season,
+            team1=l1,
+            team2=l2,
+            date=final_dt,
+            location="Main Sanctuary Gym - Fellowship Court",
+            game_type='consolation',
+            week_number=100,
+            notes="3rd Place Fellowship Match",
+        )
     Game.objects.create(
         season=season,
         team1=w1,
         team2=w2,
-        date=final_dt + timedelta(hours=1, minutes=30),
+        date=final_dt + (timedelta(hours=1, minutes=30) if include_third_place else timedelta(0)),
         location="Main Sanctuary Gym - Championship Court",
         game_type='playoff_final',
         week_number=100,
         notes="League Championship Final",
     )
-    return True, f"Championship Final ({w1.name} vs {w2.name}) and 3rd Place Match scheduled!"
+    if include_third_place:
+        return True, f"Championship Final ({w1.name} vs {w2.name}) and 3rd Place Match scheduled!"
+    return True, f"Championship Final ({w1.name} vs {w2.name}) scheduled!"

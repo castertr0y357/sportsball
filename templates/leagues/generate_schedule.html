@@ -1,40 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Generate Multi-Slot Schedule | {{ season.name }}{% endblock %}
+{% block title %}Schedule Generator | {{ season.name }}{% endblock %}
 
 {% block content %}
-<div style="max-width: 900px; margin: 0 auto;">
-    <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+<div style="max-width: 980px; margin: 0 auto;">
+    <div style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
         <div>
             <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.25rem;">
-                <a href="{% url 'season_detail' season.id %}" style="color: var(--accent);">&larr; Back to {{ season.name }}</a>
+                <a href="{% url 'season_detail' season.id %}" style="color: var(--accent); text-decoration: none; font-weight: 600;">&larr; Back to {{ season.name }}</a>
             </div>
-            <h1 style="margin: 0; font-size: 1.75rem;">⚡ Smart Schedule Generator</h1>
-            <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">
-                Automatic balanced round-robin with multi-day, parallel court, and church service protections.
+            <h1 style="margin: 0; font-size: 1.75rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <span>&#9889; Schedule Generator</span>
+                <span class="badge" style="font-size:0.8rem;">{{ team_count }} Teams</span>
+            </h1>
+            <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.92rem;">
+                Balanced round-robin builder with League Resources venues, holiday skips, and buffer/makeup weeks.
             </p>
         </div>
         <div>
-            <a href="{% url 'schedule_grid' season.id %}" class="btn btn-secondary" style="font-size: 0.85rem;">
-                📊 View Master Grid
+            <a href="{% url 'schedule_grid' season.id %}" class="btn btn-secondary btn-sm">
+                &#128202; View Master Grid
             </a>
-        </div>
-    </div>
-
-    <!-- Quick Presets -->
-    <div class="card" style="margin-bottom: 1.5rem; background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.2);">
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-            <span style="font-weight: 600; font-size: 0.9rem; color: var(--text);">⚡ Quick Presets:</span>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <button type="button" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.35rem 0.65rem;" onclick="applyPreset('evening')">
-                    🌙 Tue/Thu Evening (6:30 & 7:45 PM)
-                </button>
-                <button type="button" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.35rem 0.65rem;" onclick="applyPreset('saturday')">
-                    ☀️ Saturday Morning (9:00, 10:15 & 11:30 AM)
-                </button>
-                <button type="button" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.35rem 0.65rem;" onclick="applyPreset('sunday_afternoon')">
-                    ⛪ Sunday Afternoon (1:30 & 3:00 PM)
-                </button>
-            </div>
         </div>
     </div>
 
@@ -42,9 +27,9 @@
         {% csrf_token %}
 
         {% if form.errors %}
-            <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid #ef4444; border-radius: 8px; padding: 1rem; margin-bottom: 1.5rem; color: #ef4444;">
+            <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid #ef4444; border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1.25rem; color: #ef4444;">
                 <strong>Please fix the errors below:</strong>
-                <ul style="margin: 0.5rem 0 0 1rem;">
+                <ul style="margin: 0.4rem 0 0 1rem;">
                     {% for field, errors in form.errors.items %}
                         {% for error in errors %}
                             <li>{{ field }}: {{ error }}</li>
@@ -54,143 +39,157 @@
             </div>
         {% endif %}
 
-        <!-- Dates & Days -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3 style="margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
-                1. Date & Game Days
+        <!-- 1. Start Date & Game Days -->
+        <div style="margin-bottom: 1.35rem;">
+            <h3 style="margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; margin-bottom: 0.85rem;">
+                1. Start Date &amp; Game Days
             </h3>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
+            <div style="display: grid; grid-template-columns: 220px 1fr; gap: 1rem; align-items: end;">
                 <div>
-                    <label style="display: block; font-weight: 600; margin-bottom: 0.35rem;">
-                        {{ form.start_date.label }}
+                    <label for="id_start_date" style="display: block; font-weight: 600; margin-bottom: 0.3rem; font-size:0.88rem;">
+                        League Start Date
                     </label>
                     {{ form.start_date }}
-                    <small style="display: block; color: var(--text-muted); margin-top: 0.25rem;">
-                        {{ form.start_date.help_text }}
-                    </small>
                 </div>
 
                 <div>
-                    <label style="display: block; font-weight: 600; margin-bottom: 0.35rem;">
-                        {{ form.game_days.label }}
+                    <label style="display: block; font-weight: 600; margin-bottom: 0.3rem; font-size:0.88rem;">
+                        Game Days of the Week
                     </label>
-                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.25rem;">
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.15rem;">
                         {% for choice in form.game_days %}
-                            <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; padding: 0.3rem 0.6rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.9rem;">
-                                {{ choice.tag }} {{ choice.choice_label }}
+                            <label style="display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; padding: 0.35rem 0.6rem; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; white-space: nowrap; margin: 0;">
+                                {{ choice.tag }} <span>{{ choice.choice_label }}</span>
                             </label>
                         {% endfor %}
                     </div>
-                    <small style="display: block; color: var(--text-muted); margin-top: 0.25rem;">
-                        {{ form.game_days.help_text }}
-                    </small>
                 </div>
             </div>
         </div>
 
-        <!-- Times & Venues -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3 style="margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
-                2. Slots & Venues
+        <!-- 2. Time Slots & League Venues -->
+        <div style="margin-bottom: 1.35rem;">
+            <h3 style="margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; margin-bottom: 0.85rem;">
+                2. Time Slots &amp; Venues
             </h3>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
                 <div>
-                    <label style="display: block; font-weight: 600; margin-bottom: 0.35rem;">
-                        {{ form.time_slots.label }}
-                    </label>
-                    {{ form.time_slots }}
-                    <small style="display: block; color: var(--text-muted); margin-top: 0.25rem;">
-                        {{ form.time_slots.help_text }}
-                    </small>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <label style="font-weight: 600; margin: 0; font-size:0.88rem;">Game Start Times</label>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="openScheduleModal('addTimeSlotModal')">+ Add Time</button>
+                    </div>
+                    <input type="hidden" name="time_slots" id="id_time_slots" value="{{ form.time_slots.value|default:'18:30, 19:45' }}">
+                    <div id="timeSlotsBubbles" style="display:flex; flex-wrap:wrap; gap:0.45rem; min-height:38px; padding:0.5rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; align-items:center;"></div>
+                    <small style="display:block; color:var(--text-muted); margin-top:0.25rem;">Click &times; to remove or + Add Time for extra slots.</small>
                 </div>
 
                 <div>
-                    <label style="display: block; font-weight: 600; margin-bottom: 0.35rem;">
-                        {{ form.venues.label }}
-                    </label>
-                    {{ form.venues }}
-                    <small style="display: block; color: var(--text-muted); margin-top: 0.25rem;">
-                        {{ form.venues.help_text }}
-                    </small>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <label style="font-weight: 600; margin: 0; font-size:0.88rem;">Courts / Fields / Venues</label>
+                        <a href="{% url 'manage_league_pools' season.league.id %}" style="font-size:0.78rem; color:var(--accent); text-decoration:none;">League Resources &rarr;</a>
+                    </div>
+                    {% if league_venues %}
+                        <textarea name="venues" id="id_venues" style="display:none;">{{ form.venues.value|default:'' }}</textarea>
+                        <div id="venueChipList" style="display:flex; flex-wrap:wrap; gap:0.45rem; padding:0.5rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+                            {% for v in league_venues %}
+                                <label class="venue-chip" style="display:inline-flex; align-items:center; gap:0.35rem; padding:0.3rem 0.65rem; border-radius:999px; border:1px solid var(--border); background:var(--surface); cursor:pointer; font-size:0.84rem; margin:0; user-select:none;">
+                                    <input type="checkbox" class="venue-toggle-cb" value="{{ v.name }}" onchange="syncVenueSelection()">
+                                    <span>{{ v.name }}</span>
+                                    {% if v.organization %}<span style="color:var(--text-muted); font-size:0.74rem;">({{ v.organization.name }})</span>{% endif %}
+                                </label>
+                            {% endfor %}
+                        </div>
+                        <small style="display:block; color:var(--text-muted); margin-top:0.25rem;">Select one or more league fields to enable parallel time slots.</small>
+                    {% else %}
+                        {{ form.venues }}
+                        <small style="display:block; color:var(--text-muted); margin-top:0.25rem;">
+                            No active fields in League Resources yet &mdash; enter names one per line or <a href="{% url 'manage_league_pools' season.league.id %}">add fields</a>.
+                        </small>
+                    {% endif %}
                 </div>
             </div>
         </div>
 
-        <!-- Church Protections & Blackouts -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3 style="margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
-                3. Church Protections & Blackouts
+        <!-- 3. Holidays & Blackout Dates -->
+        <div style="margin-bottom: 1.35rem;">
+            <h3 style="margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; margin-bottom: 0.85rem;">
+                3. Holidays &amp; Blackout Dates
             </h3>
-            <div style="display: grid; grid-template-columns: 1fr; gap: 0.85rem; margin-top: 1rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
                 <div>
-                    <label style="display: block; font-weight: 600; margin-bottom: 0.35rem;">
-                        {{ form.blackout_dates.label }}
+                    <label style="display:block; font-weight:600; margin-bottom:0.4rem; font-size:0.88rem;">
+                        Auto-Detected Season Holidays (Check to Skip)
                     </label>
-                    {{ form.blackout_dates }}
-                    <small style="display: block; color: var(--text-muted); margin-top: 0.25rem;">
-                        {{ form.blackout_dates.help_text }}
+                    {% if season_holidays %}
+                        <div style="display:flex; flex-wrap:wrap; gap:0.4rem; padding:0.55rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; max-height:140px; overflow-y:auto;">
+                            {% for h in season_holidays %}
+                                <label style="display:inline-flex; align-items:center; gap:0.35rem; padding:0.25rem 0.55rem; border-radius:6px; border:1px solid var(--border); background:var(--surface); cursor:pointer; font-size:0.8rem; margin:0;">
+                                    <input type="checkbox" name="holiday_blackouts" value="{{ h.date }}" checked>
+                                    <span><strong>{{ h.name }}</strong> <span style="color:var(--text-muted);">({{ h.display }})</span></span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div style="padding:0.65rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; font-size:0.84rem; color:var(--text-muted);">
+                            No major US holidays detected within this season window.
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                        <label style="font-weight: 600; margin: 0; font-size:0.88rem;">Custom Blackout Dates</label>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="openScheduleModal('addBlackoutModal')">+ Add Date</button>
+                    </div>
+                    <input type="hidden" name="blackout_dates" id="id_blackout_dates" value="{{ form.blackout_dates.value|default:'' }}">
+                    <div id="blackoutBubbles" style="display:flex; flex-wrap:wrap; gap:0.45rem; min-height:42px; padding:0.5rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; align-items:center;"></div>
+                    <small style="display:block; color:var(--text-muted); margin-top:0.25rem;">Skip church events, revival weeks, or facility closures.</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Options & Buffer / Makeup Weeks -->
+        <div style="margin-bottom: 1.35rem;">
+            <h3 style="margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; margin-bottom: 0.85rem;">
+                4. Options &amp; Buffer Weeks
+            </h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: start;">
+                <div>
+                    <label for="id_buffer_weeks_count" style="display:block; font-weight:600; margin-bottom:0.25rem; font-size:0.88rem;">
+                        &#127783;&#65039; Buffer / Makeup Weeks
+                    </label>
+                    {{ form.buffer_weeks_count }}
+                    <small style="display:block; color:var(--text-muted); margin-top:0.2rem; font-size:0.78rem;">
+                        1 = before playoffs; 2+ = spaced mid-season + before playoffs.
                     </small>
                 </div>
 
-                <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 8px; padding: 0.85rem;">
-                    <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; margin-bottom: 0.6rem;">
-                        {{ form.protect_wednesdays }}
+                <div id="bufferOverrideWrap">
+                    <label for="id_buffer_week_override" style="display:block; font-weight:600; margin-bottom:0.25rem; font-size:0.88rem;">
+                        Override Placement (Optional)
+                    </label>
+                    {{ form.buffer_week_override }}
+                    <small style="display:block; color:var(--text-muted); margin-top:0.2rem; font-size:0.78rem;">
+                        With 1 buffer week, optionally pause after Week # instead.
+                    </small>
+                </div>
+
+                <div style="display:grid; gap:0.6rem; padding-top:0.3rem;">
+                    <label style="display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; margin:0;">
+                        {{ form.double_round_robin }}
                         <div>
-                            <span style="font-weight: 600;">⛪ Protect Wednesday Evenings</span>
-                            <span style="display: block; font-size: 0.85rem; color: var(--text-muted);">
-                                Never schedule games at or after 5:00 PM on Wednesdays (prayer meetings, Bible studies, youth choir).
-                            </span>
+                            <span style="font-weight: 600; font-size:0.88rem;">&#128260; Double Round Robin</span>
+                            <span style="display: block; font-size: 0.78rem; color: var(--text-muted);">Play every opponent twice (home &amp; away).</span>
                         </div>
                     </label>
-
-                    <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-                        {{ form.protect_sunday_mornings }}
+                    <label style="display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; margin:0;">
+                        {{ form.clear_existing_scheduled }}
                         <div>
-                            <span style="font-weight: 600;">🙏 Protect Sunday Mornings</span>
-                            <span style="display: block; font-size: 0.85rem; color: var(--text-muted);">
-                                Never schedule games before 1:00 PM on Sundays (church worship services).
-                            </span>
+                            <span style="font-weight: 600; font-size:0.88rem;">&#129529; Clear Existing Unplayed Games</span>
+                            <span style="display: block; font-size: 0.78rem; color: var(--text-muted);">Replace previously generated unplayed games.</span>
                         </div>
                     </label>
                 </div>
-            </div>
-        </div>
-
-        <!-- League Format & Buffer -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3 style="margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
-                4. Options & Buffer Week
-            </h3>
-            <div style="display: grid; grid-template-columns: 1fr; gap: 0.75rem; margin-top: 1rem;">
-                <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-                    {{ form.add_weather_buffer }}
-                    <div>
-                        <span style="font-weight: 600;">🌧️ Reserve Weather Buffer / Makeup Week</span>
-                        <span style="display: block; font-size: 0.85rem; color: var(--text-muted);">
-                            Keeps a dedicated buffer week between the regular season and playoffs for 1-tap rainout makeups.
-                        </span>
-                    </div>
-                </label>
-
-                <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-                    {{ form.double_round_robin }}
-                    <div>
-                        <span style="font-weight: 600;">🔄 Double Round Robin</span>
-                        <span style="display: block; font-size: 0.85rem; color: var(--text-muted);">
-                            Every team plays each opponent twice (home and away).
-                        </span>
-                    </div>
-                </label>
-
-                <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-                    {{ form.clear_existing_scheduled }}
-                    <div>
-                        <span style="font-weight: 600;">🧹 Clear Existing Unplayed Games</span>
-                        <span style="display: block; font-size: 0.85rem; color: var(--text-muted);">
-                            Replaces previously generated scheduled games that have not been scored yet.
-                        </span>
-                    </div>
-                </label>
             </div>
         </div>
 
@@ -198,55 +197,64 @@
         {{ form.start_datetime }}
         {{ form.location }}
 
-        <div style="display: flex; gap: 0.75rem; justify-content: flex-end; border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+        <div style="display: flex; gap: 0.75rem; justify-content: flex-end; border-top: 1px solid var(--border); padding-top: 1.15rem; flex-wrap: wrap;">
             <a href="{% url 'season_detail' season.id %}" class="btn btn-secondary">Cancel</a>
             <button type="submit" name="action" value="preview" class="btn btn-secondary" style="border-color: var(--accent); color: var(--accent);">
-                👀 Preview Draft Schedule
+                &#128064; Preview Draft Schedule
             </button>
             <button type="submit" name="action" value="generate" class="btn btn-primary" onclick="return confirm('Generate and commit schedule games now?');">
-                ⚡ Save & Publish Schedule
+                &#9889; Save &amp; Publish Schedule
             </button>
         </div>
     </form>
 
     <!-- Preview Table -->
     {% if preview_games is not None %}
-        <div class="card" style="margin-top: 2rem; border: 2px solid var(--accent);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <div class="card" style="margin-top: 1.5rem; border: 2px solid var(--accent);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; flex-wrap:wrap; gap:0.5rem;">
                 <div>
-                    <h2 style="margin: 0; font-size: 1.35rem; color: var(--accent);">
-                        👀 Draft Schedule Preview ({{ preview_games|length }} Matchups)
+                    <h2 style="margin: 0; font-size: 1.25rem; color: var(--accent);">
+                        &#128064; Draft Schedule Preview ({{ preview_games|length }} Matchups)
                     </h2>
-                    <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
-                        This is a simulation. Click "Save & Publish Schedule" above to commit these games.
+                    <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.88rem;">
+                        {% if planned_buffer_summary %}
+                            {% if planned_buffer_summary.pause_after_rounds %}
+                                Mid-season makeup break after Week{{ planned_buffer_summary.pause_after_rounds|length|pluralize }}: {{ planned_buffer_summary.pause_after_rounds|join:", " }}.
+                            {% endif %}
+                            {% if planned_buffer_summary.has_pre_playoff_buffer %}
+                                Dedicated makeup buffer week reserved before playoffs.
+                            {% endif %}
+                        {% else %}
+                            Click &ldquo;Save &amp; Publish Schedule&rdquo; above to commit these games.
+                        {% endif %}
                     </p>
                 </div>
             </div>
 
-            <div style="overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+            <div class="table-wrap">
+                <table>
                     <thead>
-                        <tr style="border-bottom: 2px solid var(--border-color); text-align: left;">
-                            <th style="padding: 0.5rem;">Week</th>
-                            <th style="padding: 0.5rem;">Date & Time</th>
-                            <th style="padding: 0.5rem;">Home Team</th>
-                            <th style="padding: 0.5rem;">Away Team</th>
-                            <th style="padding: 0.5rem;">Venue</th>
+                        <tr>
+                            <th>Week</th>
+                            <th>Date &amp; Time</th>
+                            <th>Home Team</th>
+                            <th>Away Team</th>
+                            <th>Venue</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for g in preview_games %}
-                            <tr style="border-bottom: 1px solid var(--border-color);">
-                                <td style="padding: 0.5rem; font-weight: 600;">Week {{ g.week_number }}</td>
-                                <td style="padding: 0.5rem;">{{ g.date|date:"D, M j, Y @ g:i A" }}</td>
-                                <td style="padding: 0.5rem; font-weight: 600; color: var(--accent);">{{ g.team1.name }}</td>
-                                <td style="padding: 0.5rem; font-weight: 600;">{{ g.team2.name }}</td>
-                                <td style="padding: 0.5rem; color: var(--text-muted);">{{ g.location }}</td>
+                            <tr>
+                                <td style="font-weight: 600;">Week {{ g.week_number }}</td>
+                                <td>{{ g.date|date:"D, M j, Y @ g:i A" }}</td>
+                                <td style="font-weight: 600; color: var(--accent);">{{ g.team1.name }}</td>
+                                <td style="font-weight: 600;">{{ g.team2.name }}</td>
+                                <td style="color: var(--text-muted);">{{ g.location }}</td>
                             </tr>
                         {% empty %}
                             <tr>
-                                <td colspan="5" style="padding: 1.5rem; text-align: center; color: var(--text-muted);">
-                                    No matchups could be planned with current settings. Check team count or dates.
+                                <td colspan="5" style="text-align: center; padding: 1.5rem; color: var(--text-muted);">
+                                    No matchups could be planned with current settings. Check team count, game days, or blackout dates.
                                 </td>
                             </tr>
                         {% endfor %}
@@ -257,39 +265,207 @@
     {% endif %}
 </div>
 
-<script>
-function applyPreset(preset) {
-    const daysInputs = document.querySelectorAll('input[name="game_days"]');
-    const timeSlotsInput = document.querySelector('input[name="time_slots"]');
-    const venuesInput = document.querySelector('textarea[name="venues"]');
-    const wedProtect = document.querySelector('input[name="protect_wednesdays"]');
-    const sunProtect = document.querySelector('input[name="protect_sunday_mornings"]');
+<!-- Modal: Add Time Slot -->
+<dialog id="addTimeSlotModal" class="sched-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:380px; width:92%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h3 style="margin:0;">+ Add Game Time Slot</h3>
+        <button type="button" onclick="closeScheduleModal('addTimeSlotModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <div style="margin-bottom:1rem;">
+        <label for="newTimeInput" style="font-weight:600; display:block; margin-bottom:0.25rem;">Start Time</label>
+        <input type="time" id="newTimeInput" value="18:30">
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeScheduleModal('addTimeSlotModal')">Cancel</button>
+        <button type="button" class="btn btn-accent" onclick="addTimeSlotFromModal()">Add Time</button>
+    </div>
+</dialog>
 
-    if (preset === 'evening') {
-        daysInputs.forEach(cb => {
-            cb.checked = (cb.value === '1' || cb.value === '3'); // Tue, Thu
-        });
-        if (timeSlotsInput) timeSlotsInput.value = "18:30, 19:45";
-        if (venuesInput) venuesInput.value = "Court 1\nCourt 2";
-        if (wedProtect) wedProtect.checked = true;
-        if (sunProtect) sunProtect.checked = true;
-    } else if (preset === 'saturday') {
-        daysInputs.forEach(cb => {
-            cb.checked = (cb.value === '5'); // Saturday
-        });
-        if (timeSlotsInput) timeSlotsInput.value = "09:00, 10:15, 11:30";
-        if (venuesInput) venuesInput.value = "Diamond #1\nDiamond #2";
-        if (wedProtect) wedProtect.checked = true;
-        if (sunProtect) sunProtect.checked = true;
-    } else if (preset === 'sunday_afternoon') {
-        daysInputs.forEach(cb => {
-            cb.checked = (cb.value === '6'); // Sunday
-        });
-        if (timeSlotsInput) timeSlotsInput.value = "13:30, 15:00";
-        if (venuesInput) venuesInput.value = "Main Gym";
-        if (wedProtect) wedProtect.checked = true;
-        if (sunProtect) sunProtect.checked = true;
-    }
+<!-- Modal: Add Blackout Date -->
+<dialog id="addBlackoutModal" class="sched-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:380px; width:92%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h3 style="margin:0;">+ Add Blackout Date</h3>
+        <button type="button" onclick="closeScheduleModal('addBlackoutModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <div style="margin-bottom:1rem;">
+        <label for="newBlackoutInput" style="font-weight:600; display:block; margin-bottom:0.25rem;">Date to Skip</label>
+        <input type="date" id="newBlackoutInput">
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeScheduleModal('addBlackoutModal')">Cancel</button>
+        <button type="button" class="btn btn-accent" onclick="addBlackoutFromModal()">Add Blackout Date</button>
+    </div>
+</dialog>
+
+<script>
+function openScheduleModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
 }
+function closeScheduleModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
+function formatTime12h(hhmm) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec((hhmm || '').trim());
+    if (!m) return hhmm;
+    let h = parseInt(m[1], 10);
+    const min = m[2];
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return h + ':' + min + ' ' + ampm;
+}
+
+function renderTimeSlots() {
+    const input = document.getElementById('id_time_slots');
+    const container = document.getElementById('timeSlotsBubbles');
+    if (!input || !container) return;
+    const raw = input.value.split(',').map(s => s.trim()).filter(Boolean);
+    container.innerHTML = '';
+    if (!raw.length) {
+        const empty = document.createElement('span');
+        empty.style.cssText = 'color:var(--text-muted); font-size:0.84rem;';
+        empty.textContent = 'No time slots selected — click + Add Time.';
+        container.appendChild(empty);
+        return;
+    }
+    raw.forEach((slot, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'badge badge-primary';
+        chip.style.cssText = 'display:inline-flex; align-items:center; gap:0.35rem; padding:0.3rem 0.6rem; font-size:0.84rem;';
+        const txt = document.createElement('span');
+        txt.textContent = formatTime12h(slot);
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.textContent = '×';
+        rm.title = 'Remove time slot';
+        rm.style.cssText = 'background:none; border:none; color:inherit; cursor:pointer; font-size:0.95rem; padding:0; line-height:1;';
+        rm.onclick = function() {
+            raw.splice(idx, 1);
+            input.value = raw.join(', ');
+            renderTimeSlots();
+        };
+        chip.appendChild(txt);
+        chip.appendChild(rm);
+        container.appendChild(chip);
+    });
+}
+
+function addTimeSlotFromModal() {
+    const picker = document.getElementById('newTimeInput');
+    const input = document.getElementById('id_time_slots');
+    const val = (picker && picker.value || '').trim();
+    if (!val || !input) return;
+    const list = input.value.split(',').map(s => s.trim()).filter(Boolean);
+    if (!list.includes(val)) {
+        list.push(val);
+        list.sort();
+        input.value = list.join(', ');
+    }
+    renderTimeSlots();
+    closeScheduleModal('addTimeSlotModal');
+}
+
+function renderBlackoutDates() {
+    const input = document.getElementById('id_blackout_dates');
+    const container = document.getElementById('blackoutBubbles');
+    if (!input || !container) return;
+    const raw = input.value.split(',').map(s => s.trim()).filter(Boolean);
+    container.innerHTML = '';
+    if (!raw.length) {
+        const empty = document.createElement('span');
+        empty.style.cssText = 'color:var(--text-muted); font-size:0.84rem;';
+        empty.textContent = 'None added.';
+        container.appendChild(empty);
+        return;
+    }
+    raw.forEach((d, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'badge badge-warning';
+        chip.style.cssText = 'display:inline-flex; align-items:center; gap:0.35rem; padding:0.3rem 0.6rem; font-size:0.84rem;';
+        const txt = document.createElement('span');
+        txt.textContent = d;
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.textContent = '×';
+        rm.style.cssText = 'background:none; border:none; color:inherit; cursor:pointer; font-size:0.95rem; padding:0; line-height:1;';
+        rm.onclick = function() {
+            raw.splice(idx, 1);
+            input.value = raw.join(', ');
+            renderBlackoutDates();
+        };
+        chip.appendChild(txt);
+        chip.appendChild(rm);
+        container.appendChild(chip);
+    });
+}
+
+function addBlackoutFromModal() {
+    const picker = document.getElementById('newBlackoutInput');
+    const input = document.getElementById('id_blackout_dates');
+    const val = (picker && picker.value || '').trim();
+    if (!val || !input) return;
+    const list = input.value.split(',').map(s => s.trim()).filter(Boolean);
+    if (!list.includes(val)) {
+        list.push(val);
+        list.sort();
+        input.value = list.join(', ');
+    }
+    renderBlackoutDates();
+    closeScheduleModal('addBlackoutModal');
+}
+
+function syncVenueSelection() {
+    const textarea = document.getElementById('id_venues');
+    if (!textarea) return;
+    const selected = [];
+    document.querySelectorAll('.venue-toggle-cb:checked').forEach(cb => selected.push(cb.value));
+    textarea.value = selected.join('\n');
+}
+
+function initVenueChips() {
+    const textarea = document.getElementById('id_venues');
+    const cbs = document.querySelectorAll('.venue-toggle-cb');
+    if (!textarea || !cbs.length) return;
+    const existing = textarea.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    let matched = 0;
+    cbs.forEach(cb => {
+        if (existing.includes(cb.value)) {
+            cb.checked = true;
+            matched++;
+        }
+    });
+    if (matched === 0) {
+        cbs.forEach(cb => { cb.checked = true; });
+    }
+    syncVenueSelection();
+}
+
+function toggleBufferOverrideVisibility() {
+    const countInput = document.getElementById('id_buffer_weeks_count');
+    const wrap = document.getElementById('bufferOverrideWrap');
+    if (!countInput || !wrap) return;
+    const val = parseInt(countInput.value || '0', 10);
+    wrap.style.opacity = val === 1 ? '1' : '0.45';
+    const ov = document.getElementById('id_buffer_week_override');
+    if (ov) ov.disabled = (val !== 1);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    renderTimeSlots();
+    renderBlackoutDates();
+    initVenueChips();
+    toggleBufferOverrideVisibility();
+    const countInput = document.getElementById('id_buffer_weeks_count');
+    if (countInput) countInput.addEventListener('input', toggleBufferOverrideVisibility);
+    document.querySelectorAll('dialog.sched-modal').forEach(dlg => {
+        dlg.addEventListener('click', (e) => {
+            if (e.target === dlg) dlg.close();
+        });
+    });
+});
 </script>
 {% endblock %}

@@ -67,6 +67,12 @@
                     <a href="{% url 'officials_hub' season.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
                         ⚖️ Officials &amp; Budget Hub
                     </a>
+                    <a href="{% url 'manage_disciplinary_hub' league.id %}?season={{ season.id }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#9878;&#65039; Disciplinary Hub
+                    </a>
+                    <a href="{% url 'manage_sportsmanship_dashboard' league.id %}?season={{ season.id }}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#129309; Sportsmanship Dashboard
+                    </a>
                     <button type="button" class="dropdown-item" onclick="openSeasonModal('scheduleGameModal')"
                             style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
                         + Schedule Game
@@ -171,13 +177,13 @@
                         <td style="white-space:nowrap;">
                             <form method="post" action="{% url 'toggle_team_dues' row.team.id %}" style="margin:0; display:inline;">
                                 {% csrf_token %}
-                                {% if row.team.dues_paid %}
-                                    <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-size:0.75rem; padding:0.15rem 0.45rem;" title="Click to mark unpaid">
-                                        ✓ Paid
+                                {% if row.all_players_paid %}
+                                    <button type="submit" class="btn btn-sm" style="background:#ecfdf5; border:1px solid #10b981; color:#059669; font-size:0.75rem; padding:0.15rem 0.45rem;" title="All players paid — click to mark team unpaid">
+                                        &#10003; Paid
                                     </button>
                                 {% else %}
-                                    <button type="submit" class="btn btn-sm" style="background:#fffbeb; border:1px solid #f59e0b; color:#b45309; font-size:0.75rem; padding:0.15rem 0.45rem;" title="Click to mark paid (${{ season.registration_fee }})">
-                                        $ Due
+                                    <button type="submit" class="btn btn-sm" style="background:#fffbeb; border:1px solid #f59e0b; color:#b45309; font-size:0.75rem; padding:0.15rem 0.45rem;" title="Click to mark all rostered players paid (${{ season.registration_fee }})">
+                                        $ Due{% if row.roster_count > 0 %} ({{ row.paid_count }}/{{ row.roster_count }}){% endif %}
                                     </button>
                                 {% endif %}
                             </form>
@@ -205,14 +211,14 @@
                             <th>Date</th>
                             <th>Matchup</th>
                             <th>Status / Score</th>
-                            <th></th>
+                            <th data-no-sort style="text-align:right;"></th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for g in regular_games %}
                         <tr>
                             <td>W{{ g.week_number }}</td>
-                            <td>{{ g.date|date:"M d, g:i A" }}</td>
+                            <td style="white-space:nowrap;">{{ g.date|date:"M d, g:i A" }}</td>
                             <td>
                                 <a href="{% url 'team_detail' g.team1.id %}">{{ g.team1.name }}</a> vs
                                 <a href="{% url 'team_detail' g.team2.id %}">{{ g.team2.name }}</a>
@@ -220,17 +226,21 @@
                             <td>
                                 {% if g.status == 'completed' %}
                                     <span class="badge badge-success">Final: {{ g.team1_score }} - {{ g.team2_score }}</span>
+                                {% elif g.status == 'in_progress' %}
+                                    <span class="badge badge-accent">Live</span>
                                 {% elif g.status == 'postponed' %}
                                     <span class="badge badge-danger">Rainout / Postponed</span>
                                 {% else %}
                                     <span class="badge">{{ g.get_status_display }}</span>
                                 {% endif %}
                             </td>
-                            <td>
-                                <a href="{% url 'game_detail' g.id %}" class="btn btn-sm btn-secondary">Box Score</a>
-                                <a href="{% url 'gamecast' g.id %}" class="btn btn-sm">GameCast</a>
-                                {% if user.can_record_scores %}
-                                    <a href="{% url 'dugout_console' g.id %}" class="btn btn-sm btn-accent">Dugout Console</a>
+                            <td style="text-align:right; white-space:nowrap;">
+                                {% if g.status == 'completed' %}
+                                    <a href="{% url 'game_detail' g.id %}" class="btn btn-sm btn-secondary">Box Score</a>
+                                {% elif g.status == 'in_progress' %}
+                                    <a href="{% url 'gamecast' g.id %}" class="btn btn-sm btn-accent">&#128308; GameCast</a>
+                                {% else %}
+                                    <a href="{% url 'game_detail' g.id %}" class="btn btn-sm btn-secondary">Details</a>
                                 {% endif %}
                             </td>
                         </tr>
@@ -245,58 +255,102 @@
 
     {% if user.can_manage_teams %}
     <div class="card">
-        <h2>Player Registrations &amp; Free Agents ({{ registrations.count }})</h2>
-        {% if registrations %}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <h2 style="margin:0;">Player Registrations</h2>
+                <span class="badge {% if action_needed_count > 0 %}badge-warning{% else %}badge-success{% endif %}" style="font-size:0.78rem;">
+                    {{ action_needed_count }} Action Needed
+                </span>
+            </div>
+            {% if total_registrations_count > action_needed_count %}
+                <button type="button" id="toggleAllRegsBtn" class="btn btn-sm btn-secondary"
+                        data-total="{{ total_registrations_count }}"
+                        onclick="toggleAllRegistrations()">
+                    Show All ({{ total_registrations_count }})
+                </button>
+            {% endif %}
+        </div>
+        {% if registration_rows %}
             <div class="table-wrap">
                 <table>
                     <thead>
                         <tr>
                             <th>Player</th>
-                            <th>Request</th>
-                            {% if user.can_manage_teams %}
-                                <th>Waiver / Dues</th>
-                                <th>Manage</th>
-                            {% endif %}
+                            <th>Team</th>
+                            <th>Action Needed</th>
+                            <th data-no-sort style="text-align:right;"></th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {% for reg in registrations %}
-                        <tr>
-                            <td>
-                                <a href="{% url 'player_detail' reg.player.id %}"><strong>{{ reg.player.display_name }}</strong></a>
-                                {% if reg.skill_level %}<span class="badge" style="font-size:0.7rem; margin-left:0.25rem;">{{ reg.get_skill_level_display }}</span>{% endif %}
-                                {% if reg.preferred_positions %}<div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.15rem;">Positions: {{ reg.preferred_positions }}</div>{% endif %}
-                                {% if reg.notes %}<div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.1rem;">{{ reg.notes }}</div>{% endif %}
+                    <tbody id="seasonRegistrationsTbody">
+                        {% if action_needed_count == 0 %}
+                        <tr id="allClearRegistrationsRow">
+                            <td colspan="4" style="text-align:center; padding:1.15rem; color:var(--text-muted);">
+                                &#10003; All {{ total_registrations_count }} registered player{{ total_registrations_count|pluralize }} are rostered, signed, and paid!
                             </td>
+                        </tr>
+                        {% endif %}
+                        {% for row in registration_rows %}
+                        <tr class="reg-triage-row" data-needs-action="{% if row.needs_action %}1{% else %}0{% endif %}"{% if not row.needs_action %} style="display:none;"{% endif %}>
                             <td>
-                                {% if reg.is_free_agent %}
-                                    <span class="badge badge-warning">Free Agent</span>
-                                {% elif reg.preferred_team %}
-                                    {{ reg.preferred_team.name }}
+                                <a href="{% url 'player_detail' row.reg.player.id %}"><strong>{{ row.reg.player.display_name }}</strong></a>
+                                {% if row.reg.skill_level %}
+                                    <span class="badge" style="font-size:0.7rem; margin-left:0.25rem;">{{ row.reg.get_skill_level_display }}</span>
                                 {% endif %}
-                                <span class="badge">{{ reg.get_status_display }}</span>
                             </td>
-                            {% if user.can_manage_teams %}
                             <td>
-                                {% if reg.waiver_agreed %}<span class="badge badge-success">Waiver OK</span>{% else %}<span class="badge badge-warning">No Waiver</span>{% endif %}
-                                {% if reg.dues_paid %}<span class="badge badge-success">Paid</span>{% else %}<span class="badge badge-danger">Unpaid</span>{% endif %}
+                                {% if row.assigned_team %}
+                                    <a href="{% url 'team_detail' row.assigned_team.id %}">{{ row.assigned_team.name }}</a>
+                                {% else %}
+                                    <span class="badge badge-warning">Unassigned</span>
+                                    <div style="font-size:0.76rem; color:var(--text-muted); margin-top:0.15rem;">
+                                        {% if row.reg.preferred_team %}
+                                            Pref: {{ row.reg.preferred_team.name }}
+                                        {% else %}
+                                            Free Agent
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
                             </td>
-                            {% endif %}
-                            {% if user.can_manage_teams %}
                             <td>
-                                <form method="post" action="{% url 'assign_registration' reg.id %}" style="display:flex; gap:0.25rem; align-items:center;">
-                                    {% csrf_token %}
-                                    <select name="team_id" style="width:auto; padding:0.25rem;">
-                                        <option value="">Assign team...</option>
-                                        {% for st in standings %}
-                                             <option value="{{ st.team.id }}" {% if reg.preferred_team_id == st.team.id %}selected{% endif %}>{{ st.team.name }}</option>
-                                        {% endfor %}
-                                    </select>
-                                    <button type="submit" name="action" value="approve" class="btn btn-sm">Roster</button>
-                                    <button type="submit" name="action" value="toggle_dues" class="btn btn-sm btn-secondary">Dues</button>
-                                </form>
+                                {% if row.needs_action %}
+                                    <div style="display:flex; flex-wrap:wrap; gap:0.25rem;">
+                                        {% if row.needs_team %}<span class="badge badge-warning">No Team</span>{% endif %}
+                                        {% if row.needs_waiver %}<span class="badge badge-warning">No Waiver</span>{% endif %}
+                                        {% if row.needs_dues %}<span class="badge badge-danger">Unpaid Dues</span>{% endif %}
+                                    </div>
+                                {% else %}
+                                    <span class="badge badge-success">&#10003; Ready</span>
+                                {% endif %}
                             </td>
-                            {% endif %}
+                            <td style="text-align:right; position:relative;">
+                                <details class="org-kebab-menu" style="position:relative; display:inline-block; text-align:left;">
+                                    <summary aria-label="Player actions" title="Manage {{ row.reg.player.display_name }}"
+                                             style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                        &#8942;
+                                    </summary>
+                                    <div style="position:absolute; right:0; top:100%; z-index:30; min-width:185px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                        <button type="button" class="dropdown-item"
+                                                data-assign-url="{% url 'assign_registration' row.reg.id %}"
+                                                data-player-name="{{ row.reg.player.display_name }}"
+                                                data-team-id="{% if row.assigned_team %}{{ row.assigned_team.id }}{% elif row.reg.preferred_team_id %}{{ row.reg.preferred_team_id }}{% endif %}"
+                                                data-skill="{% if row.reg.skill_level %}{{ row.reg.get_skill_level_display }}{% endif %}"
+                                                data-positions="{{ row.reg.preferred_positions }}"
+                                                data-notes="{{ row.reg.notes }}"
+                                                onclick="openAssignTeamModal(this)"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                            {% if row.assigned_team %}Change Team{% else %}Assign Team{% endif %}
+                                        </button>
+                                        <form method="post" action="{% url 'assign_registration' row.reg.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="toggle_dues">
+                                            <button type="submit" class="dropdown-item"
+                                                    style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                                {% if row.reg.dues_paid %}Mark Dues Unpaid{% else %}Mark Dues Paid{% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </details>
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -526,6 +580,37 @@
     </form>
 </dialog>
 {% endif %}
+
+{% if user.can_manage_teams %}
+<!-- Modal: Assign / Change Team for Player Registration -->
+<dialog id="assignPlayerTeamModal" class="season-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:480px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Assign Team &mdash; <span id="apPlayerName"></span></h2>
+        <button type="button" onclick="closeSeasonModal('assignPlayerTeamModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <div id="apPlayerMeta" style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem; display:grid; gap:0.25rem;"></div>
+    <form id="assignPlayerTeamForm" method="post" action="">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="approve">
+        <div style="margin-bottom:1rem;">
+            <label for="ap_team_id" style="font-weight:600; display:block; margin-bottom:0.25rem;">Team *</label>
+            <select id="ap_team_id" name="team_id" required>
+                <option value="">-- Select Team --</option>
+                {% for team in open_teams %}
+                    <option value="{{ team.id }}">{{ team.name }} ({{ team.players.count }}/{{ season.max_roster_size }})</option>
+                {% empty %}
+                    <option value="" disabled>All teams are currently full</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeSeasonModal('assignPlayerTeamModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Save Roster Assignment</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
@@ -543,6 +628,45 @@ function openSeasonModal(id) {
 function closeSeasonModal(id) {
     const dlg = document.getElementById(id);
     if (dlg && dlg.open) dlg.close();
+}
+
+function openAssignTeamModal(btn) {
+    const form = document.getElementById('assignPlayerTeamForm');
+    if (form) form.action = btn.dataset.assignUrl || '';
+    document.getElementById('apPlayerName').textContent = btn.dataset.playerName || '';
+    document.getElementById('ap_team_id').value = btn.dataset.teamId || '';
+    const metaEl = document.getElementById('apPlayerMeta');
+    metaEl.innerHTML = '';
+    const items = [
+        ['Skill', btn.dataset.skill],
+        ['Positions', btn.dataset.positions],
+        ['Notes', btn.dataset.notes]
+    ].filter(pair => Boolean(pair[1]));
+    items.forEach(([label, val]) => {
+        const div = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = label + ': ';
+        div.appendChild(strong);
+        div.appendChild(document.createTextNode(val));
+        metaEl.appendChild(div);
+    });
+    metaEl.style.display = items.length ? 'grid' : 'none';
+    openSeasonModal('assignPlayerTeamModal');
+}
+
+function toggleAllRegistrations() {
+    const btn = document.getElementById('toggleAllRegsBtn');
+    const showingAll = btn.dataset.showingAll === '1';
+    const nextShowingAll = !showingAll;
+    btn.dataset.showingAll = nextShowingAll ? '1' : '0';
+    btn.textContent = nextShowingAll ? 'Action Needed Only' : ('Show All (' + btn.dataset.total + ')');
+    document.querySelectorAll('.reg-triage-row[data-needs-action="0"]').forEach(function(row) {
+        row.style.display = nextShowingAll ? '' : 'none';
+    });
+    const allClear = document.getElementById('allClearRegistrationsRow');
+    if (allClear) {
+        allClear.style.display = nextShowingAll ? 'none' : '';
+    }
 }
 
 document.addEventListener('click', function(e) {
