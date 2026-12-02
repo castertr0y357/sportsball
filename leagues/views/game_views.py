@@ -46,6 +46,7 @@ def _build_team_lineup_panel(game: Game, team: Team, league_obj) -> dict[str, An
 
     rsvps = {r.player_id: r for r in game.rsvps.filter(player__in=team.players.all())}
     spot_counter = 0
+    active_player_count = 0
     for e in deduped:
         if e.player_id is None:
             e.rsvp = None
@@ -64,15 +65,21 @@ def _build_team_lineup_panel(game: Game, team: Team, league_obj) -> dict[str, An
         if e.is_present and e.is_eligible and e.rsvp_response != 'no':
             spot_counter += 1
             e.effective_spot = spot_counter
+            if e.player_id is not None and not e.is_automatic_out:
+                active_player_count += 1
         else:
             e.effective_spot = None
 
+    min_players = league_obj.min_players_to_play if (league_obj and league_obj.min_players_to_play) else 8
     return {
         'team': team,
         'entries': deduped,
         'rsvp_summary': game.get_team_rsvp_summary(team),
         'has_saved_default': bool(team.default_lineup and team.default_lineup.get('entries')),
         'active_count': spot_counter,
+        'active_player_count': active_player_count,
+        'min_players': min_players,
+        'below_min_players': active_player_count < min_players,
     }
 
 
@@ -326,6 +333,7 @@ class GameRSVPView(LoginRequiredMixin, View):
             if entry:
                 entry.is_present = (response_val != 'no')
                 entry.save(update_fields=['is_present'])
+            game.sync_shorthanded_automatic_outs()
 
         team_summary = game.get_team_rsvp_summary(team) if team else {}
         return JsonResponse({
@@ -333,6 +341,8 @@ class GameRSVPView(LoginRequiredMixin, View):
             'response': response_val,
             'response_display': rsvp.get_response_display(),
             'team_summary': team_summary,
+            'team_id': team.id if team else None,
+            'player_id': user.id,
         })
 
 

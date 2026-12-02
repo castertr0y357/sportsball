@@ -11,8 +11,8 @@ from django.db.models import Q
 from django.utils import timezone
 from core.models import Church
 from users.models import CustomUser
-from leagues.models import League, Season, Team, SeasonRegistration, Game
-from stats.models import StatCategory, SPORT_DEFAULT_CATEGORIES
+from leagues.models import League, Season, Team, SeasonRegistration, Game, GameRSVP
+from stats.models import StatCategory, PlayerGameStat, SPORT_DEFAULT_CATEGORIES
 
 
 def _generate_demo_walkup_wav(freqs=(261.63, 329.63, 392.00, 523.25), duration_sec=6) -> bytes:
@@ -166,37 +166,43 @@ class Command(BaseCommand):
             name="Spring/Summer Church Softball",
             defaults={
                 'sport': 'softball',
+                'min_players_to_play': 8,
                 'description': "Slow-pitch co-ed softball league played at Heritage Park ballfields with walk-up music and live GameCast.",
                 'rules': "1. 7 innings or 60-minute time limit.\n2. 10 defensive players (min 8 to play).\n3. ASA/USA approved bats only.",
                 'admin': commish_softball,
             }
         )
         softball_league.admin = commish_softball
-        softball_league.save(update_fields=['admin'])
+        softball_league.min_players_to_play = 8
+        softball_league.save(update_fields=['admin', 'min_players_to_play'])
 
         bball_league, _ = League.objects.get_or_create(
             name="Men's & Co-Ed Fellowship Basketball",
             defaults={
                 'sport': 'basketball',
+                'min_players_to_play': 5,
                 'description': "5-on-5 full-court church basketball league with pre-game prayer and halftime devotionals.",
                 'rules': "1. Two 20-minute running halves.\n2. Pre-game prayer at center court.\n3. Zero tolerance for technical fouls.",
                 'admin': commish_basketball,
             }
         )
         bball_league.admin = commish_basketball
-        bball_league.save(update_fields=['admin'])
+        bball_league.min_players_to_play = 5
+        bball_league.save(update_fields=['admin', 'min_players_to_play'])
 
         football_league, _ = League.objects.get_or_create(
             name="Autumn Fellowship Flag Football",
             defaults={
                 'sport': 'flag_football',
+                'min_players_to_play': 7,
                 'description': "7-on-7 non-contact co-ed flag football league emphasizing Christian sportsmanship and family fun.",
                 'rules': "1. Two 25-minute halves.\n2. Screen blocking only, no intentional contact.\n3. Pre-game huddle prayer.",
                 'admin': commish_football,
             }
         )
         football_league.admin = commish_football
-        football_league.save(update_fields=['admin'])
+        football_league.min_players_to_play = 7
+        football_league.save(update_fields=['admin', 'min_players_to_play'])
 
         # 5. Seasons & Clean Demo State
         today = date.today()
@@ -695,6 +701,107 @@ class Command(BaseCommand):
                 week_number=1,
             )
 
+        # Helper to seed completed mock games with realistic team/player box score stats
+        def _seed_completed_game_stats(game_obj, stat_rows):
+            game_obj.ensure_lineups_initialized()
+            for team_obj, player_idx, stats_dict in stat_rows:
+                players_list = list(team_obj.players.order_by('id'))
+                if player_idx >= len(players_list):
+                    continue
+                p_obj = players_list[player_idx]
+                for cat, val in stats_dict.items():
+                    PlayerGameStat.objects.update_or_create(
+                        player=p_obj,
+                        game=game_obj,
+                        category=cat,
+                        defaults={'team': team_obj, 'value': val},
+                    )
+
+        # Completed Softball Games + Stats (idempotent)
+        if not softball_season.games.filter(status='completed').exists():
+            sb_done_1 = Game.objects.create(
+                season=softball_season,
+                team1=sb_grace,
+                team2=sb_overcomers,
+                date=now - timedelta(days=7, hours=2),
+                location="Heritage Park - Diamond #1",
+                status='completed',
+                score_confirmed=True,
+                game_type='regular',
+                week_number=1,
+                team1_score=11,
+                team2_score=7,
+                team1_hits=14,
+                team2_hits=10,
+                notes="Season opener slugfest at Heritage Park.",
+            )
+            _seed_completed_game_stats(sb_done_1, [
+                (sb_grace, 0, {'Hits': 3, 'Runs Scored': 3, 'Runs Batted In': 4, 'Home Runs': 1}),
+                (sb_grace, 1, {'Hits': 2, 'Runs Scored': 2, 'Runs Batted In': 2}),
+                (sb_grace, 2, {'Hits': 3, 'Runs Scored': 2, 'Runs Batted In': 3}),
+                (sb_grace, 3, {'Hits': 2, 'Runs Scored': 1, 'Runs Batted In': 1}),
+                (sb_overcomers, 0, {'Hits': 3, 'Runs Scored': 2, 'Runs Batted In': 3, 'Home Runs': 1}),
+                (sb_overcomers, 1, {'Hits': 2, 'Runs Scored': 2, 'Runs Batted In': 2}),
+                (sb_overcomers, 2, {'Hits': 2, 'Runs Scored': 1, 'Runs Batted In': 1}),
+            ])
+
+            sb_done_2 = Game.objects.create(
+                season=softball_season,
+                team1=sb_calvary,
+                team2=sb_lions,
+                date=now - timedelta(days=5, hours=2),
+                location="Heritage Park - Diamond #2",
+                status='completed',
+                score_confirmed=True,
+                game_type='regular',
+                week_number=1,
+                team1_score=9,
+                team2_score=6,
+                team1_hits=11,
+                team2_hits=8,
+                notes="Calvary Baptist fellowship rivalry opener.",
+            )
+            _seed_completed_game_stats(sb_done_2, [
+                (sb_calvary, 0, {'Hits': 3, 'Runs Scored': 2, 'Runs Batted In': 3}),
+                (sb_calvary, 1, {'Hits': 2, 'Runs Scored': 2, 'Runs Batted In': 2, 'Home Runs': 1}),
+                (sb_calvary, 2, {'Hits': 2, 'Runs Scored': 1, 'Runs Batted In': 2}),
+                (sb_lions, 0, {'Hits': 2, 'Runs Scored': 2, 'Runs Batted In': 2}),
+                (sb_lions, 1, {'Hits': 2, 'Runs Scored': 1, 'Runs Batted In': 2}),
+            ])
+
+            sb_done_3 = Game.objects.create(
+                season=softball_season,
+                team1=sb_glory,
+                team2=sb_fire,
+                date=now - timedelta(days=3, hours=2),
+                location="Heritage Park - Diamond #1",
+                status='completed',
+                score_confirmed=True,
+                game_type='regular',
+                week_number=2,
+                team1_score=8,
+                team2_score=10,
+                team1_hits=10,
+                team2_hits=13,
+                notes="Station 7 rallies in the 7th inning for the win.",
+            )
+            _seed_completed_game_stats(sb_done_3, [
+                (sb_fire, 0, {'Hits': 3, 'Runs Scored': 3, 'Runs Batted In': 4, 'Home Runs': 1}),
+                (sb_fire, 1, {'Hits': 3, 'Runs Scored': 2, 'Runs Batted In': 3}),
+                (sb_glory, 0, {'Hits': 3, 'Runs Scored': 2, 'Runs Batted In': 2}),
+                (sb_glory, 1, {'Hits': 2, 'Runs Scored': 2, 'Runs Batted In': 3}),
+            ])
+
+        # Seed realistic RSVPs on live/scheduled softball games
+        for g in softball_season.games.filter(status__in=['in_progress', 'scheduled'])[:3]:
+            g.ensure_lineups_initialized()
+            for t in (g.team1, g.team2):
+                for idx, p in enumerate(t.players.order_by('id')):
+                    if GameRSVP.objects.filter(game=g, player=p).exists():
+                        continue
+                    resp = 'yes' if idx < 10 else ('no' if idx < 12 else 'maybe')
+                    GameRSVP.objects.create(game=g, player=p, response=resp)
+
         # Basketball Games
         if not bball_season.games.exists():
             Game.objects.create(
@@ -705,7 +812,7 @@ class Command(BaseCommand):
                 location="Redeemer Family Life Center",
                 status='scheduled',
                 game_type='regular',
-                week_number=1,
+                week_number=2,
             )
             Game.objects.create(
                 season=bball_season,
@@ -715,8 +822,31 @@ class Command(BaseCommand):
                 location="Redeemer Family Life Center",
                 status='scheduled',
                 game_type='regular',
-                week_number=1,
+                week_number=2,
             )
+
+        if not bball_season.games.filter(status='completed').exists():
+            bb_done = Game.objects.create(
+                season=bball_season,
+                team1=teams_map['redeemer_royals'],
+                team2=teams_map['redeemer_covenant'],
+                date=now - timedelta(days=4, hours=2),
+                location="Redeemer Family Life Center",
+                status='completed',
+                score_confirmed=True,
+                game_type='regular',
+                week_number=1,
+                team1_score=64,
+                team2_score=58,
+                notes="High-energy opening night victory for Redeemer Royals.",
+            )
+            _seed_completed_game_stats(bb_done, [
+                (teams_map['redeemer_royals'], 0, {'Points': 22, 'Assists': 6, 'Rebounds': 4}),
+                (teams_map['redeemer_royals'], 1, {'Points': 16, 'Rebounds': 9, 'Steals': 3}),
+                (teams_map['redeemer_royals'], 2, {'Points': 12, 'Assists': 4}),
+                (teams_map['redeemer_covenant'], 0, {'Points': 19, 'Assists': 5, 'Rebounds': 5}),
+                (teams_map['redeemer_covenant'], 1, {'Points': 14, 'Rebounds': 8}),
+            ])
 
         # Flag Football Games
         if not football_season.games.exists():
@@ -728,7 +858,7 @@ class Command(BaseCommand):
                 location="Riverfront Park - Field A",
                 status='scheduled',
                 game_type='regular',
-                week_number=1,
+                week_number=2,
             )
             Game.objects.create(
                 season=football_season,
@@ -738,7 +868,53 @@ class Command(BaseCommand):
                 location="Riverfront Park - Field B",
                 status='scheduled',
                 game_type='regular',
+                week_number=2,
+            )
+
+        if not football_season.games.filter(status='completed').exists():
+            fb_done = Game.objects.create(
+                season=football_season,
+                team1=teams_map['hope_warriors'],
+                team2=teams_map['hope_defenders'],
+                date=now - timedelta(days=6, hours=2),
+                location="Riverfront Park - Field A",
+                status='completed',
+                score_confirmed=True,
+                game_type='regular',
                 week_number=1,
+                team1_score=28,
+                team2_score=21,
+                notes="Hope Warriors win shootout in final minute.",
+            )
+            _seed_completed_game_stats(fb_done, [
+                (teams_map['hope_warriors'], 0, {'Passing TDs': 4, 'Touchdowns': 1}),
+                (teams_map['hope_warriors'], 1, {'Receptions': 7, 'Receiving TDs': 2}),
+                (teams_map['hope_defenders'], 0, {'Passing TDs': 3}),
+                (teams_map['hope_defenders'], 1, {'Flag Pulls': 6, 'Interceptions': 1}),
+            ])
+
+        # Seed a few Free Agents / pending action registrations for Softball
+        free_agents_spec = [
+            ("fa_jordan", "fa.jordan@sportsball.local", "Jordan", "Mills", grace, True, False),
+            ("fa_taylor", "fa.taylor@sportsball.local", "Taylor", "Grant", calvary, False, False),
+            ("fa_devon", "fa.devon@sportsball.local", "Devon", "Price", hope, True, True),
+        ]
+        for uname, email, fn, ln, ch, waiver_ok, dues_ok in free_agents_spec:
+            fa_user = _get_or_create_user(uname, email, fn, ln, "player", ch, False, False)
+            fa_user.waiver_signed = waiver_ok
+            fa_user.is_free_agent = True
+            fa_user.save(update_fields=['waiver_signed', 'is_free_agent'])
+            SeasonRegistration.objects.get_or_create(
+                season=softball_season,
+                player=fa_user,
+                defaults={
+                    'is_free_agent': True,
+                    'status': 'pending',
+                    'waiver_agreed': waiver_ok,
+                    'dues_paid': dues_ok,
+                    'skill_level': 'intermediate',
+                    'preferred_positions': 'OF, 2B',
+                },
             )
 
         # 8. Seed Voice Packs & Soundboard Effects

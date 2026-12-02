@@ -13,10 +13,11 @@ from users.models import CustomUser
 class LeagueForm(forms.ModelForm):
     class Meta:
         model = League
-        fields = ['name', 'sport', 'gender_division', 'admin', 'description', 'rules', 'discord_webhook_url']
+        fields = ['name', 'sport', 'gender_division', 'min_players_to_play', 'admin', 'description', 'rules', 'discord_webhook_url']
         labels = {
             'admin': 'League Commissioner',
             'gender_division': 'Division',
+            'min_players_to_play': 'Minimum Players to Play',
         }
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
@@ -32,12 +33,19 @@ class LeagueForm(forms.ModelForm):
         )
         if self.instance and getattr(self.instance, 'admin_id', None):
             q_filter = q_filter | Q(id=self.instance.admin_id)
+        self.fields['min_players_to_play'].required = False
         self.fields['admin'].queryset = (
             CustomUser.objects
             .filter(q_filter)
             .distinct()
             .order_by('first_name', 'last_name', 'username')
         )
+
+    def clean_min_players_to_play(self):
+        value = self.cleaned_data.get('min_players_to_play')
+        if value is None:
+            return getattr(self.instance, 'min_players_to_play', None) or 8
+        return value
 
 
 class SeasonForm(forms.ModelForm):

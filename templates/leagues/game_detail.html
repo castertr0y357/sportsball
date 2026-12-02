@@ -476,10 +476,24 @@
     </div>
     <form method="post" action="{% url 'record_game_score' game.id %}">
         {% csrf_token %}
-        {{ score_form.as_p }}
+        <input type="hidden" name="status" value="completed">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem; margin-bottom:0.85rem;">
+            <div>
+                <label for="{{ score_form.team1_score.id_for_label }}" style="font-weight:700; display:block; margin-bottom:0.25rem;">{{ game.team1.name }} Score</label>
+                {{ score_form.team1_score }}
+            </div>
+            <div>
+                <label for="{{ score_form.team2_score.id_for_label }}" style="font-weight:700; display:block; margin-bottom:0.25rem;">{{ game.team2.name }} Score</label>
+                {{ score_form.team2_score }}
+            </div>
+        </div>
+        <div style="margin-bottom:0.85rem;">
+            <label for="{{ score_form.notes.id_for_label }}" style="font-weight:700; display:block; margin-bottom:0.25rem;">Notes (Optional)</label>
+            {{ score_form.notes }}
+        </div>
         <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
             <button type="button" class="btn btn-secondary" onclick="closeGameModal('recordScoreModal')">Cancel</button>
-            <button type="submit" class="btn btn-primary">Save Score &amp; Status</button>
+            <button type="submit" class="btn btn-primary">Save Score</button>
         </div>
     </form>
 </dialog>
@@ -689,11 +703,97 @@ function submitGameRsvp(responseVal) {
                 if (responseVal === 'no') btns[1].classList.add('btn-accent');
                 if (responseVal === 'maybe') btns[2].classList.add('btn-accent');
             }
+            updateInlineLineupFromRsvp(data);
         } else if (msg) {
             msg.innerText = data.error || 'Failed';
         }
     })
     .catch(() => { if (msg) msg.innerText = 'Error saving'; });
+}
+
+function updateInlineLineupFromRsvp(data) {
+    if (!data || !data.team_id || !data.player_id) return;
+    const wrapper = document.querySelector('.inline-lineup-wrapper[data-team-id="' + data.team_id + '"]');
+    if (!wrapper) return;
+
+    if (data.team_summary) {
+        ['yes', 'no', 'maybe', 'pending'].forEach(key => {
+            const countEl = wrapper.querySelector('[data-rsvp-count="' + key + '"]');
+            if (countEl && data.team_summary[key] !== undefined) {
+                countEl.textContent = data.team_summary[key];
+            }
+            const pill = wrapper.querySelector('[data-rsvp-pill="' + key + '"]');
+            if (pill && data.team_summary[key] !== undefined) {
+                pill.style.display = data.team_summary[key] > 0 ? '' : 'none';
+            }
+        });
+    }
+
+    const row = wrapper.querySelector('tr.lineup-draggable-row[data-player-id="' + data.player_id + '"]');
+    if (row) {
+        const resp = data.response;
+        const isEligible = row.dataset.isEligible === '1';
+        const isPresent = isEligible && resp !== 'no';
+        row.dataset.rsvpResponse = resp;
+        row.dataset.isPresent = isPresent ? '1' : '0';
+        row.classList.toggle('lineup-absent-row', !isPresent);
+
+        const rsvpBadge = row.querySelector('.lineup-rsvp-badge');
+        if (rsvpBadge) {
+            rsvpBadge.className = 'badge lineup-rsvp-badge';
+            rsvpBadge.style.opacity = '1';
+            if (resp === 'yes') {
+                rsvpBadge.classList.add('badge-success');
+                rsvpBadge.textContent = '✓ In';
+            } else if (resp === 'no') {
+                rsvpBadge.classList.add('badge-danger');
+                rsvpBadge.textContent = '× Out';
+            } else if (resp === 'maybe') {
+                rsvpBadge.classList.add('badge-warning');
+                rsvpBadge.textContent = '? Maybe';
+            }
+        }
+        const rsvpSel = row.querySelector('.lineup-rsvp-select');
+        if (rsvpSel) rsvpSel.value = resp;
+        const presentCb = row.querySelector('.lineup-present-cb');
+        if (presentCb) presentCb.checked = isPresent;
+
+        const statusBadge = row.querySelector('.lineup-status-badge');
+        if (statusBadge && isEligible) {
+            statusBadge.className = 'badge lineup-status-badge';
+            if (isPresent) {
+                statusBadge.classList.add('badge-success');
+                statusBadge.textContent = 'Playing';
+            } else {
+                statusBadge.textContent = 'Bench / Out';
+            }
+        }
+    }
+
+    // Recompute compact spots & minimum-players warning banner
+    let spot = 0;
+    let activePlayers = 0;
+    wrapper.querySelectorAll('tr.lineup-draggable-row').forEach(tr => {
+        const spotEl = tr.querySelector('.lineup-spot-display');
+        const active = (tr.dataset.isEligible === '1') && (tr.dataset.isPresent === '1') && (tr.dataset.rsvpResponse !== 'no');
+        if (active) {
+            spot += 1;
+            if (tr.dataset.autoOut !== '1') activePlayers += 1;
+            if (spotEl) {
+                spotEl.innerHTML = '<strong>#' + spot + '</strong>';
+            }
+        } else if (spotEl) {
+            spotEl.innerHTML = '<span class="badge" style="opacity:0.65;">OUT</span>';
+        }
+    });
+
+    const minPlayers = parseInt(wrapper.dataset.minPlayers || '8', 10);
+    const minBanner = document.getElementById('belowMinBanner_' + data.team_id);
+    if (minBanner) {
+        minBanner.style.display = (activePlayers < minPlayers) ? '' : 'none';
+        const valEl = minBanner.querySelector('.active-player-count-val');
+        if (valEl) valEl.textContent = activePlayers;
+    }
 }
 
 function shareGameLink() {

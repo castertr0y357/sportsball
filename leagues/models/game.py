@@ -242,13 +242,18 @@ class Game(models.Model):
 
         t1_present = self.lineup_entries.filter(team=self.team1, is_present=True, is_automatic_out=False).count()
         t2_present = self.lineup_entries.filter(team=self.team2, is_present=True, is_automatic_out=False).count()
+        min_players = (
+            self.season.league.min_players_to_play
+            if (self.season and self.season.league and self.season.league.min_players_to_play)
+            else 8
+        )
 
         t1_penalty = False
         t2_penalty = False
         t1_spot = None
         t2_spot = None
 
-        if t1_present < t2_present and t1_present < 10:
+        if min_players <= t1_present < t2_present and t1_present < 10:
             t1_penalty = True
             t1_spot = t1_present + 1
             GameLineupEntry.objects.create(
@@ -261,7 +266,7 @@ class Game(models.Model):
                 field_position='OUT',
                 vacant_label=f"Vacant Spot #{t1_spot} (Automatic Out)"
             )
-        elif t2_present < t1_present and t2_present < 10:
+        elif min_players <= t2_present < t1_present and t2_present < 10:
             t2_penalty = True
             t2_spot = t2_present + 1
             GameLineupEntry.objects.create(
@@ -280,6 +285,9 @@ class Game(models.Model):
             'team2_penalty': t2_penalty,
             'team1_count': t1_present,
             'team2_count': t2_present,
+            'min_players': min_players,
+            'team1_below_min': t1_present < min_players,
+            'team2_below_min': t2_present < min_players,
             'penalty_spot_team1': t1_spot,
             'penalty_spot_team2': t2_spot,
         }

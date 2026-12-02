@@ -18,7 +18,6 @@ class ScoreDisputesE2ETest(BasePlaywrightTestCase):
         page.locator('button:has-text("Record / Update Score")').click()
         page.fill('#recordScoreModal input[name="team1_score"]', '8')
         page.fill('#recordScoreModal input[name="team2_score"]', '5')
-        page.select_option('#recordScoreModal select[name="status"]', 'completed')
         page.locator('#recordScoreModal button:has-text("Save Score")').click()
         page.wait_for_load_state("networkidle")
 

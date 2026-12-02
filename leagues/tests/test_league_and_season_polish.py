@@ -634,3 +634,41 @@ class TestLeagueAndSeasonPolishCase(TestCase):
         self.assertEqual(resp_print.status_code, 200)
         self.assertContains(resp_print, self.mens_team.name)
         self.assertContains(resp_print, team2.name)
+
+    def test_min_players_to_play_rsvp_json_and_score_form_team_labels(self):
+        import json
+        from django.utils import timezone
+        from leagues.models import Game, GameLineupEntry
+        from leagues.forms import GameScoreForm
+
+        self.coed_league.min_players_to_play = 8
+        self.coed_league.save(update_fields=['min_players_to_play'])
+        t1 = Team.objects.create(name="Coed Alpha", league=self.coed_league, season=self.coed_season, church=self.church, captain=self.admin_user)
+        t2 = Team.objects.create(name="Coed Omega", league=self.coed_league, season=self.coed_season, church=self.church, captain=self.admin_user)
+        t1.players.add(self.male_player)
+        t2.players.add(self.female_player)
+        g = Game.objects.create(season=self.coed_season, team1=t1, team2=t2, date=timezone.now(), location="Field 1", status='scheduled')
+        g.ensure_lineups_initialized()
+        # With 1 vs 1 (< min_players=8), neither gets automatic out, and both report below_min
+        res = g.sync_shorthanded_automatic_outs()
+        self.assertFalse(res['team1_penalty'])
+        self.assertTrue(res['team1_below_min'])
+        self.assertEqual(res['min_players'], 8)
+        self.assertEqual(g.lineup_entries.filter(is_automatic_out=True).count(), 0)
+
+        # Record Score form uses team names
+        form = GameScoreForm(instance=g)
+        self.assertEqual(form.fields['team1_score'].label, "Coed Alpha Score")
+        self.assertEqual(form.fields['team2_score'].label, "Coed Omega Score")
+
+        # RSVP endpoint returns team_id and player_id for live JS update
+        self.client.force_login(self.male_player)
+        resp = self.client.post(
+            reverse('game_rsvp', args=[g.id]),
+            data=json.dumps({'response': 'no'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data['team_id'], t1.id)
+        self.assertEqual(data['player_id'], self.male_player.id)

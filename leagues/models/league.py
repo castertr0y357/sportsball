@@ -54,7 +54,11 @@ class League(models.Model):
         default=True,
         help_text="Enable 1-tap 30s/60s timeout countdown timer"
     )
-    # League Policies: Substitutes & Minor Players
+    # League Policies: Minimum Lineup, Substitutes & Minor Players
+    min_players_to_play = models.PositiveIntegerField(
+        default=8,
+        help_text="Minimum active players required to field a legal lineup without forfeit (e.g., 8 for softball, 5 for basketball)."
+    )
     allow_emergency_subs = models.BooleanField(
         default=False,
         help_text="Allow teams to use approved guest/substitute players to prevent regular-season forfeits."

@@ -64,6 +64,15 @@ class GameScoreForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'rows': 2}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and getattr(self.instance, 'team1_id', None) and getattr(self.instance, 'team2_id', None):
+            self.fields['team1_score'].label = f"{self.instance.team1.name} Score"
+            self.fields['team2_score'].label = f"{self.instance.team2.name} Score"
+        if 'status' in self.fields:
+            self.fields['status'].required = False
+            self.fields['status'].initial = 'completed'
+
 
 GAME_DAY_CHOICES = [
     ('0', 'Mon'),

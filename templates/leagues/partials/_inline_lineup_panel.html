@@ -1,13 +1,15 @@
+<div class="inline-lineup-wrapper" data-team-id="{{ panel.team.id }}" data-min-players="{{ panel.min_players }}">
+<div id="belowMinBanner_{{ panel.team.id }}" class="card" style="{% if not panel.below_min_players %}display:none;{% endif %} margin-bottom:0.85rem; background:#fffbeb; border:1px solid #f59e0b; padding:0.6rem 0.85rem; font-size:0.84rem; color:#92400e;">
+    &#9888;&#65039; <strong>Below League Minimum (<span class="active-player-count-val">{{ panel.active_player_count }}</span> / {{ panel.min_players }}):</strong>
+    Minimum {{ panel.min_players }} active players required to field a legal lineup.
+</div>
+
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
     <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
-        <span class="badge badge-success" style="font-size:0.78rem;">&#10003; {{ panel.rsvp_summary.yes }} Confirmed In</span>
-        <span class="badge badge-danger" style="font-size:0.78rem;">&times; {{ panel.rsvp_summary.no }} Out</span>
-        {% if panel.rsvp_summary.maybe %}
-            <span class="badge badge-warning" style="font-size:0.78rem;">? {{ panel.rsvp_summary.maybe }} Maybe</span>
-        {% endif %}
-        {% if panel.rsvp_summary.pending %}
-            <span class="badge" style="font-size:0.78rem; background:var(--surface-alt);">&#9711; {{ panel.rsvp_summary.pending }} Awaiting</span>
-        {% endif %}
+        <span class="badge badge-success" style="font-size:0.78rem;">&#10003; <span data-rsvp-count="yes">{{ panel.rsvp_summary.yes }}</span> Confirmed In</span>
+        <span class="badge badge-danger" style="font-size:0.78rem;">&times; <span data-rsvp-count="no">{{ panel.rsvp_summary.no }}</span> Out</span>
+        <span class="badge badge-warning" data-rsvp-pill="maybe" style="font-size:0.78rem;{% if not panel.rsvp_summary.maybe %} display:none;{% endif %}">? <span data-rsvp-count="maybe">{{ panel.rsvp_summary.maybe }}</span> Maybe</span>
+        <span class="badge" data-rsvp-pill="pending" style="font-size:0.78rem; background:var(--surface-alt);{% if not panel.rsvp_summary.pending %} display:none;{% endif %}">&#9711; <span data-rsvp-count="pending">{{ panel.rsvp_summary.pending }}</span> Awaiting</span>
     </div>
 
     <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
@@ -103,9 +105,15 @@
             </thead>
             <tbody class="inline-lineup-tbody">
                 {% for e in panel.entries %}
-                <tr class="lineup-draggable-row {% if not e.is_present or e.rsvp_response == 'no' %}lineup-absent-row{% endif %}" draggable="false">
+                <tr class="lineup-draggable-row {% if not e.is_present or e.rsvp_response == 'no' %}lineup-absent-row{% endif %}"
+                    draggable="false"
+                    data-player-id="{{ e.player_id|default:'' }}"
+                    data-is-eligible="{% if e.is_eligible %}1{% else %}0{% endif %}"
+                    data-is-present="{% if e.is_present %}1{% else %}0{% endif %}"
+                    data-rsvp-response="{{ e.rsvp_response }}"
+                    data-auto-out="{% if e.is_automatic_out %}1{% else %}0{% endif %}">
                     <td style="text-align:center; white-space:nowrap;">
-                        <span class="lineup-view-only">
+                        <span class="lineup-view-only lineup-spot-display">
                             {% if e.effective_spot %}
                                 <strong>#{{ e.effective_spot }}</strong>
                             {% else %}
@@ -138,18 +146,18 @@
                             {% endif %}
                             <span class="lineup-view-only">
                                 {% if e.rsvp_response == 'yes' %}
-                                    <span class="badge badge-success" style="font-size:0.72rem;">&#10003; In</span>
+                                    <span class="badge badge-success lineup-rsvp-badge" style="font-size:0.72rem;">&#10003; In</span>
                                 {% elif e.rsvp_response == 'no' %}
-                                    <span class="badge badge-danger" style="font-size:0.72rem;">&times; Out</span>
+                                    <span class="badge badge-danger lineup-rsvp-badge" style="font-size:0.72rem;">&times; Out</span>
                                 {% elif e.rsvp_response == 'maybe' %}
-                                    <span class="badge badge-warning" style="font-size:0.72rem;">? Maybe</span>
+                                    <span class="badge badge-warning lineup-rsvp-badge" style="font-size:0.72rem;">? Maybe</span>
                                 {% else %}
-                                    <span class="badge" style="font-size:0.7rem; opacity:0.7;">No RSVP</span>
+                                    <span class="badge lineup-rsvp-badge" style="font-size:0.7rem; opacity:0.7;">No RSVP</span>
                                 {% endif %}
                             </span>
                             {% if can_manage %}
                             <span class="lineup-edit-only" style="display:none;">
-                                <select name="rsvp_{{ e.id }}" style="padding:0.18rem 0.35rem; font-size:0.76rem; width:auto;">
+                                <select name="rsvp_{{ e.id }}" class="lineup-rsvp-select" style="padding:0.18rem 0.35rem; font-size:0.76rem; width:auto;">
                                     <option value="yes" {% if e.rsvp_response == 'yes' %}selected{% endif %}>&#10003; In</option>
                                     <option value="no" {% if e.rsvp_response == 'no' %}selected{% endif %}>&times; Out</option>
                                     <option value="maybe" {% if e.rsvp_response == 'maybe' %}selected{% endif %}>? Maybe</option>
@@ -182,18 +190,18 @@
                     <td style="text-align:center;">
                         <span class="lineup-view-only">
                             {% if not e.is_eligible %}
-                                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.72rem;">Locked</span>
+                                <span class="badge lineup-status-badge" style="background:#dc2626; color:#fff; font-size:0.72rem;">Locked</span>
                             {% elif e.is_present and e.rsvp_response != 'no' %}
-                                <span class="badge badge-success" style="font-size:0.74rem;">Playing</span>
+                                <span class="badge badge-success lineup-status-badge" style="font-size:0.74rem;">Playing</span>
                             {% else %}
-                                <span class="badge" style="font-size:0.74rem;">Bench / Out</span>
+                                <span class="badge lineup-status-badge" style="font-size:0.74rem;">Bench / Out</span>
                             {% endif %}
                         </span>
                         {% if can_manage %}
                         <span class="lineup-edit-only" style="display:none;">
                             {% if e.is_eligible %}
                                 <input type="checkbox" name="present_{{ e.id }}" value="1" {% if e.is_present %}checked{% endif %}
-                                       title="Include in active batting order">
+                                       class="lineup-present-cb" title="Include in active batting order">
                             {% else %}
                                 <input type="checkbox" disabled>
                                 <span style="display:block; font-size:0.68rem; color:#dc2626; font-weight:700;">Locked</span>
@@ -218,3 +226,4 @@
     </div>
     {% endif %}
 </form>
+</div>
