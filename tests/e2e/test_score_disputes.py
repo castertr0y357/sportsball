@@ -14,10 +14,12 @@ class ScoreDisputesE2ETest(BasePlaywrightTestCase):
         page.goto(score_url)
         page.wait_for_load_state("networkidle")
 
-        page.fill('input[name="team1_score"]', '8')
-        page.fill('input[name="team2_score"]', '5')
-        page.select_option('select[name="status"]', 'completed')
-        page.locator('form button:has-text("Save Score")').click()
+        page.locator('summary[aria-label="Game actions"]').click()
+        page.locator('button:has-text("Record / Update Score")').click()
+        page.fill('#recordScoreModal input[name="team1_score"]', '8')
+        page.fill('#recordScoreModal input[name="team2_score"]', '5')
+        page.select_option('#recordScoreModal select[name="status"]', 'completed')
+        page.locator('#recordScoreModal button:has-text("Save Score")').click()
         page.wait_for_load_state("networkidle")
 
         # Verify game is pending confirmation in database

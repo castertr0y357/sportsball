@@ -126,6 +126,7 @@
                     </td>
 
                     <td>
+                        {% if e.player_id %}
                         <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
                             <a href="{% url 'player_detail' e.player.id %}"><strong>{{ e.player.display_name }}</strong></a>
                             {% if e.player.jersey_number %}<span class="badge">#{{ e.player.jersey_number }}</span>{% endif %}
@@ -161,6 +162,9 @@
                             <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.12rem;">&#127925; {{ e.player.active_walkup_track.title }}</div>
                         {% elif e.player.walkup_song_title %}
                             <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.12rem;">&#127925; {{ e.player.walkup_song_title }}</div>
+                        {% endif %}
+                        {% else %}
+                            <span class="badge badge-warning">Automatic Out (Short-Handed)</span>
                         {% endif %}
                     </td>
 

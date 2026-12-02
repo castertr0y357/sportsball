@@ -34,7 +34,9 @@ def _build_team_lineup_panel(game: Game, team: Team, league_obj) -> dict[str, An
     deduped = []
     duplicate_ids = []
     for e in entries:
-        if e.player_id in seen_player_ids:
+        if e.player_id is None:
+            deduped.append(e)
+        elif e.player_id in seen_player_ids:
             duplicate_ids.append(e.id)
         else:
             seen_player_ids.add(e.player_id)
@@ -45,14 +47,20 @@ def _build_team_lineup_panel(game: Game, team: Team, league_obj) -> dict[str, An
     rsvps = {r.player_id: r for r in game.rsvps.filter(player__in=team.players.all())}
     spot_counter = 0
     for e in deduped:
-        rsvp_obj = rsvps.get(e.player_id)
-        e.rsvp = rsvp_obj
-        e.rsvp_response = rsvp_obj.response if rsvp_obj else 'pending'
-        eligible, inelig_reason = e.player.is_eligible_to_play(league_obj)
-        e.is_eligible = eligible
-        e.ineligibility_reason = inelig_reason
-        if not eligible:
-            e.is_present = False
+        if e.player_id is None:
+            e.rsvp = None
+            e.rsvp_response = 'yes'
+            e.is_eligible = True
+            e.ineligibility_reason = ''
+        else:
+            rsvp_obj = rsvps.get(e.player_id)
+            e.rsvp = rsvp_obj
+            e.rsvp_response = rsvp_obj.response if rsvp_obj else 'pending'
+            eligible, inelig_reason = e.player.is_eligible_to_play(league_obj)
+            e.is_eligible = eligible
+            e.ineligibility_reason = inelig_reason
+            if not eligible:
+                e.is_present = False
         if e.is_present and e.is_eligible and e.rsvp_response != 'no':
             spot_counter += 1
             e.effective_spot = spot_counter
@@ -668,8 +676,9 @@ class GameLineupPrintView(View):
         seen = set()
         deduped = []
         for e in entries:
-            if e.player_id not in seen:
-                seen.add(e.player_id)
+            if e.player_id is None or e.player_id not in seen:
+                if e.player_id is not None:
+                    seen.add(e.player_id)
                 deduped.append(e)
         active_lineup = [e for e in deduped if e.is_present]
         bench_substitutes = [e for e in deduped if not e.is_present]
