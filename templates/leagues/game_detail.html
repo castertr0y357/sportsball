@@ -1,119 +1,88 @@
 {% extends "base.html" %}
-{% block title %}{{ game.team1.name }} vs {{ game.team2.name }} | Game Center
-<script>
-function submitGameRsvp(responseVal) {
-    const btnGroup = document.getElementById('rsvpButtonGroup');
-    const msg = document.getElementById('rsvpStatusMsg');
-    if (msg) msg.innerText = 'Updating...';
-
-    fetch("{% url 'game_rsvp' game.id %}", {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': '{{ csrf_token }}'
-        },
-        body: JSON.stringify({ response: responseVal })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            if (msg) msg.innerText = '✓ ' + data.response_display;
-            if (btnGroup) {
-                const btns = btnGroup.querySelectorAll('button');
-                btns.forEach(b => {
-                    b.classList.remove('btn-accent');
-                    b.classList.add('btn-secondary');
-                });
-                if (responseVal === 'yes') btns[0].classList.add('btn-accent');
-                if (responseVal === 'no') btns[1].classList.add('btn-accent');
-                if (responseVal === 'maybe') btns[2].classList.add('btn-accent');
-            }
-        } else {
-            if (msg) msg.innerText = data.error || 'Failed';
-        }
-    })
-    .catch(() => {
-        if (msg) msg.innerText = 'Error saving';
-    });
-}
-</script>
-
-{% if game.score_audit_log %}
-<div class="card" style="margin-bottom:1.5rem; background:var(--surface); border:1px solid var(--border);">
-    <details>
-        <summary style="font-weight:700; cursor:pointer; color:var(--text-muted); font-size:0.92rem;">
-            📜 Score History &amp; Audit Trail ({{ game.score_audit_log|length }} events)
-        </summary>
-        <div style="margin-top:0.75rem;">
-            <ul style="font-family:monospace; font-size:0.82rem; padding-left:1.25rem; color:var(--text);">
-                {% for entry in game.score_audit_log %}
-                    <li style="margin-bottom:0.35rem;">
-                        <span style="color:#64748b;">[{{ entry.timestamp|slice:":19" }}]</span>
-                        <strong>{{ entry.user_name }}:</strong> {{ entry.details }}
-                    </li>
-                {% endfor %}
-            </ul>
-        </div>
-    </details>
-</div>
-{% endif %}
-
-{% endblock %}
+{% block title %}{{ game.team1.name }} vs {{ game.team2.name }} | Game Center{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" style="margin-bottom:1.5rem;">
     <div>
+        {% if game.season %}
+            <div style="margin-bottom:0.35rem;">
+                <a href="{% url 'season_detail' game.season.id %}" style="text-decoration:none; font-size:0.88rem; font-weight:600; color:var(--text-muted);">&larr; Back to {{ game.season.name }}</a>
+            </div>
+        {% endif %}
         <span class="badge badge-primary">{{ game.get_game_type_display }} &bull; Week {{ game.week_number }}</span>
-        <h1>{{ game.team1.name }} ({{ game.team1_score }}) vs ({{ game.team2_score }}) {{ game.team2.name }}</h1>
-        <p style="margin:0; color:var(--text-muted);">
+        <h1 style="margin:0.3rem 0;">{{ game.team1.name }} ({{ game.team1_score }}) vs ({{ game.team2_score }}) {{ game.team2.name }}</h1>
+        <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
             {{ game.date|date:"l, M d, Y g:i A" }} &bull; {{ game.location }} &bull;
             Status: <strong>{{ game.get_status_display }}</strong>
             {% if game.status == 'completed' %}
                 {% if game.score_confirmed and official_score_locked %}
-                    <span class="badge badge-success" style="font-size:0.8rem; margin-left:0.35rem;">⚖️ Official Referee Verified</span>
+                    <span class="badge badge-success" style="font-size:0.78rem; margin-left:0.35rem;">&#9878;&#65039; Official Referee Verified</span>
                 {% elif game.score_confirmed %}
-                    <span class="badge badge-success" style="font-size:0.8rem; margin-left:0.35rem;">✓ Confirmed Final Score</span>
+                    <span class="badge badge-success" style="font-size:0.78rem; margin-left:0.35rem;">&#10003; Confirmed Final Score</span>
                 {% endif %}
             {% elif game.status == 'pending_confirmation' %}
-                <span class="badge badge-warning" style="font-size:0.8rem; margin-left:0.35rem;">⚠️ Pending Opponent Confirmation</span>
+                <span class="badge badge-warning" style="font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Pending Opponent Confirmation</span>
             {% elif game.status == 'disputed' %}
-                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.8rem; margin-left:0.35rem;">⚠️ Disputed Score</span>
+                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Disputed Score</span>
             {% endif %}
         </p>
     </div>
+
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-        <a href="{% url 'gamecast' game.id %}" class="btn btn-secondary">Live Public GameCast</a>
-        <button type="button" class="btn btn-secondary" onclick="shareGameLink()" title="Share game details link">📢 Share</button>
-        {% if can_manage_team1_lineup %}
-            <a href="{% url 'game_lineup_builder' game.id game.team1.id %}" class="btn btn-secondary">
-                &#128221; Set Lineup ({{ game.team1.name }})
-            </a>
-        {% endif %}
-        {% if can_manage_team2_lineup %}
-            <a href="{% url 'game_lineup_builder' game.id game.team2.id %}" class="btn btn-secondary">
-                &#128221; Set Lineup ({{ game.team2.name }})
-            </a>
-        {% endif %}
         {% if can_score %}
             <a href="{% url 'dugout_console' game.id %}" class="btn btn-accent">Open Dugout Console &amp; Walk-Up DJ</a>
+        {% elif game.status == 'in_progress' %}
+            <a href="{% url 'gamecast' game.id %}" class="btn btn-accent">&#128308; Live GameCast</a>
         {% endif %}
-        {% if is_commissioner and league_venues %}
-            <button type="button" class="btn btn-secondary" onclick="document.getElementById('gameRelocateModal').showModal()">
-                &#9889; Relocate / Postpone
-            </button>
-        {% endif %}
-        {% if game.season %}
-            <a href="{% url 'season_detail' game.season.id %}" class="btn btn-secondary">&larr; Back to Season</a>
-        {% endif %}
+
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary aria-label="Game actions" title="Game actions"
+                     style="list-style:none; cursor:pointer; outline:none; padding:0.45rem 0.7rem; border-radius:8px; border:1px solid var(--border); background:var(--surface); font-size:1.15rem; line-height:1; color:var(--text-muted); user-select:none;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:225px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                <a href="{% url 'gamecast' game.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    &#128250; Live Public GameCast
+                </a>
+                <button type="button" class="dropdown-item" onclick="shareGameLink()"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                    &#128226; Share Game Link
+                </button>
+                {% if can_score %}
+                    <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                    {% if not official_score_locked %}
+                    <button type="button" class="dropdown-item" onclick="openGameModal('recordScoreModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        &#128221; Record / Update Score
+                    </button>
+                    <button type="button" class="dropdown-item" onclick="openGameModal('recordForfeitModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#b45309;">
+                        &#127987;&#65039; Record Forfeit / No-Show
+                    </button>
+                    {% endif %}
+                    <button type="button" class="dropdown-item" onclick="openGameModal('reportMisconductModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626;">
+                        &#9878;&#65039; Report Misconduct / Ejection
+                    </button>
+                {% endif %}
+                {% if is_commissioner and league_venues %}
+                    <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                    <button type="button" class="dropdown-item" onclick="openGameModal('gameRelocateModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        &#9889; Relocate / Postpone
+                    </button>
+                {% endif %}
+            </div>
+        </details>
     </div>
 </div>
 
 {% if game.team1.intro_track or game.team2.intro_track %}
-<!-- Team Entrance Anthems (All Sports) -->
+<!-- Team Entrance Anthems -->
 <div class="card" style="margin-bottom:1.5rem; background:linear-gradient(135deg, rgba(37,99,235,0.08), rgba(245,158,11,0.08)); border:1px solid var(--border); padding:1rem 1.25rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
         <div>
-            <div style="font-weight:700; font-size:1.05rem;">🎺 Team Entrance Anthems</div>
+            <div style="font-weight:700; font-size:1.05rem;">&#127930; Team Entrance Anthems</div>
             <div style="font-size:0.86rem; color:var(--text-muted);">
                 Play official walk-on hype music for pre-game team introductions.
             </div>
@@ -121,12 +90,12 @@ function submitGameRsvp(responseVal) {
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
             {% if game.team1.intro_track %}
             <button type="button" class="btn btn-sm btn-secondary" onclick="playMatchIntro('{{ game.team1.intro_track.audio_file.url }}', {{ game.team1.intro_track.start_seconds }}, {{ game.team1.intro_track.duration_seconds }}, this)">
-                ▶️ {{ game.team1.name }} Anthem ({{ game.team1.intro_track.duration_seconds|floatformat:1 }}s)
+                &#9654;&#65039; {{ game.team1.name }} Anthem ({{ game.team1.intro_track.duration_seconds|floatformat:1 }}s)
             </button>
             {% endif %}
             {% if game.team2.intro_track %}
             <button type="button" class="btn btn-sm btn-secondary" onclick="playMatchIntro('{{ game.team2.intro_track.audio_file.url }}', {{ game.team2.intro_track.start_seconds }}, {{ game.team2.intro_track.duration_seconds }}, this)">
-                ▶️ {{ game.team2.name }} Anthem ({{ game.team2.intro_track.duration_seconds|floatformat:1 }}s)
+                &#9654;&#65039; {{ game.team2.name }} Anthem ({{ game.team2.intro_track.duration_seconds|floatformat:1 }}s)
             </button>
             {% endif %}
         </div>
@@ -144,7 +113,7 @@ function submitGameRsvp(responseVal) {
                 Let your coach know your attendance for <strong>{{ user_team.name }}</strong>.
             </div>
         </div>
-        <div style="display:flex; gap:0.5rem; align-items:center;" id="rsvpButtonGroup">
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;" id="rsvpButtonGroup">
             <button type="button" class="btn btn-sm {% if user_rsvp == 'yes' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitGameRsvp('yes')">
                 &#128077; I'm In
             </button>
@@ -168,7 +137,7 @@ function submitGameRsvp(responseVal) {
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.75rem;">
         <div>
             <h3 style="margin:0; color:#92400e; font-size:1.1rem; display:flex; align-items:center; gap:0.4rem;">
-                <span>⚠️</span> Game Score Pending Opponent Confirmation
+                <span>&#9888;&#65039;</span> Game Score Pending Opponent Confirmation
             </h3>
             <p style="margin:0.25rem 0 0; color:#78350f; font-size:0.9rem;">
                 Reported Score: <strong>{{ game.team1.name }} {{ game.team1_score }} - {{ game.team2_score }} {{ game.team2.name }}</strong>
@@ -184,11 +153,11 @@ function submitGameRsvp(responseVal) {
             <form method="POST" action="{% url 'confirm_game_score' game.id %}" style="margin:0;">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-success" style="font-weight:700;">
-                    ✓ Confirm Final Score
+                    &#10003; Confirm Final Score
                 </button>
             </form>
             <button type="button" class="btn btn-secondary" onclick="document.getElementById('dispute-form-wrap').style.display = document.getElementById('dispute-form-wrap').style.display === 'none' ? 'block' : 'none';">
-                ⚠️ Disagree / Dispute Score
+                &#9888;&#65039; Disagree / Dispute Score
             </button>
         </div>
 
@@ -225,7 +194,7 @@ function submitGameRsvp(responseVal) {
 {% elif game.status == 'disputed' %}
 <div class="card" style="margin-bottom:1.5rem; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; padding:1.25rem;">
     <h3 style="margin-top:0; color:#991b1b; font-size:1.1rem; display:flex; align-items:center; gap:0.4rem;">
-        <span>⚠️</span> Disputed Game Score Under Review
+        <span>&#9888;&#65039;</span> Disputed Game Score Under Review
     </h3>
     <p style="color:#b91c1c; font-size:0.9rem; margin-bottom:0.5rem;">
         Contested Score: <strong>{{ game.team1.name }} {{ game.team1_score }} - {{ game.team2_score }} {{ game.team2.name }}</strong>
@@ -236,7 +205,7 @@ function submitGameRsvp(responseVal) {
 
     {% if is_commissioner %}
         <div style="margin-top:1rem; background:#fff; border:1px solid #fecaca; border-radius:6px; padding:1rem;">
-            <h4 style="margin-top:0; color:#991b1b;">👑 Commissioner Dispute Ruling</h4>
+            <h4 style="margin-top:0; color:#991b1b;">&#128081; Commissioner Dispute Ruling</h4>
             <p style="font-size:0.85rem; color:#64748b; margin-bottom:0.75rem;">
                 As League Commissioner, enter the authoritative final score to resolve this dispute and update standings.
             </p>
@@ -254,7 +223,7 @@ function submitGameRsvp(responseVal) {
                 </div>
                 <div style="margin-bottom:0.75rem;">
                     <label style="font-size:0.82rem; font-weight:700;">Ruling Justification / Notes:</label>
-                    <textarea name="resolution_notes" rows="2" class="input" placeholder="Explain official decision (e.g. Verified with home scorebook, corrected run in 4th)"></textarea>
+                    <textarea name="resolution_notes" rows="2" class="input" placeholder="Explain official decision"></textarea>
                 </div>
                 <button type="submit" class="btn btn-success" style="font-weight:700;">Finalize Official Score</button>
             </form>
@@ -267,13 +236,13 @@ function submitGameRsvp(responseVal) {
 </div>
 {% endif %}
 
-<!-- Officiating Crew Card -->
+<!-- Assigned Officiating Crew -->
 <div class="card" style="margin-bottom:1.5rem; background:var(--surface); border:1px solid var(--border);">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
         <h3 style="margin:0; font-size:1.05rem; display:flex; align-items:center; gap:0.35rem;">
-            <span>⚖️ Assigned Officiating Crew</span>
+            <span>&#9878;&#65039; Assigned Officiating Crew</span>
         </h3>
-        {% if user.is_authenticated and game.season %}
+        {% if is_commissioner and game.season %}
             <a href="{% url 'officials_hub' game.season.id %}" style="font-size:0.8rem; color:var(--text-muted); text-decoration:none;">Officials Hub &rarr;</a>
         {% endif %}
     </div>
@@ -282,7 +251,7 @@ function submitGameRsvp(responseVal) {
             <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.65rem; font-size:0.85rem;">
                 <strong>{{ a.get_role_display }}:</strong> {{ a.official.display_name }}
                 {% if a.status == 'confirmed' %}
-                    <span style="color:#059669; font-weight:700;">✓</span>
+                    <span style="color:#059669; font-weight:700;">&#10003;</span>
                 {% elif a.status == 'declined' %}
                     <span style="color:#ef4444; font-weight:700;">[Needs Sub]</span>
                 {% endif %}
@@ -293,35 +262,83 @@ function submitGameRsvp(responseVal) {
     </div>
 </div>
 
-<script>
-function shareGameLink() {
-    const text = '{{ game.team1.name }} vs {{ game.team2.name }} &bull; {{ game.date|date:"D, M d @ g:i A" }}';
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(window.location.href).then(() => {
-            alert('✓ Copied game link to clipboard!');
-        });
-    } else {
-        prompt('Copy game link:', window.location.href);
-    }
-}
-</script>
+<!-- Inline Team Lineups Card (Gated Pre-Game, Tabbed When Both Visible) -->
+{% if can_view_team1_lineup or can_view_team2_lineup %}
+<div class="card" style="margin-bottom:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+            <h2 style="margin:0;">&#128221; Game Lineup{% if can_view_team1_lineup and can_view_team2_lineup %}s{% endif %}</h2>
+            {% if can_view_team1_lineup and can_view_team2_lineup %}
+                <div style="display:inline-flex; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:0.2rem; gap:0.2rem;">
+                    <button type="button" id="tabBtnTeam1"
+                            class="btn btn-sm {% if default_lineup_tab == 'team1' %}btn-primary{% else %}btn-secondary{% endif %}"
+                            style="border:none;"
+                            onclick="switchLineupTab('team1')">
+                        {{ game.team1.name }}
+                    </button>
+                    <button type="button" id="tabBtnTeam2"
+                            class="btn btn-sm {% if default_lineup_tab == 'team2' %}btn-primary{% else %}btn-secondary{% endif %}"
+                            style="border:none;"
+                            onclick="switchLineupTab('team2')">
+                        {{ game.team2.name }}
+                    </button>
+                </div>
+            {% else %}
+                <span class="badge badge-primary">
+                    {% if can_view_team1_lineup %}{{ game.team1.name }}{% else %}{{ game.team2.name }}{% endif %}
+                </span>
+            {% endif %}
+        </div>
+        <span style="font-size:0.8rem; color:var(--text-muted);">
+            {% if not can_view_team1_lineup or not can_view_team2_lineup %}
+                Opposing team's lineup unlocks at game time.
+            {% endif %}
+        </span>
+    </div>
+
+    {% if can_view_team1_lineup and team1_lineup %}
+        {% with panel=team1_lineup panel_key='team1' can_manage=can_manage_team1_lineup %}
+        <div id="lineupPanelTeam1" {% if default_lineup_tab != 'team1' %}style="display:none;"{% endif %}>
+            {% include "leagues/partials/_inline_lineup_panel.html" %}
+        </div>
+        {% endwith %}
+    {% endif %}
+
+    {% if can_view_team2_lineup and team2_lineup %}
+        {% with panel=team2_lineup panel_key='team2' can_manage=can_manage_team2_lineup %}
+        <div id="lineupPanelTeam2" {% if default_lineup_tab != 'team2' %}style="display:none;"{% endif %}>
+            {% include "leagues/partials/_inline_lineup_panel.html" %}
+        </div>
+        {% endwith %}
+    {% endif %}
+</div>
+{% endif %}
+
+<datalist id="game_pos_list">
+    {% for pos in available_positions %}
+        <option value="{{ pos }}"></option>
+    {% endfor %}
+    <option value="SS / P"></option>
+    <option value="1B / OF"></option>
+    <option value="C / DH"></option>
+    <option value="OF / Rover"></option>
+</datalist>
 
 <!-- Post-Game Fellowship & Sportsmanship Rating Scorecard -->
 {% if game.status == 'completed' or game.status == 'pending_confirmation' %}
 <div class="card" style="margin-bottom:1.5rem; background:rgba(16,185,129,0.05); border:1px solid #10b981;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
         <h3 style="margin:0; font-size:1.1rem; color:#065f46; display:flex; align-items:center; gap:0.4rem;">
-            <span>🤝</span> Christian Fellowship &amp; Sportsmanship Scorecard
+            <span>&#129309;</span> Christian Fellowship &amp; Sportsmanship Scorecard
         </h3>
-        {% if game.season and game.season.league %}
-            <a href="{% url 'manage_sportsmanship_dashboard' game.season.league.id %}" style="font-size:0.8rem; color:var(--text-muted);">League Standings &rarr;</a>
+        {% if is_commissioner and game.season and game.season.league %}
+            <a href="{% url 'manage_sportsmanship_dashboard' game.season.league.id %}?season={{ game.season.id }}" style="font-size:0.8rem; color:var(--text-muted);">League Standings &rarr;</a>
         {% endif %}
     </div>
     <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">
         Official referee and coach evaluations directly inform future season re-invitation decisions.
     </p>
 
-    <!-- Rating Submission Form -->
     <form method="post" action="{% url 'submit_sportsmanship_rating' game.id %}" style="background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:1rem; margin-bottom:1rem;">
         {% csrf_token %}
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:0.75rem; margin-bottom:0.75rem;">
@@ -334,13 +351,13 @@ function shareGameLink() {
                 </select>
             </div>
             <div>
-                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Overall Fellowship (1-5★):</label>
+                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Overall Fellowship (1-5&#9733;):</label>
                 <select name="score" class="input" style="width:100%; padding:0.4rem;">
-                    <option value="5" selected>5 ★ - Exemplary Fellowship &amp; Grace</option>
-                    <option value="4">4 ★ - Good Sportsmanship</option>
-                    <option value="3">3 ★ - Acceptable / Average</option>
-                    <option value="2">2 ★ - Contentious / Poor Attitude</option>
-                    <option value="1">1 ★ - Hostile / Conduct Violations</option>
+                    <option value="5" selected>5 &#9733; - Exemplary Fellowship &amp; Grace</option>
+                    <option value="4">4 &#9733; - Good Sportsmanship</option>
+                    <option value="3">3 &#9733; - Acceptable / Average</option>
+                    <option value="2">2 &#9733; - Contentious / Poor Attitude</option>
+                    <option value="1">1 &#9733; - Hostile / Conduct Violations</option>
                 </select>
             </div>
             <div>
@@ -369,21 +386,20 @@ function shareGameLink() {
             <textarea name="notes" rows="2" class="input" placeholder="Note examples of Christlike testimony, or specific concerns..." style="width:100%;"></textarea>
         </div>
         <button type="submit" class="btn btn-sm" style="background:#059669; color:#fff; font-weight:700;">
-            ✓ Submit Sportsmanship Rating
+            &#10003; Submit Sportsmanship Rating
         </button>
     </form>
 
-    <!-- Submitted Ratings -->
     {% if game.sportsmanship_ratings.all %}
         <div style="font-size:0.82rem; color:var(--text-muted); font-weight:700; margin-bottom:0.4rem;">Submitted Ratings for this Game:</div>
         <div style="display:flex; flex-direction:column; gap:0.4rem;">
             {% for r in game.sportsmanship_ratings.all %}
-                <div style="background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:0.5rem 0.75rem; font-size:0.85rem; display:flex; justify-content:space-between; align-items:center;">
+                <div style="background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:0.5rem 0.75rem; font-size:0.85rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <div>
                         <strong>{{ r.rated_team.name }}:</strong>
-                        <span style="color:#059669; font-weight:700;">{{ r.score }}★</span>
+                        <span style="color:#059669; font-weight:700;">{{ r.score }}&#9733;</span>
                         (Ref: {{ r.respect_for_officials }}/5, Bench: {{ r.bench_conduct }}/5)
-                        {% if r.notes %}<span style="color:var(--text-muted); font-style:italic;">&mdash; "{{ r.notes }}"</span>{% endif %}
+                        {% if r.notes %}<span style="color:var(--text-muted); font-style:italic;">&mdash; &ldquo;{{ r.notes }}&rdquo;</span>{% endif %}
                     </div>
                     <span class="badge" style="font-size:0.72rem;">{{ r.get_evaluator_role_display }}: {{ r.evaluator.display_name }}</span>
                 </div>
@@ -393,65 +409,14 @@ function shareGameLink() {
 </div>
 {% endif %}
 
-<!-- Umpire / Scorer Incident & Ejection Reporting -->
-{% if can_score %}
-<div class="card" style="margin-bottom:1.5rem; background:rgba(220,38,38,0.03); border:1px solid rgba(220,38,38,0.2);">
-    <details>
-        <summary style="font-size:0.92rem; font-weight:700; color:#dc2626; cursor:pointer;">
-            ⚖️ Report Participant Misconduct / Game Ejection
-        </summary>
-        <form method="post" action="{% url 'report_game_incident' game.id %}" style="margin-top:0.85rem;">
-            {% csrf_token %}
-            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.75rem;">
-                Official umpires and scorekeepers can document flagrant violations, technical fouls, red cards, or ejections.
-            </p>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
-                <div>
-                    <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Participant:</label>
-                    <select name="player_id" class="input" required style="width:100%; padding:0.4rem;">
-                        <option value="">-- Select Player Involved --</option>
-                        <optgroup label="{{ game.team1.name }}">
-                            {% for p in game.team1.players.all %}
-                                <option value="{{ p.id }}">{{ p.display_name }} ({{ game.team1.name }})</option>
-                            {% endfor %}
-                        </optgroup>
-                        <optgroup label="{{ game.team2.name }}">
-                            {% for p in game.team2.players.all %}
-                                <option value="{{ p.id }}">{{ p.display_name }} ({{ game.team2.name }})</option>
-                            {% endfor %}
-                        </optgroup>
-                    </select>
-                </div>
-                <div>
-                    <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Incident Type:</label>
-                    <select name="incident_type" class="input" style="width:100%; padding:0.4rem;">
-                        <option value="unsportsmanlike">Unsportsmanlike Conduct</option>
-                        <option value="referee_abuse">Verbal Abuse of Official</option>
-                        <option value="physical_altercation">Physical Altercation / Fighting</option>
-                        <option value="equipment_abuse">Equipment / Field Damage</option>
-                    </select>
-                </div>
-            </div>
-            <div style="margin-bottom:0.75rem;">
-                <label style="display:flex; align-items:center; gap:0.4rem; font-size:0.85rem; font-weight:700; color:#dc2626; cursor:pointer;">
-                    <input type="checkbox" name="is_ejection" value="1">
-                    Ejection Issued (Automatically triggers 1-game suspension pending committee review)
-                </label>
-            </div>
-            <div style="margin-bottom:0.75rem;">
-                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Incident Description &amp; Details:</label>
-                <textarea name="description" rows="2" class="input" required placeholder="Describe what occurred, inning/time, and umpire ruling..." style="width:100%;"></textarea>
-            </div>
-            <button type="submit" class="btn btn-sm" style="background:#dc2626; color:#fff; font-weight:700;">
-                Submit Incident Report
-            </button>
-        </form>
-    </details>
-</div>
-{% endif %}
-
+<!-- Player Box Score & Statistics -->
 <div class="card" style="margin-bottom:1.5rem;">
-    <h2>Player Box Score &amp; Statistics</h2>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Player Box Score &amp; Statistics</h2>
+        {% if can_score %}
+            <button type="button" class="btn btn-sm btn-accent" onclick="openGameModal('logPlayerStatModal')">+ Log Player Stat</button>
+        {% endif %}
+    </div>
     {% if player_stats %}
         <div class="table-wrap">
             <table>
@@ -476,74 +441,164 @@ function shareGameLink() {
             </table>
         </div>
     {% else %}
-        <p>No player statistics recorded for this game yet.</p>
+        <p style="margin:0; color:var(--text-muted);">No player statistics recorded for this game yet.</p>
     {% endif %}
 </div>
 
-{% if can_score %}
-<div class="grid grid-2">
-    <div class="card">
-        <h2>Record / Update Game Score</h2>
-        {% if official_score_locked %}
-            <div class="alert alert-info" style="margin-bottom:1rem; font-size:0.88rem;">
-                🔒 <strong>Official Referee Score Locked:</strong> This game was finalized by an official referee. To ensure competitive integrity, coaches cannot modify the score. Contact your league commissioner if you believe an error occurred.
-            </div>
-        {% else %}
-            <form method="post" action="{% url 'record_game_score' game.id %}">
-                {% csrf_token %}
-                {{ score_form.as_p }}
-                <button type="submit" class="btn">Save Score &amp; Status</button>
-            </form>
-
-            <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px dashed var(--border);">
-                <details>
-                    <summary style="font-size:0.88rem; font-weight:700; color:#dc2626; cursor:pointer;">
-                        🏳️ Record Team Forfeit / No-Show
-                    </summary>
-                    <div style="margin-top:0.75rem; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:0.85rem;">
-                        <p style="font-size:0.82rem; color:#991b1b; margin:0 0 0.5rem;">
-                            Awards standard forfeit score (7-0 Softball, 15-0 Basketball, 2-0 Soccer) to the attending team.
-                        </p>
-                        <form method="post" action="{% url 'record_game_forfeit' game.id %}">
-                            {% csrf_token %}
-                            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Which team forfeited?</label>
-                            <select name="forfeiting_team_id" class="input" style="margin-bottom:0.6rem; width:100%; padding:0.4rem;" required>
-                                <option value="">-- Select Forfeiting Team --</option>
-                                <option value="{{ game.team1.id }}">{{ game.team1.name }} (Home)</option>
-                                <option value="{{ game.team2.id }}">{{ game.team2.name }} (Away)</option>
-                            </select>
-                            <button type="submit" class="btn btn-sm" style="background:#dc2626; color:#fff;" onclick="return confirm('Record an official forfeit for this match?');">
-                                Confirm Official Forfeit
-                            </button>
-                        </form>
-                    </div>
-                </details>
-            </div>
-        {% endif %}
-    </div>
-
-    <div class="card">
-        <h2>Log Individual Player Stat</h2>
-        <p style="font-size:0.85rem; color:var(--text-muted);">
-            Suggested categories for {{ game.season.league.get_sport_display }}:
-            {% for cat in suggested_categories %}
-                <span class="badge">{{ cat }}</span>
-            {% endfor %}
-        </p>
-        <form method="post" action="{% url 'add_game_stat' game.id %}">
-            {% csrf_token %}
-            {{ stat_form.as_p }}
-            <button type="submit" class="btn btn-accent">Save Player Stat</button>
-        </form>
-    </div>
+{% if game.score_audit_log %}
+<div class="card" style="margin-bottom:1.5rem; background:var(--surface); border:1px solid var(--border);">
+    <details>
+        <summary style="font-weight:700; cursor:pointer; color:var(--text-muted); font-size:0.92rem;">
+            &#128220; Score History &amp; Audit Trail ({{ game.score_audit_log|length }} events)
+        </summary>
+        <div style="margin-top:0.75rem;">
+            <ul style="font-family:monospace; font-size:0.82rem; padding-left:1.25rem; color:var(--text);">
+                {% for entry in game.score_audit_log %}
+                    <li style="margin-bottom:0.35rem;">
+                        <span style="color:#64748b;">[{{ entry.timestamp|slice:":19" }}]</span>
+                        <strong>{{ entry.user_name }}:</strong> {{ entry.details }}
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </details>
 </div>
+{% endif %}
+
+{% if can_score %}
+<!-- Modal: Record / Update Game Score -->
+{% if not official_score_locked %}
+<dialog id="recordScoreModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:500px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">&#128221; Record / Update Game Score</h2>
+        <button type="button" onclick="closeGameModal('recordScoreModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form method="post" action="{% url 'record_game_score' game.id %}">
+        {% csrf_token %}
+        {{ score_form.as_p }}
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('recordScoreModal')">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Score &amp; Status</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Record Team Forfeit -->
+<dialog id="recordForfeitModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:460px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0; color:#dc2626;">&#127987;&#65039; Record Team Forfeit</h2>
+        <button type="button" onclick="closeGameModal('recordForfeitModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:0.85rem;">
+        Awards standard forfeit score (7-0 Softball, 15-0 Basketball, 2-0 Soccer) to the attending team.
+    </p>
+    <form method="post" action="{% url 'record_game_forfeit' game.id %}">
+        {% csrf_token %}
+        <div style="margin-bottom:1rem;">
+            <label for="forfeitTeamSelect" style="font-weight:700; display:block; margin-bottom:0.25rem;">Which team forfeited? *</label>
+            <select id="forfeitTeamSelect" name="forfeiting_team_id" required>
+                <option value="">-- Select Forfeiting Team --</option>
+                <option value="{{ game.team1.id }}">{{ game.team1.name }} (Home)</option>
+                <option value="{{ game.team2.id }}">{{ game.team2.name }} (Away)</option>
+            </select>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('recordForfeitModal')">Cancel</button>
+            <button type="submit" class="btn" style="background:#dc2626; color:#fff;" onclick="return confirm('Record an official forfeit for this match?');">
+                Confirm Official Forfeit
+            </button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+
+<!-- Modal: Report Misconduct / Ejection -->
+<dialog id="reportMisconductModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:560px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0; color:#dc2626;">&#9878;&#65039; Report Participant Misconduct</h2>
+        <button type="button" onclick="closeGameModal('reportMisconductModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 0.85rem;">
+        Document flagrant violations, technical fouls, red cards, or ejections for commissioner review.
+    </p>
+    <form method="post" action="{% url 'report_game_incident' game.id %}">
+        {% csrf_token %}
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
+            <div>
+                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Participant *</label>
+                <select name="player_id" required>
+                    <option value="">-- Select Player Involved --</option>
+                    <optgroup label="{{ game.team1.name }}">
+                        {% for p in game.team1.players.all %}
+                            <option value="{{ p.id }}">{{ p.display_name }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="{{ game.team2.name }}">
+                        {% for p in game.team2.players.all %}
+                            <option value="{{ p.id }}">{{ p.display_name }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+            </div>
+            <div>
+                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Incident Type</label>
+                <select name="incident_type">
+                    <option value="unsportsmanlike">Unsportsmanlike Conduct</option>
+                    <option value="referee_abuse">Verbal Abuse of Official</option>
+                    <option value="physical_altercation">Physical Altercation / Fighting</option>
+                    <option value="equipment_abuse">Equipment / Field Damage</option>
+                </select>
+            </div>
+        </div>
+        <div style="margin-bottom:0.75rem;">
+            <label style="display:flex; align-items:center; gap:0.4rem; font-size:0.85rem; font-weight:700; color:#dc2626; cursor:pointer;">
+                <input type="checkbox" name="is_ejection" value="1">
+                Ejection Issued (Triggers 1-game suspension pending committee review)
+            </label>
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Incident Description &amp; Details *</label>
+            <textarea name="description" rows="3" required placeholder="Describe what occurred, inning/time, and umpire ruling..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('reportMisconductModal')">Cancel</button>
+            <button type="submit" class="btn" style="background:#dc2626; color:#fff; font-weight:700;">Submit Incident Report</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Log Individual Player Stat -->
+<dialog id="logPlayerStatModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:500px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0;">Log Individual Player Stat</h2>
+        <button type="button" onclick="closeGameModal('logPlayerStatModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.85rem;">
+        Suggested for {{ game.season.league.get_sport_display }}:
+        {% for cat in suggested_categories %}
+            <span class="badge">{{ cat }}</span>
+        {% endfor %}
+    </p>
+    <form method="post" action="{% url 'add_game_stat' game.id %}">
+        {% csrf_token %}
+        {{ stat_form.as_p }}
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('logPlayerStatModal')">Cancel</button>
+            <button type="submit" class="btn btn-accent">Save Player Stat</button>
+        </div>
+    </form>
+</dialog>
 {% endif %}
 
 {% if is_commissioner and league_venues %}
 <dialog id="gameRelocateModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:540px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
         <h2 style="margin:0;">&#9889; Relocate or Postpone Games</h2>
-        <button type="button" onclick="document.getElementById('gameRelocateModal').close()" aria-label="Close modal"
+        <button type="button" onclick="closeGameModal('gameRelocateModal')" aria-label="Close modal"
                 style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
     </div>
     <p style="font-size:0.88rem; color:var(--text-muted); margin:0 0 1rem;">
@@ -588,26 +643,171 @@ function shareGameLink() {
             </div>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
-            <button type="button" class="btn btn-secondary" onclick="document.getElementById('gameRelocateModal').close()">Cancel</button>
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('gameRelocateModal')">Cancel</button>
             <button type="submit" class="btn btn-accent">Apply Change</button>
         </div>
     </form>
 </dialog>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
 <script>
+function openGameModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(m => m.removeAttribute('open'));
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+}
+function closeGameModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
+function submitGameRsvp(responseVal) {
+    const btnGroup = document.getElementById('rsvpButtonGroup');
+    const msg = document.getElementById('rsvpStatusMsg');
+    if (msg) msg.innerText = 'Updating...';
+    fetch("{% url 'game_rsvp' game.id %}", {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: JSON.stringify({ response: responseVal })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            if (msg) msg.innerText = '✓ ' + data.response_display;
+            if (btnGroup) {
+                const btns = btnGroup.querySelectorAll('button');
+                btns.forEach(b => {
+                    b.classList.remove('btn-accent');
+                    b.classList.add('btn-secondary');
+                });
+                if (responseVal === 'yes') btns[0].classList.add('btn-accent');
+                if (responseVal === 'no') btns[1].classList.add('btn-accent');
+                if (responseVal === 'maybe') btns[2].classList.add('btn-accent');
+            }
+        } else if (msg) {
+            msg.innerText = data.error || 'Failed';
+        }
+    })
+    .catch(() => { if (msg) msg.innerText = 'Error saving'; });
+}
+
+function shareGameLink() {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(m => m.removeAttribute('open'));
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(window.location.href).then(() => {
+            alert('✓ Copied game link to clipboard!');
+        });
+    } else {
+        prompt('Copy game link:', window.location.href);
+    }
+}
+
 function updateGameRelocateAction(venueId) {
-    var form = document.getElementById('gameRelocateForm');
+    const form = document.getElementById('gameRelocateForm');
     if (form && form.dataset.urlTemplate) {
         form.action = form.dataset.urlTemplate.replace('999999', String(venueId));
     }
 }
-(function() {
-    var dlg = document.getElementById('gameRelocateModal');
-    if (dlg) {
-        dlg.addEventListener('click', function(e) {
+
+function switchLineupTab(key) {
+    const p1 = document.getElementById('lineupPanelTeam1');
+    const p2 = document.getElementById('lineupPanelTeam2');
+    const b1 = document.getElementById('tabBtnTeam1');
+    const b2 = document.getElementById('tabBtnTeam2');
+    if (p1) p1.style.display = (key === 'team1') ? '' : 'none';
+    if (p2) p2.style.display = (key === 'team2') ? '' : 'none';
+    if (b1) {
+        b1.classList.toggle('btn-primary', key === 'team1');
+        b1.classList.toggle('btn-secondary', key !== 'team1');
+    }
+    if (b2) {
+        b2.classList.toggle('btn-primary', key === 'team2');
+        b2.classList.toggle('btn-secondary', key !== 'team2');
+    }
+}
+
+function toggleLineupEdit(panelKey) {
+    const panel = document.getElementById(panelKey === 'team1' ? 'lineupPanelTeam1' : 'lineupPanelTeam2');
+    const btn = document.getElementById('editLineupBtn_' + panelKey);
+    if (!panel || !btn) return;
+    const editing = panel.dataset.editing === '1';
+    const next = !editing;
+    panel.dataset.editing = next ? '1' : '0';
+    panel.querySelectorAll('.lineup-view-only').forEach(el => { el.style.display = next ? 'none' : ''; });
+    panel.querySelectorAll('.lineup-edit-only').forEach(el => { el.style.display = next ? '' : 'none'; });
+    panel.querySelectorAll('tr.lineup-draggable-row').forEach(tr => {
+        tr.setAttribute('draggable', next ? 'true' : 'false');
+    });
+    btn.innerHTML = next ? '&#10003; Done Editing' : '&#9998; Edit Lineup';
+    btn.classList.toggle('btn-accent', next);
+    btn.classList.toggle('btn-secondary', !next);
+}
+
+function renumberPanelRows(tbody) {
+    if (!tbody) return;
+    Array.from(tbody.querySelectorAll('tr.lineup-draggable-row')).forEach((tr, idx) => {
+        const inp = tr.querySelector('.lineup-order-input');
+        if (inp) inp.value = idx + 1;
+    });
+}
+
+function moveInlineLineupRow(btn, dir) {
+    const tr = btn.closest('tr');
+    const tbody = tr && tr.parentNode;
+    if (!tbody) return;
+    if (dir < 0 && tr.previousElementSibling) {
+        tbody.insertBefore(tr, tr.previousElementSibling);
+    } else if (dir > 0 && tr.nextElementSibling) {
+        tbody.insertBefore(tr.nextElementSibling, tr);
+    }
+    renumberPanelRows(tbody);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    let draggedRow = null;
+    document.querySelectorAll('.inline-lineup-tbody').forEach(tbody => {
+        tbody.addEventListener('dragstart', e => {
+            const tr = e.target.closest('tr.lineup-draggable-row');
+            if (!tr || tr.getAttribute('draggable') !== 'true') {
+                e.preventDefault();
+                return;
+            }
+            draggedRow = tr;
+            tr.style.opacity = '0.5';
+        });
+        tbody.addEventListener('dragend', () => {
+            if (draggedRow) draggedRow.style.opacity = '';
+            draggedRow = null;
+        });
+        tbody.addEventListener('dragover', e => {
+            if (!draggedRow) return;
+            e.preventDefault();
+            const target = e.target.closest('tr.lineup-draggable-row');
+            if (target && target !== draggedRow && target.parentNode === tbody) {
+                const rect = target.getBoundingClientRect();
+                const after = (e.clientY - rect.top) > rect.height / 2;
+                tbody.insertBefore(draggedRow, after ? target.nextElementSibling : target);
+            }
+        });
+        tbody.addEventListener('drop', e => {
+            e.preventDefault();
+            renumberPanelRows(tbody);
+        });
+    });
+
+    document.addEventListener('click', function(e) {
+        document.querySelectorAll('dialog.game-modal[open]').forEach(dlg => {
             if (e.target === dlg) dlg.close();
         });
-    }
-})();
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach(menu => {
+            if (!menu.contains(e.target)) menu.removeAttribute('open');
+        });
+    });
+});
 </script>
-{% endif %}
 {% endblock %}

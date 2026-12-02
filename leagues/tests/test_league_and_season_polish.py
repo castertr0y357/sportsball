@@ -559,3 +559,78 @@ class TestLeagueAndSeasonPolishCase(TestCase):
         summary = self.mens_team.get_sportsmanship_summary()
         self.assertEqual(summary['status'], 'excluded')
         self.assertEqual(summary['review_notes'], 'Committee voted not to renew.')
+
+    def test_inline_game_detail_lineup_gating_dedup_and_drop_unconfirmed(self):
+        from django.utils import timezone
+        from leagues.models import Game, GameLineupEntry, GameRSVP
+
+        p2 = CustomUser.objects.create_user(
+            username="team1_p2", email="t1p2@sportsball.local", password="password123",
+            first_name="Caleb", last_name="Two", role="player", gender="M", church=self.church,
+        )
+        p3 = CustomUser.objects.create_user(
+            username="team2_p1", email="t2p1@sportsball.local", password="password123",
+            first_name="Owen", last_name="Opp", role="player", gender="M", church=self.church,
+        )
+        team2 = Team.objects.create(
+            name="Opposition Squad", league=self.mens_league, season=self.mens_season,
+            church=self.church, captain=p3,
+        )
+        self.mens_team.players.add(self.male_player, p2)
+        team2.players.add(p3)
+
+        game = Game.objects.create(
+            season=self.mens_season, team1=self.mens_team, team2=team2,
+            date=timezone.now() + timedelta(days=2), location="Main Gym", status='scheduled',
+        )
+        game.ensure_lineups_initialized()
+        # Inject an accidental duplicate row for self.male_player
+        GameLineupEntry.objects.create(
+            game=game, team=self.mens_team, player=self.male_player, batting_order=9, is_present=True
+        )
+        GameRSVP.objects.create(game=game, player=self.male_player, response='no')
+        GameRSVP.objects.create(game=game, player=p2, response='yes')
+
+        # Team 1 player sees only Team 1 lineup pre-game; duplicate cleaned; p2 slides up to spot #1
+        self.client.force_login(p2)
+        detail_url = reverse('game_detail', args=[game.id])
+        resp_p2 = self.client.get(detail_url)
+        self.assertEqual(resp_p2.status_code, 200)
+        self.assertTrue(resp_p2.context['can_view_team1_lineup'])
+        self.assertFalse(resp_p2.context['can_view_team2_lineup'])
+        self.assertEqual(GameLineupEntry.objects.filter(game=game, team=self.mens_team, player=self.male_player).count(), 1)
+        t1_entries = resp_p2.context['team1_lineup']['entries']
+        p2_entry = [e for e in t1_entries if e.player_id == p2.id][0]
+        self.assertEqual(p2_entry.effective_spot, 1)
+
+        # Commissioner sees both team lineups and can drop_unconfirmed with next redirect + print both
+        self.client.force_login(self.admin_user)
+        resp_admin = self.client.get(detail_url)
+        self.assertTrue(resp_admin.context['can_view_team1_lineup'])
+        self.assertTrue(resp_admin.context['can_view_team2_lineup'])
+
+        builder_url = reverse('game_lineup_builder', args=[game.id, self.mens_team.id])
+        resp_drop = self.client.post(builder_url, {'action': 'drop_unconfirmed', 'next': detail_url})
+        self.assertRedirects(resp_drop, detail_url)
+
+        # Coach/Admin RSVP override during save_lineup
+        male_entry = GameLineupEntry.objects.get(game=game, team=self.mens_team, player=self.male_player)
+        resp_save = self.client.post(builder_url, {
+            'action': 'save_lineup',
+            'next': detail_url,
+            f'order_{male_entry.id}': '1',
+            f'rsvp_{male_entry.id}': 'yes',
+            f'present_{male_entry.id}': '1',
+            f'position_{male_entry.id}': 'PG',
+            f'order_{p2_entry.id}': '2',
+            f'rsvp_{p2_entry.id}': 'yes',
+            f'present_{p2_entry.id}': '1',
+            f'position_{p2_entry.id}': 'SG',
+        })
+        self.assertRedirects(resp_save, detail_url)
+        self.assertEqual(GameRSVP.objects.get(game=game, player=self.male_player).response, 'yes')
+
+        resp_print = self.client.get(reverse('game_lineup_print', args=[game.id, self.mens_team.id]) + '?both=1')
+        self.assertEqual(resp_print.status_code, 200)
+        self.assertContains(resp_print, self.mens_team.name)
+        self.assertContains(resp_print, team2.name)

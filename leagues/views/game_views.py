@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.http import HttpResponse, JsonResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View, DetailView
 from leagues.models import Game, Team, GameLineupEntry, GameRSVP
 from leagues.forms import GameScoreForm
@@ -20,6 +21,51 @@ from stats.forms import PlayerGameStatForm
 from core.services.notifications import send_discord_notification
 from leagues.services.calendar_feed import generate_ics_feed
 from users.models import CustomUser
+
+
+def _build_team_lineup_panel(game: Game, team: Team, league_obj) -> dict[str, Any]:
+    """Deduplicate lineup entries, attach RSVP/eligibility/walk-up info, and compute active batting spots."""
+    entries = list(
+        game.lineup_entries.filter(team=team)
+        .select_related('player', 'player__active_walkup_track')
+        .order_by('batting_order', 'id')
+    )
+    seen_player_ids = set()
+    deduped = []
+    duplicate_ids = []
+    for e in entries:
+        if e.player_id in seen_player_ids:
+            duplicate_ids.append(e.id)
+        else:
+            seen_player_ids.add(e.player_id)
+            deduped.append(e)
+    if duplicate_ids:
+        GameLineupEntry.objects.filter(id__in=duplicate_ids).delete()
+
+    rsvps = {r.player_id: r for r in game.rsvps.filter(player__in=team.players.all())}
+    spot_counter = 0
+    for e in deduped:
+        rsvp_obj = rsvps.get(e.player_id)
+        e.rsvp = rsvp_obj
+        e.rsvp_response = rsvp_obj.response if rsvp_obj else 'pending'
+        eligible, inelig_reason = e.player.is_eligible_to_play(league_obj)
+        e.is_eligible = eligible
+        e.ineligibility_reason = inelig_reason
+        if not eligible:
+            e.is_present = False
+        if e.is_present and e.is_eligible and e.rsvp_response != 'no':
+            spot_counter += 1
+            e.effective_spot = spot_counter
+        else:
+            e.effective_spot = None
+
+    return {
+        'team': team,
+        'entries': deduped,
+        'rsvp_summary': game.get_team_rsvp_summary(team),
+        'has_saved_default': bool(team.default_lineup and team.default_lineup.get('entries')),
+        'active_count': spot_counter,
+    }
 
 
 class GameDetailView(DetailView):
@@ -93,6 +139,27 @@ class GameDetailView(DetailView):
                 can_confirm_score = True
                 can_dispute_score = True
 
+        league_obj = game.season.league if (game.season and game.season.league) else None
+        is_live_or_final = game.status in ('in_progress', 'pending_confirmation', 'completed', 'disputed')
+        can_view_team1_lineup = (
+            is_live_or_final or can_manage_team1_lineup or is_assigned_official or is_commish or (user_team == game.team1)
+        )
+        can_view_team2_lineup = (
+            is_live_or_final or can_manage_team2_lineup or is_assigned_official or is_commish or (user_team == game.team2)
+        )
+
+        team1_lineup = None
+        team2_lineup = None
+        if can_view_team1_lineup or can_view_team2_lineup:
+            game.ensure_lineups_initialized()
+            if can_view_team1_lineup:
+                team1_lineup = _build_team_lineup_panel(game, game.team1, league_obj)
+            if can_view_team2_lineup:
+                team2_lineup = _build_team_lineup_panel(game, game.team2, league_obj)
+
+        _sport, available_positions, _periods = GameLineupBuilderView._get_sport_configuration(None, game)
+        default_lineup_tab = 'team2' if (not can_view_team1_lineup and can_view_team2_lineup) else 'team1'
+
         context.update({
             'player_stats': player_stats,
             'score_form': score_form,
@@ -104,6 +171,12 @@ class GameDetailView(DetailView):
             'user_team': user_team,
             'can_manage_team1_lineup': can_manage_team1_lineup,
             'can_manage_team2_lineup': can_manage_team2_lineup,
+            'can_view_team1_lineup': can_view_team1_lineup,
+            'can_view_team2_lineup': can_view_team2_lineup,
+            'team1_lineup': team1_lineup,
+            'team2_lineup': team2_lineup,
+            'default_lineup_tab': default_lineup_tab,
+            'available_positions': available_positions,
             'team1_rsvp_summary': team1_rsvp_summary,
             'team2_rsvp_summary': team2_rsvp_summary,
             'can_confirm_score': can_confirm_score,
@@ -255,6 +328,26 @@ class GameRSVPView(LoginRequiredMixin, View):
         })
 
 
+def _save_lineup_order_atomically(entries: list[GameLineupEntry], fields: list[str]) -> None:
+    """Safely persist reordered GameLineupEntry rows without colliding on unique batting_order."""
+    if not entries:
+        return
+    with transaction.atomic():
+        target_orders = []
+        used_orders = set()
+        for idx, entry in enumerate(entries, start=1):
+            order_val = entry.batting_order or idx
+            while order_val in used_orders:
+                order_val += 1
+            used_orders.add(order_val)
+            target_orders.append(order_val)
+            entry.batting_order = 100000 + entry.id
+        GameLineupEntry.objects.bulk_update(entries, ['batting_order'])
+        for entry, target_order in zip(entries, target_orders):
+            entry.batting_order = target_order
+        GameLineupEntry.objects.bulk_update(entries, fields)
+
+
 class GameLineupBuilderView(LoginRequiredMixin, View):
     """Coaches' lineup builder, defensive rotation manager, and RSVP integration."""
 
@@ -292,9 +385,21 @@ class GameLineupBuilderView(LoginRequiredMixin, View):
                 resp = rsvps.get(entry.player_id, 'pending')
                 entry.batting_order = new_idx
                 entry.is_present = (resp != 'no')
-                entry.save(update_fields=['batting_order', 'is_present'])
+            _save_lineup_order_atomically(entries, ['batting_order', 'is_present'])
 
             messages.success(request, f"⚡ Lineup auto-sorted for {team.name} based on confirmed player RSVPs!")
+
+        elif action == 'drop_unconfirmed':
+            rsvps = {r.player_id: r.response for r in game.rsvps.filter(player__in=team.players.all())}
+            entries = list(game.lineup_entries.filter(team=team).select_related('player').order_by('batting_order', 'id'))
+            entries.sort(key=lambda e: (0 if rsvps.get(e.player_id) == 'yes' else 1, e.batting_order))
+            for new_idx, entry in enumerate(entries, start=1):
+                resp = rsvps.get(entry.player_id, 'pending')
+                entry.batting_order = new_idx
+                entry.is_present = (resp == 'yes')
+            _save_lineup_order_atomically(entries, ['batting_order', 'is_present'])
+            game.sync_shorthanded_automatic_outs()
+            messages.success(request, f"Dropped unconfirmed players from {team.name}'s active batting order.")
 
         elif action == 'copy_previous_lineup':
             prev_game = Game.objects.filter(
@@ -391,6 +496,18 @@ class GameLineupBuilderView(LoginRequiredMixin, View):
                 order_val = request.POST.get(f'order_{entry.id}')
                 pos_val = request.POST.get(f'position_{entry.id}', '').strip()
                 present_val = bool(request.POST.get(f'present_{entry.id}'))
+                rsvp_val = request.POST.get(f'rsvp_{entry.id}')
+
+                if rsvp_val in ('yes', 'no', 'maybe'):
+                    GameRSVP.objects.update_or_create(
+                        game=game,
+                        player=entry.player,
+                        defaults={'response': rsvp_val},
+                    )
+                    if rsvp_val == 'no':
+                        present_val = False
+                elif rsvp_val == 'pending':
+                    GameRSVP.objects.filter(game=game, player=entry.player).delete()
 
                 rotations = {}
                 for period_idx in range(1, len(periods) + 1):
@@ -401,14 +518,19 @@ class GameLineupBuilderView(LoginRequiredMixin, View):
                 if order_val and order_val.isdigit():
                     entry.batting_order = int(order_val)
                 entry.field_position = pos_val
-                entry.position_rotations = rotations
+                if rotations:
+                    entry.position_rotations = rotations
                 eligible, _ = entry.player.is_eligible_to_play(league_obj)
                 entry.is_present = (present_val and eligible)
-                entry.save(update_fields=['batting_order', 'field_position', 'position_rotations', 'is_present'])
 
+            entries.sort(key=lambda e: (e.batting_order, e.id))
+            _save_lineup_order_atomically(entries, ['batting_order', 'field_position', 'position_rotations', 'is_present'])
             game.sync_shorthanded_automatic_outs()
-            messages.success(request, f"Saved batting order and defensive rotations for {team.name}!")
+            messages.success(request, f"Saved batting order and positions for {team.name}!")
 
+        next_url = request.POST.get('next', '')
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
         return redirect('game_lineup_builder', game_id=game.id, team_id=team.id)
 
     def _get_game_and_team(self, request, game_id, team_id):
@@ -535,7 +657,29 @@ class GameLineupBuilderView(LoginRequiredMixin, View):
 
 
 class GameLineupPrintView(View):
-    """Clean, print-optimized umpire and dugout lineup card (RFC/standard format)."""
+    """Clean, print-optimized umpire and dugout lineup card (single team or side-by-side/stacked matchup)."""
+
+    def _build_print_panel(self, game: Game, team: Team, sport: str) -> dict[str, Any]:
+        entries = list(
+            game.lineup_entries.filter(team=team)
+            .select_related('player')
+            .order_by('batting_order', 'id')
+        )
+        seen = set()
+        deduped = []
+        for e in entries:
+            if e.player_id not in seen:
+                seen.add(e.player_id)
+                deduped.append(e)
+        active_lineup = [e for e in deduped if e.is_present]
+        bench_substitutes = [e for e in deduped if not e.is_present]
+        return {
+            'team': team,
+            'opponent': game.team2 if team == game.team1 else game.team1,
+            'active_lineup': active_lineup,
+            'bench_substitutes': bench_substitutes,
+            'sport': sport,
+        }
 
     def get(self, request, game_id: int, team_id: int):
         game = get_object_or_404(
@@ -548,39 +692,25 @@ class GameLineupPrintView(View):
             return redirect('game_detail', game_id=game.id)
 
         game.ensure_lineups_initialized()
-        opponent = game.team2 if team == game.team1 else game.team1
-
-        entries = list(
-            game.lineup_entries.filter(team=team)
-            .select_related('player')
-            .order_by('batting_order', 'id')
-        )
-        active_lineup = [e for e in entries if e.is_present]
-        bench_substitutes = [e for e in entries if not e.is_present]
-
         sport = game.season.league.sport if (game.season and game.season.league) else 'softball'
-        if sport in ('softball', 'baseball'):
-            period_headers = [f"Inn {i}" for i in range(1, 8)]
-        elif sport == 'basketball':
-            period_headers = [f"Q{i}" for i in range(1, 5)]
-        elif sport in ('flag_football', 'soccer'):
-            period_headers = ['1st Half', '2nd Half']
+        show_both = request.GET.get('both') in ('1', 'true', 'yes')
+        if show_both:
+            panels = [
+                self._build_print_panel(game, game.team1, sport),
+                self._build_print_panel(game, game.team2, sport),
+            ]
         else:
-            period_headers = ['Set 1', 'Set 2', 'Set 3']
+            panels = [self._build_print_panel(game, team, sport)]
 
-        num_p = len(period_headers)
-        for e in active_lineup:
-            rot = e.position_rotations or {}
-            e.rotation_dict = rot
-            e.period_positions = [rot.get(str(i), e.field_position or '-') for i in range(1, num_p + 1)]
-
+        primary = panels[0] if len(panels) == 1 else self._build_print_panel(game, team, sport)
         return render(request, 'leagues/lineup_print.html', {
             'game': game,
             'team': team,
-            'opponent': opponent,
-            'active_lineup': active_lineup,
-            'bench_substitutes': bench_substitutes,
-            'period_headers': period_headers,
+            'opponent': primary['opponent'],
+            'active_lineup': primary['active_lineup'],
+            'bench_substitutes': primary['bench_substitutes'],
+            'panels': panels,
+            'show_both': show_both,
             'sport': sport,
         })
 

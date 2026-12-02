@@ -1,0 +1,216 @@
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
+    <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+        <span class="badge badge-success" style="font-size:0.78rem;">&#10003; {{ panel.rsvp_summary.yes }} Confirmed In</span>
+        <span class="badge badge-danger" style="font-size:0.78rem;">&times; {{ panel.rsvp_summary.no }} Out</span>
+        {% if panel.rsvp_summary.maybe %}
+            <span class="badge badge-warning" style="font-size:0.78rem;">? {{ panel.rsvp_summary.maybe }} Maybe</span>
+        {% endif %}
+        {% if panel.rsvp_summary.pending %}
+            <span class="badge" style="font-size:0.78rem; background:var(--surface-alt);">&#9711; {{ panel.rsvp_summary.pending }} Awaiting</span>
+        {% endif %}
+    </div>
+
+    <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+        {% if can_manage %}
+            <button type="button" id="editLineupBtn_{{ panel_key }}" class="btn btn-sm btn-secondary"
+                    onclick="toggleLineupEdit('{{ panel_key }}')">
+                &#9998; Edit Lineup
+            </button>
+            <details class="org-kebab-menu" style="position:relative;">
+                <summary aria-label="Lineup options for {{ panel.team.name }}" title="Lineup options"
+                         style="list-style:none; cursor:pointer; outline:none; padding:0.28rem 0.55rem; border-radius:6px; border:1px solid var(--border); background:var(--surface); font-size:1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                    &#8942;
+                </summary>
+                <div style="position:absolute; right:0; top:100%; z-index:35; min-width:225px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                    <form method="post" action="{% url 'game_lineup_builder' game.id panel.team.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" name="action" value="drop_unconfirmed" class="dropdown-item"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#9986;&#65039; Drop Unconfirmed Players
+                        </button>
+                    </form>
+                    <form method="post" action="{% url 'game_lineup_builder' game.id panel.team.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" name="action" value="autofill_rsvps" class="dropdown-item"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#9889; Autofill / Sort by RSVPs
+                        </button>
+                    </form>
+                    <form method="post" action="{% url 'game_lineup_builder' game.id panel.team.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" name="action" value="copy_previous_lineup" class="dropdown-item"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#128203; Copy from Last Game
+                        </button>
+                    </form>
+                    <form method="post" action="{% url 'game_lineup_builder' game.id panel.team.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" name="action" value="save_as_default" class="dropdown-item"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#128190; Save as Master Lineup
+                        </button>
+                    </form>
+                    {% if panel.has_saved_default %}
+                    <form method="post" action="{% url 'game_lineup_builder' game.id panel.team.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" name="action" value="load_default_lineup" class="dropdown-item"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#128194; Load Master Lineup
+                        </button>
+                    </form>
+                    {% endif %}
+                    <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                    <a href="{% url 'game_lineup_print' game.id panel.team.id %}" target="_blank" class="dropdown-item" style="font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#128424;&#65039; Print {{ panel.team.name }} Card
+                    </a>
+                    {% if can_view_team1_lineup and can_view_team2_lineup %}
+                    <a href="{% url 'game_lineup_print' game.id panel.team.id %}?both=1" target="_blank" class="dropdown-item" style="font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                        &#128424;&#65039; Print Both Lineups
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'game_lineup_builder' game.id panel.team.id %}" class="dropdown-item" style="font-size:0.84rem; padding:0.45rem 0.65rem; border-radius:6px; color:var(--text-muted);">
+                        Full Lineup Tools &rarr;
+                    </a>
+                </div>
+            </details>
+        {% else %}
+            <a href="{% url 'game_lineup_print' game.id panel.team.id %}" target="_blank" class="btn btn-sm btn-secondary">
+                &#128424;&#65039; Print Card
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<form method="post" action="{% url 'game_lineup_builder' game.id panel.team.id %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_lineup">
+    <input type="hidden" name="next" value="{{ request.path }}">
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:95px; text-align:center;">Spot</th>
+                    <th>Player</th>
+                    <th style="min-width:130px;">Position</th>
+                    <th style="width:110px; text-align:center;">Status</th>
+                </tr>
+            </thead>
+            <tbody class="inline-lineup-tbody">
+                {% for e in panel.entries %}
+                <tr class="lineup-draggable-row {% if not e.is_present or e.rsvp_response == 'no' %}lineup-absent-row{% endif %}" draggable="false">
+                    <td style="text-align:center; white-space:nowrap;">
+                        <span class="lineup-view-only">
+                            {% if e.effective_spot %}
+                                <strong>#{{ e.effective_spot }}</strong>
+                            {% else %}
+                                <span class="badge" style="opacity:0.65;">OUT</span>
+                            {% endif %}
+                        </span>
+                        {% if can_manage %}
+                        <div class="lineup-edit-only" style="display:none; align-items:center; justify-content:center; gap:3px;">
+                            <span title="Drag row to reorder" style="cursor:grab; color:var(--text-muted); user-select:none; padding:0 2px;">&#10495;</span>
+                            <input type="number" name="order_{{ e.id }}" value="{{ e.batting_order }}" min="1" max="99"
+                                   class="lineup-order-input" style="width:42px; text-align:center; padding:0.2rem; font-weight:700; border:1px solid var(--border); border-radius:4px;">
+                            <div style="display:inline-flex; flex-direction:column; gap:1px; vertical-align:middle;">
+                                <button type="button" class="btn btn-secondary btn-sm" style="padding:1px 4px; font-size:8px; line-height:9px; height:12px;" onclick="moveInlineLineupRow(this, -1)" title="Move Up">&#9650;</button>
+                                <button type="button" class="btn btn-secondary btn-sm" style="padding:1px 4px; font-size:8px; line-height:9px; height:12px;" onclick="moveInlineLineupRow(this, 1)" title="Move Down">&#9660;</button>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                            <a href="{% url 'player_detail' e.player.id %}"><strong>{{ e.player.display_name }}</strong></a>
+                            {% if e.player.jersey_number %}<span class="badge">#{{ e.player.jersey_number }}</span>{% endif %}
+                            {% if e.player.gender %}<span class="badge" style="font-size:0.7rem; opacity:0.8;">{{ e.player.gender }}</span>{% endif %}
+                            {% if not e.is_eligible %}
+                                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.72rem;" title="{{ e.ineligibility_reason }}">
+                                    &#9940; Ineligible ({{ e.ineligibility_reason }})
+                                </span>
+                            {% endif %}
+                            <span class="lineup-view-only">
+                                {% if e.rsvp_response == 'yes' %}
+                                    <span class="badge badge-success" style="font-size:0.72rem;">&#10003; In</span>
+                                {% elif e.rsvp_response == 'no' %}
+                                    <span class="badge badge-danger" style="font-size:0.72rem;">&times; Out</span>
+                                {% elif e.rsvp_response == 'maybe' %}
+                                    <span class="badge badge-warning" style="font-size:0.72rem;">? Maybe</span>
+                                {% else %}
+                                    <span class="badge" style="font-size:0.7rem; opacity:0.7;">No RSVP</span>
+                                {% endif %}
+                            </span>
+                            {% if can_manage %}
+                            <span class="lineup-edit-only" style="display:none;">
+                                <select name="rsvp_{{ e.id }}" style="padding:0.18rem 0.35rem; font-size:0.76rem; width:auto;">
+                                    <option value="yes" {% if e.rsvp_response == 'yes' %}selected{% endif %}>&#10003; In</option>
+                                    <option value="no" {% if e.rsvp_response == 'no' %}selected{% endif %}>&times; Out</option>
+                                    <option value="maybe" {% if e.rsvp_response == 'maybe' %}selected{% endif %}>? Maybe</option>
+                                    <option value="pending" {% if e.rsvp_response == 'pending' %}selected{% endif %}>No RSVP</option>
+                                </select>
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% if e.player.active_walkup_track %}
+                            <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.12rem;">&#127925; {{ e.player.active_walkup_track.title }}</div>
+                        {% elif e.player.walkup_song_title %}
+                            <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.12rem;">&#127925; {{ e.player.walkup_song_title }}</div>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <span class="lineup-view-only">{{ e.field_position|default:"—" }}</span>
+                        {% if can_manage %}
+                        <span class="lineup-edit-only" style="display:none;">
+                            <input type="text" name="position_{{ e.id }}" value="{{ e.field_position }}"
+                                   placeholder="e.g. SS / P" list="game_pos_list"
+                                   style="width:100%; padding:0.3rem 0.45rem; font-size:0.84rem;">
+                        </span>
+                        {% endif %}
+                    </td>
+
+                    <td style="text-align:center;">
+                        <span class="lineup-view-only">
+                            {% if not e.is_eligible %}
+                                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.72rem;">Locked</span>
+                            {% elif e.is_present and e.rsvp_response != 'no' %}
+                                <span class="badge badge-success" style="font-size:0.74rem;">Playing</span>
+                            {% else %}
+                                <span class="badge" style="font-size:0.74rem;">Bench / Out</span>
+                            {% endif %}
+                        </span>
+                        {% if can_manage %}
+                        <span class="lineup-edit-only" style="display:none;">
+                            {% if e.is_eligible %}
+                                <input type="checkbox" name="present_{{ e.id }}" value="1" {% if e.is_present %}checked{% endif %}
+                                       title="Include in active batting order">
+                            {% else %}
+                                <input type="checkbox" disabled>
+                                <span style="display:block; font-size:0.68rem; color:#dc2626; font-weight:700;">Locked</span>
+                            {% endif %}
+                        </span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" style="text-align:center; padding:1rem; color:var(--text-muted);">No players on roster for {{ panel.team.name }}.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if can_manage %}
+    <div class="lineup-edit-only" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+        <span style="font-size:0.82rem; color:var(--text-muted);">Drag rows or use &#9650;/&#9660; to reorder. Unconfirmed or unchecked players slide out seamlessly.</span>
+        <button type="submit" class="btn btn-accent">&#128190; Save {{ panel.team.name }} Lineup</button>
+    </div>
+    {% endif %}
+</form>

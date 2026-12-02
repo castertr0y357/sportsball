@@ -3,123 +3,133 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ team.name }} Lineup Card - vs {{ opponent.name }}</title>
+    <title>{% if show_both %}{{ game.team1.name }} vs {{ game.team2.name }}{% else %}{{ team.name }} Lineup Card - vs {{ opponent.name }}{% endif %}</title>
 {% load static %}
     <link rel="stylesheet" href="{% static 'css/pages/lineup_print.css' %}">
+    <style>
+        .print-panels-grid {
+            display: grid;
+            grid-template-columns: {% if panels|length > 1 %}repeat(auto-fit, minmax(340px, 1fr)){% else %}1fr{% endif %};
+            gap: 1.5rem;
+            align-items: start;
+        }
+        @media print {
+            .print-panels-grid {
+                grid-template-columns: {% if panels|length > 1 %}1fr 1fr{% else %}1fr{% endif %};
+                gap: 1rem;
+            }
+            @page { size: {% if panels|length > 1 %}landscape{% else %}portrait{% endif %}; }
+        }
+    </style>
 </head>
 <body>
 
-<div class="lineup-card-container">
+<div class="lineup-card-container" style="{% if panels|length > 1 %}max-width: 1120px;{% endif %}">
     <div class="print-btn-bar">
-        <a href="{% url 'game_lineup_builder' game.id team.id %}" class="btn btn-secondary">&larr; Back to Lineup Builder</a>
-        <button onclick="window.print()" class="btn">🖨️ Print Official Lineup Card</button>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <a href="{% url 'game_detail' game.id %}" class="btn btn-secondary">&larr; Back to Game Center</a>
+            {% if not show_both %}
+                <a href="{% url 'game_lineup_print' game.id team.id %}?both=1" class="btn btn-secondary">Show Both Teams</a>
+            {% else %}
+                <a href="{% url 'game_lineup_print' game.id team.id %}" class="btn btn-secondary">Single Team Only</a>
+            {% endif %}
+        </div>
+        <button onclick="window.print()" class="btn">&#128424;&#65039; Print Official Lineup Card</button>
     </div>
 
-    <div class="header-bar">
-        <div>
-            <h1 class="team-title">{{ team.name }}</h1>
-            <p class="game-meta">
-                {% if team.church %}<strong>{{ team.church.name }}</strong> &bull; {% endif %}
-                Sport: {{ sport|title }} &bull; Uniform: {{ team.team_color|default:"Team" }}
-            </p>
+    <div class="print-panels-grid">
+        {% for p in panels %}
+        <div class="print-team-sheet">
+            <div class="header-bar">
+                <div>
+                    <h1 class="team-title">{{ p.team.name }}</h1>
+                    <p class="game-meta">
+                        {% if p.team.church %}<strong>{{ p.team.church.name }}</strong> &bull; {% endif %}
+                        {{ p.sport|title }}{% if p.team.team_color %} &bull; {{ p.team.team_color }}{% endif %}
+                    </p>
+                </div>
+                <div style="text-align: right;">
+                    <div style="font-weight: 700; font-size: 1rem;">vs {{ p.opponent.name }}</div>
+                    <p class="game-meta">
+                        {{ game.date|date:"D, M j, Y @ g:i A" }}<br>
+                        <strong>{{ game.location }}</strong>
+                    </p>
+                </div>
+            </div>
+
+            <h3 style="margin: 0 0 0.4rem 0; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em;">
+                Official Starting Lineup
+            </h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 34px;" class="center">#</th>
+                        <th style="width: 46px;" class="center">Jrsy</th>
+                        <th>Player Name</th>
+                        <th style="width: 95px;">Position</th>
+                        <th style="width: 110px;">Subs / Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in p.active_lineup %}
+                    <tr>
+                        <td class="center" style="font-weight: 700;">{{ forloop.counter }}</td>
+                        <td class="center" style="font-weight: 700;">
+                            {% if e.player.jersey_number %}#{{ e.player.jersey_number }}{% else %}-{% endif %}
+                        </td>
+                        <td>
+                            <strong>{{ e.player.display_name }}</strong>
+                            {% if e.player == p.team.captain %} <em>(C)</em>{% endif %}
+                        </td>
+                        <td><strong>{{ e.field_position|default:"-" }}</strong></td>
+                        <td class="sub-box"></td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="center" style="padding: 0.85rem; color: #6b7280;">
+                            No players marked present in starting lineup.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <h3 style="margin: 0.85rem 0 0.4rem 0; font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.04em;">
+                Bench / Unavailable Roster
+            </h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 46px;" class="center">Jrsy</th>
+                        <th>Player Name</th>
+                        <th>Preferred Position</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in p.bench_substitutes %}
+                    <tr>
+                        <td class="center">{% if b.player.jersey_number %}#{{ b.player.jersey_number }}{% else %}-{% endif %}</td>
+                        <td>{{ b.player.display_name }}</td>
+                        <td>{{ b.player.preferred_position|default:b.field_position|default:"Bench" }}</td>
+                        <td style="font-size: 0.8rem; color: #6b7280;">Substitute / Out</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="center" style="color: #6b7280; font-size: 0.84rem;">
+                            All rostered players are in the active lineup.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-        <div style="text-align: right;">
-            <div style="font-weight: 700; font-size: 1.1rem;">vs {{ opponent.name }}</div>
-            <p class="game-meta">
-                {{ game.date|date:"D, M j, Y @ g:i A" }}<br>
-                Location: <strong>{{ game.location }}</strong>
-            </p>
-        </div>
+        {% endfor %}
     </div>
-
-    <!-- Official Starting Batting Order -->
-    <h3 style="margin: 0 0 0.4rem 0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em;">
-        Official Starting Lineup
-    </h3>
-    <table>
-        <thead>
-            <tr>
-                <th style="width: 35px;" class="center">#</th>
-                <th style="width: 50px;" class="center">Jrsy</th>
-                <th>Player Name</th>
-                <th style="width: 45px;" class="center">Gen</th>
-                <th style="width: 110px;">Start Pos</th>
-                {% for p_hdr in period_headers %}
-                    <th style="width: 40px;" class="center">{{ p_hdr }}</th>
-                {% endfor %}
-                <th style="width: 130px;">Substitutions</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for e in active_lineup %}
-            <tr>
-                <td class="center" style="font-weight: 700;">{{ forloop.counter }}</td>
-                <td class="center" style="font-weight: 700;">
-                    {% if e.player.jersey_number %}#{{ e.player.jersey_number }}{% else %}-{% endif %}
-                </td>
-                <td>
-                    <strong>{{ e.player.display_name }}</strong>
-                    {% if e.player == team.captain %} <em>(C)</em>{% endif %}
-                </td>
-                <td class="center">{{ e.player.gender|default:"-" }}</td>
-                <td><strong>{{ e.field_position|default:"-" }}</strong></td>
-                {% for pos in e.period_positions %}
-                    <td class="center" style="font-size: 0.8rem; color: #374151;">
-                        {{ pos }}
-                    </td>
-                {% endfor %}
-                <td class="sub-box"></td>
-            </tr>
-            {% empty %}
-            <tr>
-                <td colspan="13" class="center" style="padding: 1rem; color: #6b7280;">
-                    No players marked present in starting lineup.
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-    <!-- Available Substitutes / Bench -->
-    <h3 style="margin: 1rem 0 0.4rem 0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em;">
-        Available Substitutes &amp; Bench Roster
-    </h3>
-    <table>
-        <thead>
-            <tr>
-                <th style="width: 50px;" class="center">Jrsy</th>
-                <th>Player Name</th>
-                <th style="width: 45px;" class="center">Gen</th>
-                <th>Preferred Positions</th>
-                <th>Status / Notes</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for b in bench_substitutes %}
-            <tr>
-                <td class="center">{% if b.player.jersey_number %}#{{ b.player.jersey_number }}{% else %}-{% endif %}</td>
-                <td>{{ b.player.display_name }}</td>
-                <td class="center">{{ b.player.gender|default:"-" }}</td>
-                <td>{{ b.player.preferred_position|default:b.field_position|default:"Bench / Utility" }}</td>
-                <td style="font-size: 0.8rem; color: #6b7280;">Available Substitute</td>
-            </tr>
-            {% empty %}
-            <tr>
-                <td colspan="5" class="center" style="color: #6b7280; font-size: 0.85rem;">
-                    All rostered players are in the starting lineup.
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
 
     <div class="signatures-row">
-        <div class="sig-box">
-            Team Manager / Coach Signature
-        </div>
-        <div class="sig-box">
-            Home Plate Umpire / Referee Signature
-        </div>
+        <div class="sig-box">Team Manager / Coach Signature</div>
+        <div class="sig-box">Home Plate Umpire / Referee Signature</div>
     </div>
 </div>
 
