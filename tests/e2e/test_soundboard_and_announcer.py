@@ -46,10 +46,10 @@ class SoundboardAndAnnouncerE2ETest(BasePlaywrightTestCase):
         page.goto(dugout_url)
         page.wait_for_load_state("networkidle")
 
-        # 2. Verify Soundboard FX toggle button exists in header
+        # 2. Verify Soundboard toggle button exists in header
         sb_toggle = page.locator("#btn-soundboard-toggle")
         self.assertTrue(sb_toggle.is_visible())
-        self.assertIn("Soundboard FX", sb_toggle.inner_text())
+        self.assertIn("Soundboard", sb_toggle.inner_text())
 
         # 3. Drawer should be initially hidden
         drawer = page.locator("#soundboardDrawer")
@@ -90,7 +90,7 @@ class SoundboardAndAnnouncerE2ETest(BasePlaywrightTestCase):
         self.assertTrue(chk_commentary.is_checked())
 
         # 9. Close drawer
-        close_btn = drawer.locator("button:has-text('Close Drawer')")
+        close_btn = drawer.locator('button[aria-label="Close soundboard drawer"]')
         close_btn.click()
         page.wait_for_timeout(300)
         self.assertFalse(drawer.is_visible())

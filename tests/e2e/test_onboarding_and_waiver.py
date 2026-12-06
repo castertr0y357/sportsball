@@ -22,18 +22,25 @@ class OnboardingAndWaiverE2ETest(BasePlaywrightTestCase):
         sidebar_toggle = page.locator("#sidebarToggle")
         self.assertTrue(sidebar_toggle.is_visible())
 
-        # 3. Verify Guest Dropdown button exists with 'Sign In'
-        account_btn = page.locator("#accountDropdownBtn")
-        self.assertTrue(account_btn.is_visible())
-        self.assertIn("Sign In", account_btn.inner_text())
+        # 3. Verify direct topbar Sign In and Register buttons
+        signin_btn = page.locator("#topbarSignInBtn")
+        register_btn = page.locator("#topbarRegisterBtn")
+        self.assertTrue(signin_btn.is_visible())
+        self.assertTrue(register_btn.is_visible())
+        self.assertIn("Sign In", signin_btn.inner_text())
 
-        # 4. Click Guest Dropdown & Verify Links
-        account_btn.click()
-        dropdown_panel = page.locator("#accountDropdownMenu")
-        self.assertTrue(dropdown_panel.is_visible())
-        self.assertIn("Welcome to SportsBall", dropdown_panel.inner_text())
-        self.assertIn("Sign In / Log In", dropdown_panel.inner_text())
-        self.assertIn("Join / Register", dropdown_panel.inner_text())
+        # 4. Open & verify Sign In and Register modals
+        signin_btn.click()
+        login_modal = page.locator("#authLoginModal")
+        self.assertTrue(login_modal.is_visible())
+        self.assertIn("Sign In", login_modal.inner_text())
+        login_modal.locator('button[aria-label="Close modal"]').click()
+
+        register_btn.click()
+        register_modal = page.locator("#authRegisterModal")
+        self.assertTrue(register_modal.is_visible())
+        self.assertIn("Create Account", register_modal.inner_text())
+        register_modal.locator('button[aria-label="Close modal"]').click()
 
         # 5. Open mobile navigation drawer
         sidebar_toggle.click()
@@ -55,7 +62,7 @@ class OnboardingAndWaiverE2ETest(BasePlaywrightTestCase):
         page.fill('input[name="password1"]', 'Str0ngP@ssw0rd!2026')
         page.fill('input[name="password2"]', 'Str0ngP@ssw0rd!2026')
 
-        page.locator('form button[type="submit"]').click()
+        page.locator('main form button[type="submit"]').click()
         page.wait_for_load_state("networkidle")
 
         # Verify account created

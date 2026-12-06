@@ -103,14 +103,15 @@ class DugoutChaosAndInjuryE2ETest(BasePlaywrightTestCase):
             self.game.refresh_from_db()
             self.assertEqual(self.game.outs, 1)
 
-        # 4. Test Inning Flip to bottom half (Sluggers batting)
-        flip_btn = page.locator('button:has-text("Next Period / Inning Half")').first
-        if flip_btn.is_visible():
-            flip_btn.click()
-            page.wait_for_timeout(500)
-            self.game.refresh_from_db()
-            self.assertEqual(self.game.inning_half, "bottom")
-            self.assertEqual(self.game.outs, 0)
+        # 4. Test Inning Flip via controls kebab menu to bottom half (Sluggers batting)
+        page.locator('summary[aria-label="Game status & rare actions"]').click()
+        flip_btn = page.locator('button:has-text("Next Half-Inning")').first
+        self.assertTrue(flip_btn.is_visible())
+        flip_btn.click()
+        page.wait_for_timeout(500)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.inning_half, "bottom")
+        self.assertEqual(self.game.outs, 0)
 
         # 5. Fast forward to 2 outs and spot #9 (Auto-out)
         self.game.outs = 2
