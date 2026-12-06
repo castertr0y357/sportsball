@@ -62,6 +62,118 @@
                 {% if form.rules.help_text %}<small style="color:var(--text-muted); display:block; margin-top:0.2rem;">{{ form.rules.help_text }}</small>{% endif %}
             </div>
             <div style="grid-column:1 / -1;">
+                <details open style="background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:0.85rem 1rem;">
+                    <summary style="cursor:pointer; font-weight:700; font-size:0.95rem; color:var(--text);">
+                        &#9878;&#65039; Game Rules, Run Limits &amp; Mercy Rules
+                    </summary>
+                    <div style="margin-top:0.85rem; display:grid; gap:1rem;">
+                        <!-- Inning Run Limit -->
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem; align-items:end;">
+                            <div>
+                                <label for="{{ form.inning_run_limit.id_for_label }}" style="font-weight:600; display:block; margin-bottom:0.25rem;">Max Runs Per Half-Inning</label>
+                                {{ form.inning_run_limit }}
+                                <small style="color:var(--text-muted); display:block; margin-top:0.2rem;">Auto-retires half-inning at max runs (leave blank for unlimited).</small>
+                            </div>
+                            <div style="padding-bottom:0.35rem; display:grid; gap:0.45rem;">
+                                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                                    {{ form.unlimited_runs_final_inning }}
+                                    <span>Unlimited Runs in Final Inning</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                                    {{ form.allow_hr_over_inning_run_limit }}
+                                    <span>Allow Over-the-Fence HRs to Exceed Inning Run Cap</span>
+                                </label>
+                            </div>
+                            <div>
+                                <label for="{{ form.home_run_limit_per_game.id_for_label }}" style="font-weight:600; display:block; margin-bottom:0.25rem;">Over-the-Fence HR Limit (Per Team / Game)</label>
+                                {{ form.home_run_limit_per_game }}
+                                <small style="color:var(--text-muted); display:block; margin-top:0.2rem;">Over-the-fence HRs past this cap are automatic outs (inside-the-park exempt; leave blank for unlimited).</small>
+                            </div>
+                        </div>
+
+                        <!-- 3-Tier Mercy Rules -->
+                        <div style="border-top:1px solid var(--border); padding-top:0.85rem;">
+                            <div style="font-weight:700; font-size:0.88rem; margin-bottom:0.2rem;">Tiered Mercy Rules (Run Lead After Inning)</div>
+                            <small style="color:var(--text-muted); display:block; margin-bottom:0.65rem;">
+                                Evaluates all active tiers during the game (leave any tier blank to disable it). Default: 20 after 3, 15 after 4, 10 after 5.
+                            </small>
+                            <div style="display:grid; gap:0.6rem;">
+                                <div style="display:grid; grid-template-columns:90px 1fr 1fr; gap:0.6rem; align-items:center;">
+                                    <span style="font-weight:700; font-size:0.84rem;">Tier 1</span>
+                                    <div>
+                                        <label for="{{ form.mercy_rule_tier1_runs.id_for_label }}" style="font-size:0.78rem; color:var(--text-muted); display:block;">Lead (Runs)</label>
+                                        {{ form.mercy_rule_tier1_runs }}
+                                    </div>
+                                    <div>
+                                        <label for="{{ form.mercy_rule_tier1_inning.id_for_label }}" style="font-size:0.78rem; color:var(--text-muted); display:block;">After Inning</label>
+                                        {{ form.mercy_rule_tier1_inning }}
+                                    </div>
+                                </div>
+                                <div style="display:grid; grid-template-columns:90px 1fr 1fr; gap:0.6rem; align-items:center;">
+                                    <span style="font-weight:700; font-size:0.84rem;">Tier 2</span>
+                                    <div>
+                                        <label for="{{ form.mercy_rule_tier2_runs.id_for_label }}" style="font-size:0.78rem; color:var(--text-muted); display:block;">Lead (Runs)</label>
+                                        {{ form.mercy_rule_tier2_runs }}
+                                    </div>
+                                    <div>
+                                        <label for="{{ form.mercy_rule_tier2_inning.id_for_label }}" style="font-size:0.78rem; color:var(--text-muted); display:block;">After Inning</label>
+                                        {{ form.mercy_rule_tier2_inning }}
+                                    </div>
+                                </div>
+                                <div style="display:grid; grid-template-columns:90px 1fr 1fr; gap:0.6rem; align-items:center;">
+                                    <span style="font-weight:700; font-size:0.84rem;">Tier 3</span>
+                                    <div>
+                                        <label for="{{ form.mercy_rule_tier3_runs.id_for_label }}" style="font-size:0.78rem; color:var(--text-muted); display:block;">Lead (Runs)</label>
+                                        {{ form.mercy_rule_tier3_runs }}
+                                    </div>
+                                    <div>
+                                        <label for="{{ form.mercy_rule_tier3_inning.id_for_label }}" style="font-size:0.78rem; color:var(--text-muted); display:block;">After Inning</label>
+                                        {{ form.mercy_rule_tier3_inning }}
+                                    </div>
+                                </div>
+                            </div>
+                            <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin-top:0.65rem;">
+                                {{ form.enforce_mercy_rule_in_playoffs }}
+                                <span>Enforce Mercy Rule in Playoffs</span>
+                            </label>
+                        </div>
+
+                        <!-- Time Limits & Plate Rules -->
+                        <div style="border-top:1px solid var(--border); padding-top:0.85rem;">
+                            <div style="font-weight:700; font-size:0.88rem; margin-bottom:0.55rem;">Time Limits &amp; Softball Plate Rules</div>
+                            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.75rem; margin-bottom:0.65rem;">
+                                <div>
+                                    <label for="{{ form.game_time_limit_minutes.id_for_label }}" style="font-weight:600; font-size:0.84rem; display:block; margin-bottom:0.2rem;">Game Time Limit (Min)</label>
+                                    {{ form.game_time_limit_minutes }}
+                                </div>
+                                <div>
+                                    <label for="{{ form.no_new_inning_minutes.id_for_label }}" style="font-weight:600; font-size:0.84rem; display:block; margin-bottom:0.2rem;">No New Inning After (Min)</label>
+                                    {{ form.no_new_inning_minutes }}
+                                </div>
+                            </div>
+                            <div style="display:grid; gap:0.45rem;">
+                                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                                    {{ form.enable_time_limit_alert }}
+                                    <span>Enable Time-Limit Alert Banner in Console</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                                    {{ form.softball_count_1_1_start }}
+                                    <span>1-1 Starting Count (1 Ball, 1 Strike)</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                                    {{ form.allow_courtesy_foul }}
+                                    <span>Allow 1 Courtesy Foul on 2 Strikes</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-weight:600; margin:0;">
+                                    {{ form.enable_international_tiebreaker }}
+                                    <span>International Tiebreaker (Runner on 2B in Extras)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </div>
+            <div style="grid-column:1 / -1;">
                 <details style="background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:0.65rem 0.85rem;">
                     <summary style="cursor:pointer; font-weight:600; font-size:0.88rem; color:var(--text-muted);">Advanced / Integrations</summary>
                     <div style="margin-top:0.65rem;">

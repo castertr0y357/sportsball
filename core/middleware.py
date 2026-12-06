@@ -22,7 +22,14 @@ class UserTimezoneMiddleware:
             except Exception:
                 timezone.deactivate()
         else:
-            timezone.deactivate()
+            try:
+                default_tz = SystemSetting.get_settings().default_timezone
+                if default_tz:
+                    timezone.activate(zoneinfo.ZoneInfo(default_tz))
+                else:
+                    timezone.deactivate()
+            except Exception:
+                timezone.deactivate()
         return self.get_response(request)
 
 

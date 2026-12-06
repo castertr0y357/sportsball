@@ -6,13 +6,66 @@
 <div class="header-action-row" style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
     <div>
         <h1 style="margin: 0; font-size: 1.85rem; font-weight: 800;">&#128736;&#65039; Platform Telemetry &amp; Diagnostics</h1>
-        <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">Real-time infrastructure health, storage utilization, and system toggles.</p>
+        <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">Real-time infrastructure health, storage utilization, and platform activity.</p>
     </div>
-    <div style="display: flex; gap: 0.75rem;">
-        <a href="{% url 'system_admin_backups' %}" class="btn btn-secondary">&#128190; GFS Backups Console</a>
-        <a href="{% url 'system_admin_users' %}" class="btn btn-primary">&#128101; Manage Accounts</a>
+    <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary aria-label="System controls" title="System controls"
+                     style="list-style:none; cursor:pointer; outline:none; padding:0.45rem 0.7rem; border-radius:8px; border:1px solid var(--border); background:var(--surface); font-size:1.15rem; line-height:1; color:var(--text-muted); user-select:none;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:240px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                <form method="post" action="{% url 'admin_toggle_maintenance_mode' %}" style="margin:0;">
+                    {% csrf_token %}
+                    {% if setting.maintenance_mode %}
+                        <button type="submit" class="dropdown-item"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#059669; font-weight:700;">
+                            &#9989; Disable Maintenance Mode
+                        </button>
+                    {% else %}
+                        <button type="submit" class="dropdown-item"
+                                onclick="return confirm('Enable Platform Maintenance Mode? Non-admin users will see the 503 maintenance screen.');"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626; font-weight:700;">
+                            &#128679; Enable Maintenance Mode
+                        </button>
+                    {% endif %}
+                </form>
+                <button type="button" class="dropdown-item" onclick="openSystemModal('emergencyBannerModal')"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                    &#128680; Configure Alert Banner
+                </button>
+                <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                <a href="/healthz/" target="_blank" rel="noopener" class="dropdown-item"
+                   style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    &#10084;&#65039; Health Check Endpoint &nearr;
+                </a>
+            </div>
+        </details>
     </div>
 </div>
+
+{% if setting.maintenance_mode %}
+<div class="alert alert-error" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+    <div>
+        <strong>&#128679; Maintenance Mode Active (503 Lock)</strong> &mdash;
+        Non-staff visitors are seeing the maintenance page. Administrative access remains open.
+    </div>
+    <form method="post" action="{% url 'admin_toggle_maintenance_mode' %}" style="margin:0;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-success" style="font-weight:700;">Disable Maintenance Mode</button>
+    </form>
+</div>
+{% endif %}
+
+{% if setting.banner_active and setting.banner_message %}
+<div class="alert alert-warning" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+    <div>
+        <strong>&#128680; Live Alert Banner:</strong> {{ setting.banner_message }}
+        {% if setting.banner_link %}<span style="color:var(--text-muted); font-size:0.85rem;">({{ setting.banner_link }})</span>{% endif %}
+    </div>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="openSystemModal('emergencyBannerModal')">Edit Banner</button>
+</div>
+{% endif %}
 
 <!-- Telemetry Cards -->
 <div class="admin-grid-stats">
@@ -43,127 +96,177 @@
     </div>
 </div>
 
+<!-- Environment & Platform Activity -->
 <div class="form-grid-2">
-    <!-- Maintenance Mode Control -->
     <div class="admin-card">
         <div class="admin-card-header">
-            <h2 class="admin-card-title">&#128679; Maintenance Mode</h2>
-            <span class="badge" style="{% if setting.maintenance_mode %}background: #dc2626; color: #fff;{% else %}background: #16a34a; color: #fff;{% endif %} padding: 0.3rem 0.75rem; font-weight: 700; border-radius: 9999px;">
-                {% if setting.maintenance_mode %}ACTIVE &bull; 503 LOCK{% else %}OFFLINE &bull; LIVE{% endif %}
-            </span>
-        </div>
-        <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1rem;">
-            When active, non-staff visitors will see a 503 Service Unavailable page. Administrative login remains available.
-        </p>
-        <form method="post" action="{% url 'admin_toggle_maintenance_mode' %}">
-            {% csrf_token %}
-            {% if setting.maintenance_mode %}
-                <button type="submit" class="btn btn-success" style="width: 100%; font-weight: 700;">
-                    &#9989; Disable Maintenance Mode (Bring Site Live)
-                </button>
+            <h2 class="admin-card-title">&#9881;&#65039; Environment &amp; Runtime</h2>
+            {% if debug_mode %}
+                <span class="badge badge-warning" style="font-size:0.78rem;">DEBUG=True</span>
             {% else %}
-                <button type="submit" class="btn btn-danger" style="width: 100%; font-weight: 700;" onclick="return confirm('Enable Platform Maintenance Mode? Non-admin users will be redirected to the 503 maintenance screen.');">
-                    &#128679; Enable Maintenance Mode
-                </button>
+                <span class="badge badge-success" style="font-size:0.78rem;">Production Mode</span>
             {% endif %}
-        </form>
-    </div>
-
-    <!-- Global Emergency Alert Banner -->
-    <div class="admin-card">
-        <div class="admin-card-header">
-            <h2 class="admin-card-title">&#128680; Emergency Alert Banner</h2>
-            <span class="badge" style="{% if setting.banner_active %}background: #dc2626; color: #fff;{% else %}background: #64748b; color: #fff;{% endif %} padding: 0.3rem 0.75rem; font-weight: 700; border-radius: 9999px;">
-                {% if setting.banner_active %}ACTIVE{% else %}DISABLED{% endif %}
-            </span>
-        </div>
-        <form method="post" action="{% url 'admin_update_emergency_banner' %}">
-            {% csrf_token %}
-            <div style="margin-bottom: 0.85rem;">
-                <label for="banner_message" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Banner Message / Title</label>
-                <input type="text" id="banner_message" name="banner_message" class="form-control" value="{{ setting.banner_message }}" placeholder="e.g. Severe Weather: All Tuesday night softball games cancelled" style="width: 100%;">
-            </div>
-            <div style="margin-bottom: 1rem;">
-                <label for="banner_link" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Optional Link URL</label>
-                <input type="text" id="banner_link" name="banner_link" class="form-control" value="{{ setting.banner_link }}" placeholder="e.g. /announcements/12/ or https://..." style="width: 100%;">
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.95rem; font-weight: 600;">
-                    <input type="checkbox" name="banner_active" {% if setting.banner_active %}checked{% endif %}>
-                    Display Banner Across All Pages
-                </label>
-                <button type="submit" class="btn btn-primary btn-sm">Save Banner</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Recent Backups & Role Distribution -->
-<div class="form-grid-2">
-    <div class="admin-card">
-        <div class="admin-card-header">
-            <h2 class="admin-card-title">&#128190; Recent GFS Backups</h2>
-            <a href="{% url 'system_admin_backups' %}" class="btn btn-secondary btn-sm">View All &rarr;</a>
-        </div>
-        {% if recent_backups %}
-            <div class="table-responsive">
-                <table class="table" style="font-size: 0.9rem;">
-                    <thead>
-                        <tr>
-                            <th>Snapshot</th>
-                            <th>Tier</th>
-                            <th>Status</th>
-                            <th>Created</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for b in recent_backups %}
-                        <tr>
-                            <td style="font-family: monospace; font-size: 0.85rem;">{{ b.filename|truncatechars:24 }}</td>
-                            <td>
-                                <span class="badge-tier-{{ b.tier|lower }}">{{ b.tier }}</span>
-                            </td>
-                            <td>
-                                {% if b.status == 'SUCCESS' %}
-                                    <span style="color: #16a34a; font-weight: 700;">&#10003; Ok</span>
-                                {% else %}
-                                    <span style="color: #dc2626; font-weight: 700;">&#10007; Fail</span>
-                                {% endif %}
-                            </td>
-                            <td style="color: var(--text-muted); font-size: 0.8rem;">{{ b.created_at|date:"M j, H:i" }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% else %}
-            <p style="color: var(--text-muted); font-size: 0.95rem;">No backup records logged yet.</p>
-        {% endif %}
-    </div>
-
-    <div class="admin-card">
-        <div class="admin-card-header">
-            <h2 class="admin-card-title">&#128101; Account Roles Breakdown</h2>
-            <a href="{% url 'system_admin_users' %}" class="btn btn-secondary btn-sm">Manage Users &rarr;</a>
         </div>
         <div class="table-responsive">
             <table class="table" style="font-size: 0.9rem;">
-                <thead>
-                    <tr>
-                        <th>Role Type</th>
-                        <th style="text-align: right;">Count</th>
-                    </tr>
-                </thead>
                 <tbody>
-                    {% for r in role_breakdown %}
                     <tr>
-                        <td style="text-transform: capitalize; font-weight: 600;">{{ r.role|default:"Unassigned" }}</td>
-                        <td style="text-align: right; font-weight: 700;">{{ r.count }}</td>
+                        <td style="color:var(--text-muted);">Python / Django</td>
+                        <td style="text-align:right; font-weight:700;">Python {{ python_version }} &bull; Django {{ django_version }}</td>
                     </tr>
-                    {% endfor %}
+                    <tr>
+                        <td style="color:var(--text-muted);">Database Engine</td>
+                        <td style="text-align:right; font-weight:700;">{{ db_engine_label }}</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);">Storage Backend</td>
+                        <td style="text-align:right; font-weight:700;">{{ storage_backend_label }}</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);">Server Timezone</td>
+                        <td style="text-align:right; font-weight:700;">{{ timezone_name }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="admin-card">
+        <div class="admin-card-header">
+            <h2 class="admin-card-title">&#128202; Platform Activity Snapshot</h2>
+        </div>
+        <div class="table-responsive">
+            <table class="table" style="font-size: 0.9rem;">
+                <tbody>
+                    <tr>
+                        <td style="color:var(--text-muted);">Active Leagues &amp; Seasons</td>
+                        <td style="text-align:right; font-weight:700;">{{ active_leagues_count }} league{{ active_leagues_count|pluralize }} &bull; {{ active_seasons_count }} current</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);">Games Status</td>
+                        <td style="text-align:right; font-weight:700;">{{ games_scheduled_count }} upcoming/live &bull; {{ games_completed_count }} final</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);">Open Disputes / Protests</td>
+                        <td style="text-align:right; font-weight:700;">
+                            {% if open_disputes_count > 0 %}
+                                <span class="badge badge-warning">{{ open_disputes_count }} awaiting ruling</span>
+                            {% else %}
+                                <span style="color:#16a34a;">0 open</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);">Unsigned Active Waivers</td>
+                        <td style="text-align:right; font-weight:700;">{{ unsigned_waivers_count }}</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+
+<!-- Recent GFS Backups -->
+<div class="admin-card">
+    <div class="admin-card-header" style="flex-wrap:wrap; gap:0.5rem;">
+        <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+            <h2 class="admin-card-title" style="margin:0;">&#128190; Recent GFS Backups</h2>
+            {% if backup_stale %}
+                <span class="badge badge-warning" style="font-size:0.78rem;">&#9888;&#65039; No successful backup in 24h</span>
+            {% else %}
+                <span class="badge badge-success" style="font-size:0.78rem;">&#10003; Recent snapshot verified</span>
+            {% endif %}
+        </div>
+        <a href="{% url 'system_admin_backups' %}" class="btn btn-secondary btn-sm">View All &rarr;</a>
+    </div>
+    {% if recent_backups %}
+        <div class="table-responsive">
+            <table class="table" style="font-size: 0.9rem;">
+                <thead>
+                    <tr>
+                        <th>Snapshot</th>
+                        <th>Tier</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in recent_backups %}
+                    <tr>
+                        <td style="font-family: monospace; font-size: 0.85rem;">{{ b.filename|truncatechars:36 }}</td>
+                        <td>
+                            <span class="badge-tier-{{ b.tier|lower }}">{{ b.tier }}</span>
+                        </td>
+                        <td>
+                            {% if b.status == 'SUCCESS' %}
+                                <span style="color: #16a34a; font-weight: 700;">&#10003; Ok</span>
+                            {% else %}
+                                <span style="color: #dc2626; font-weight: 700;">&#10007; Fail</span>
+                            {% endif %}
+                        </td>
+                        <td style="color: var(--text-muted); font-size: 0.8rem;">{{ b.created_at|date:"M j, H:i" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p style="color: var(--text-muted); font-size: 0.95rem; margin:0;">No backup records logged yet.</p>
+    {% endif %}
+</div>
+
+<!-- Modal: Configure Global Emergency Alert Banner -->
+<dialog id="emergencyBannerModal" class="sys-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.65rem; max-width:560px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+        <h2 style="margin:0; font-size:1.15rem;">&#128680; Emergency Alert Banner</h2>
+        <button type="button" onclick="closeSystemModal('emergencyBannerModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 1rem;">
+        Display a site-wide emergency or weather cancellation notice across all pages.
+    </p>
+    <form method="post" action="{% url 'admin_update_emergency_banner' %}" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <div>
+            <label for="banner_message" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Banner Message / Title</label>
+            <input type="text" id="banner_message" name="banner_message" class="form-control" value="{{ setting.banner_message }}" placeholder="e.g. Severe Weather: All Tuesday night softball games cancelled" style="width: 100%;">
+        </div>
+        <div>
+            <label for="banner_link" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Optional Link URL</label>
+            <input type="text" id="banner_link" name="banner_link" class="form-control" value="{{ setting.banner_link }}" placeholder="e.g. /announcements/12/ or https://..." style="width: 100%;">
+        </div>
+        <div>
+            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.92rem; font-weight: 600;">
+                <input type="checkbox" name="banner_active" {% if setting.banner_active %}checked{% endif %}>
+                Display Banner Across All Pages
+            </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeSystemModal('emergencyBannerModal')">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Banner</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openSystemModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(m => m.removeAttribute('open'));
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+}
+function closeSystemModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+document.addEventListener('click', function(e) {
+    document.querySelectorAll('dialog.sys-modal[open]').forEach(dlg => {
+        if (e.target === dlg) dlg.close();
+    });
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(menu => {
+        if (!menu.contains(e.target)) menu.removeAttribute('open');
+    });
+});
+</script>
 {% endblock %}

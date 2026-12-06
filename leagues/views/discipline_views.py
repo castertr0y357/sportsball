@@ -229,16 +229,26 @@ class SubmitSportsmanshipRatingView(LoginRequiredMixin, View):
         rated_team_id = request.POST.get('rated_team_id')
         rated_team = get_object_or_404(Team, id=rated_team_id)
 
-        is_official = (
-            request.user.role == 'referee' or
-            (hasattr(game, 'official_assignments') and game.official_assignments.filter(official=request.user).exists())
-        )
-        is_commish = request.user.is_overall_commissioner or (game.season and request.user.can_manage_league(game.season.league))
-        is_coach = (game.team1.captain_id == request.user.id or game.team2.captain_id == request.user.id)
-
-        if not (is_official or is_commish or is_coach):
-            messages.error(request, "Permission denied to evaluate sportsmanship for this match.")
+        if rated_team.id not in (game.team1_id, game.team2_id):
+            messages.error(request, "Invalid team selected for this matchup.")
             return redirect('game_detail', game_id=game.id)
+
+        is_assigned_official = game.official_assignments.filter(official=request.user).exists()
+        is_commish = request.user.is_overall_commissioner or (game.season and request.user.can_manage_league(game.season.league))
+        is_team1_coach = (game.team1.captain_id == request.user.id)
+        is_team2_coach = (game.team2.captain_id == request.user.id)
+        is_coach = is_team1_coach or is_team2_coach
+
+        if not (is_assigned_official or is_commish or is_coach):
+            messages.error(request, "Only participating team coaches and assigned game officials can evaluate sportsmanship.")
+            return redirect('game_detail', game_id=game.id)
+
+        if is_coach and not (is_assigned_official or is_commish):
+            if (is_team1_coach and not is_team2_coach and rated_team.id == game.team1_id) or (
+                is_team2_coach and not is_team1_coach and rated_team.id == game.team2_id
+            ):
+                messages.error(request, "Coaches can only submit sportsmanship evaluations for the opposing team.")
+                return redirect('game_detail', game_id=game.id)
 
         try:
             score = int(request.POST.get('score', 5))
@@ -279,12 +289,36 @@ class ManageSportsmanshipDashboardView(LeagueAdminRequiredMixin, View):
         back_season = league.seasons.filter(id=season_param).first() if (season_param and season_param.isdigit()) else None
 
         teams_summary = discipline_service.get_league_sportsmanship_rankings(league)
-        ratings = (
+        ratings = list(
             GameSportsmanshipRating.objects
             .filter(rated_team__league=league)
             .select_related('game', 'game__team1', 'game__team2', 'evaluator', 'rated_team')
             .order_by('-created_at')
         )
+
+        # Detect Coach vs. Official discrepancies (>= 2.0 stars apart on the same game & team)
+        pair_scores = {}
+        for rt in ratings:
+            if not rt.game_id:
+                continue
+            pair = (rt.game_id, rt.rated_team_id)
+            bucket = pair_scores.setdefault(pair, {'coach': [], 'official': []})
+            if rt.evaluator_role in ('coach', 'official'):
+                bucket[rt.evaluator_role].append(rt.score)
+
+        split_pairs = set()
+        split_counts_by_team = {}
+        for pair, bucket in pair_scores.items():
+            if bucket['coach'] and bucket['official']:
+                coach_avg = sum(bucket['coach']) / len(bucket['coach'])
+                official_avg = sum(bucket['official']) / len(bucket['official'])
+                if abs(coach_avg - official_avg) >= 2.0:
+                    split_pairs.add(pair)
+                    split_counts_by_team[pair[1]] = split_counts_by_team.get(pair[1], 0) + 1
+
+        for item in teams_summary:
+            item['split_review_count'] = split_counts_by_team.get(item['team'].id, 0)
+
         team_reviews_map = {}
         for rt in ratings:
             tid = str(rt.rated_team_id)
@@ -297,6 +331,7 @@ class ManageSportsmanshipDashboardView(LeagueAdminRequiredMixin, View):
                 'respect': rt.respect_for_officials,
                 'bench': rt.bench_conduct,
                 'notes': rt.notes,
+                'split_flag': bool(rt.game_id and (rt.game_id, rt.rated_team_id) in split_pairs),
             })
 
         return render(request, 'leagues/sportsmanship_dashboard.html', {

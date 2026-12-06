@@ -5,6 +5,7 @@ All views are implemented as Class-Based Views with backward-compatible callable
 """
 
 from .auth_views import (
+    CustomLoginView,
     UserRegisterView,
     SignWaiverView,
     SignParentalWaiverView,

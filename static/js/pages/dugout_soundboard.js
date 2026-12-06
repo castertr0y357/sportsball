@@ -41,10 +41,20 @@
         return stored === 'true';
     }
 
+    function updateCommentaryPill() {
+        const pill = document.getElementById('commentary-status-pill');
+        if (!pill) return;
+        const enabled = isCommentaryEnabled();
+        pill.textContent = enabled ? '🎙️ Commentary: ON' : '🎙️ Commentary: OFF';
+        pill.classList.toggle('is-on', enabled);
+        pill.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+
     function setCommentaryEnabled(enabled) {
         localStorage.setItem(`${STORAGE_PREFIX}_commentary`, enabled ? 'true' : 'false');
         const chk = document.getElementById('chk-commentary-enabled');
         if (chk) chk.checked = enabled;
+        updateCommentaryPill();
     }
 
     function isAutoIntroEnabled() {
@@ -222,17 +232,23 @@
     }
 
     // Drawer Toggle & Rendering
+    function syncDrawerState() {
+        renderSoundboardButtons();
+        const chk = document.getElementById('chk-commentary-enabled');
+        if (chk) chk.checked = isCommentaryEnabled();
+        updateCommentaryPill();
+    }
+
     function toggleSoundboardDrawer() {
+        if (typeof window.openDugoutDrawer === 'function') {
+            window.openDugoutDrawer('soundboardDrawer');
+            return;
+        }
         const drawer = document.getElementById('soundboardDrawer');
         if (!drawer) return;
         const isHidden = drawer.style.display === 'none' || drawer.style.display === '';
         drawer.style.display = isHidden ? 'block' : 'none';
-
-        if (isHidden) {
-            renderSoundboardButtons();
-            const chk = document.getElementById('chk-commentary-enabled');
-            if (chk) chk.checked = isCommentaryEnabled();
-        }
+        if (isHidden) syncDrawerState();
     }
 
     function renderSoundboardButtons() {
@@ -310,6 +326,7 @@
         renderSoundboardButtons();
         const chk = document.getElementById('chk-commentary-enabled');
         if (chk) chk.checked = isCommentaryEnabled();
+        updateCommentaryPill();
     });
 
     // Export to global window namespace
@@ -321,6 +338,7 @@
         handleBatterSequence,
         handlePlayAnnouncement,
         toggleSoundboardDrawer,
+        syncDrawerState,
         setCommentaryEnabled,
         isCommentaryEnabled,
         preCacheSoundboardAudio,

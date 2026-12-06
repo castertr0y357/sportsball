@@ -10,14 +10,63 @@ from leagues.models import League, Season, LeagueVenue, Team
 from users.models import CustomUser
 
 
+_RULE_FIELD_DEFAULTS = {
+    'inning_run_limit': 5,
+    'unlimited_runs_final_inning': True,
+    'allow_hr_over_inning_run_limit': False,
+    'home_run_limit_per_game': None,
+    'mercy_rule_tier1_runs': 20,
+    'mercy_rule_tier1_inning': 3,
+    'mercy_rule_tier2_runs': 15,
+    'mercy_rule_tier2_inning': 4,
+    'mercy_rule_tier3_runs': 10,
+    'mercy_rule_tier3_inning': 5,
+    'enforce_mercy_rule_in_playoffs': False,
+    'enable_time_limit_alert': False,
+    'game_time_limit_minutes': 55,
+    'no_new_inning_minutes': 50,
+    'softball_count_1_1_start': True,
+    'allow_courtesy_foul': True,
+    'enable_international_tiebreaker': False,
+}
+
+
 class LeagueForm(forms.ModelForm):
     class Meta:
         model = League
-        fields = ['name', 'sport', 'gender_division', 'min_players_to_play', 'admin', 'description', 'rules', 'discord_webhook_url']
+        fields = [
+            'name', 'sport', 'gender_division', 'min_players_to_play', 'admin',
+            'description', 'rules', 'discord_webhook_url',
+            'inning_run_limit', 'unlimited_runs_final_inning',
+            'allow_hr_over_inning_run_limit', 'home_run_limit_per_game',
+            'mercy_rule_tier1_runs', 'mercy_rule_tier1_inning',
+            'mercy_rule_tier2_runs', 'mercy_rule_tier2_inning',
+            'mercy_rule_tier3_runs', 'mercy_rule_tier3_inning',
+            'enforce_mercy_rule_in_playoffs',
+            'enable_time_limit_alert', 'game_time_limit_minutes', 'no_new_inning_minutes',
+            'softball_count_1_1_start', 'allow_courtesy_foul', 'enable_international_tiebreaker',
+        ]
         labels = {
             'admin': 'League Commissioner',
             'gender_division': 'Division',
             'min_players_to_play': 'Minimum Players to Play',
+            'inning_run_limit': 'Max Runs Per Half-Inning',
+            'unlimited_runs_final_inning': 'Unlimited Runs in Final Inning',
+            'allow_hr_over_inning_run_limit': 'Allow Over-the-Fence HRs to Exceed Inning Cap',
+            'home_run_limit_per_game': 'Over-the-Fence HR Limit Per Team Per Game',
+            'mercy_rule_tier1_runs': 'Tier 1 Lead (Runs)',
+            'mercy_rule_tier1_inning': 'Tier 1 After Inning',
+            'mercy_rule_tier2_runs': 'Tier 2 Lead (Runs)',
+            'mercy_rule_tier2_inning': 'Tier 2 After Inning',
+            'mercy_rule_tier3_runs': 'Tier 3 Lead (Runs)',
+            'mercy_rule_tier3_inning': 'Tier 3 After Inning',
+            'enforce_mercy_rule_in_playoffs': 'Enforce Mercy Rule in Playoffs',
+            'enable_time_limit_alert': 'Enable Time-Limit Alert',
+            'game_time_limit_minutes': 'Game Time Limit (Minutes)',
+            'no_new_inning_minutes': 'No New Inning After (Minutes)',
+            'softball_count_1_1_start': '1-1 Starting Count (Softball)',
+            'allow_courtesy_foul': 'Allow 1 Courtesy Foul on 2 Strikes',
+            'enable_international_tiebreaker': 'International Tiebreaker (Runner on 2B)',
         }
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
@@ -34,6 +83,9 @@ class LeagueForm(forms.ModelForm):
         if self.instance and getattr(self.instance, 'admin_id', None):
             q_filter = q_filter | Q(id=self.instance.admin_id)
         self.fields['min_players_to_play'].required = False
+        for fname in _RULE_FIELD_DEFAULTS:
+            if fname in self.fields:
+                self.fields[fname].required = False
         self.fields['admin'].queryset = (
             CustomUser.objects
             .filter(q_filter)
@@ -46,6 +98,17 @@ class LeagueForm(forms.ModelForm):
         if value is None:
             return getattr(self.instance, 'min_players_to_play', None) or 8
         return value
+
+    def save(self, commit=True):
+        is_new = not self.instance.pk
+        instance = super().save(commit=False)
+        if is_new:
+            for fname, default_val in _RULE_FIELD_DEFAULTS.items():
+                if fname not in self.data:
+                    setattr(instance, fname, default_val)
+        if commit:
+            instance.save()
+        return instance
 
 
 class SeasonForm(forms.ModelForm):

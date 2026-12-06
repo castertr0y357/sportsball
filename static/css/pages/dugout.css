@@ -1,33 +1,90 @@
-  /* Base Dugout Scoreboard */
+  /* Base Dugout Scoreboard (Broadcast Header + Lower Deck) */
   .console-scoreboard {
     background: #0f172a;
     color: #fff;
     border-radius: var(--radius);
-    padding: 1.25rem;
+    padding: 1.15rem 1.25rem;
     margin-bottom: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .scoreboard-teams-top {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: 1fr 1fr;
+    gap: 0.85rem;
+  }
+  @media (max-width: 720px) {
+    .scoreboard-teams-top {
+      grid-template-columns: 1fr;
+    }
+  }
+  .scoreboard-lower-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 1rem;
     align-items: center;
   }
+  @media (max-width: 820px) {
+    .scoreboard-lower-grid {
+      grid-template-columns: 1fr;
+    }
+  }
   .score-team-box {
     background: #1e293b;
-    padding: 0.85rem 1rem;
-    border-radius: 0.5rem;
+    padding: 0.8rem 1rem;
+    border-radius: 0.6rem;
+    border: 2px solid #334155;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 0.75rem;
+    transition: all 0.18s ease;
+  }
+  .score-team-box.batting-active {
+    border-color: #fbbf24;
+    background: linear-gradient(135deg, #1e293b 0%, #2b2412 100%);
+    box-shadow: 0 0 16px rgba(251, 191, 36, 0.22);
+  }
+  .score-team-box.batting-inactive {
+    opacity: 0.74;
+  }
+  .at-bat-pill {
+    display: inline-block;
+    background: #fbbf24;
+    color: #0f172a;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    letter-spacing: 0.04em;
+    margin-left: 0.35rem;
+  }
+  .btn-score-nudge {
+    background: rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 0.18rem 0.48rem;
+    font-size: 0.76rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 700;
+  }
+  .btn-score-nudge:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
   }
   .score-big {
-    font-size: 2.3rem;
+    font-size: 2.35rem;
     font-weight: 800;
     color: #fbbf24;
+    line-height: 1;
   }
   .diamond-wrap {
     position: relative;
-    width: 170px;
-    height: 170px;
-    margin: 0.75rem auto;
+    width: 240px;
+    height: 185px;
+    margin: 0.65rem auto 0.25rem;
   }
   .base-btn {
     position: absolute;
@@ -55,14 +112,40 @@
     color: #0f172a;
     box-shadow: 0 0 14px rgba(245, 158, 11, 0.85);
   }
-  .base-2b { top: 8px; left: 61px; }
-  .base-3b { top: 61px; left: 8px; }
-  .base-1b { top: 61px; right: 8px; }
+  .base-2b { top: 22px; left: 96px; }
+  .base-3b { top: 75px; left: 42px; }
+  .base-1b { top: 75px; right: 42px; }
   .base-home {
     position: absolute;
-    bottom: 8px;
-    left: 65px;
+    bottom: 12px;
+    left: 100px;
     width: 40px;
+    height: 40px;
+    background: #e2e8f0;
+    clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+  }
+  .runner-base-tag {
+    position: absolute;
+    background: #fef3c7;
+    color: #78350f;
+    border: 1px solid #f59e0b;
+    border-radius: 9999px;
+    padding: 0.08rem 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .runner-tag-2b { top: -4px; left: 50%; transform: translateX(-50%); }
+  .runner-tag-3b { top: 88px; left: 0; max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+  .runner-tag-1b { top: 88px; right: 0; max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+  .count-dot.filled-out {
+    background: #f59e0b;
+    border-color: #fde68a;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+  }
     height: 40px;
     background: #e2e8f0;
     clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
@@ -229,4 +312,200 @@
     background: var(--primary, #2563eb);
     color: #ffffff;
     box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+
+  /* Slide-Over Flyout Drawers (Lineups, Soundboard, History) */
+  .dugout-drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    background: rgba(15, 23, 42, 0.52);
+  }
+  .dugout-drawer-backdrop.open {
+    display: block;
+  }
+  .dugout-flyout-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(460px, 94vw);
+    z-index: 960;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: -10px 0 32px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.22s ease;
+    visibility: hidden;
+  }
+  .dugout-flyout-drawer.open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .dugout-drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1rem 1.15rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .dugout-drawer-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+    padding: 0.65rem 1.15rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-alt);
+  }
+  .dugout-tab-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-weight: 700;
+    font-size: 0.84rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .dugout-tab-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .dugout-drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1.15rem;
+  }
+
+  /* Smart 3-Column (2x2 x 3) Dugout Control Deck */
+  .dugout-control-deck {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+  @media (max-width: 820px) {
+    .dugout-control-deck {
+      grid-template-columns: 1fr;
+    }
+  }
+  .control-group-box {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.7rem;
+  }
+  .control-group-title {
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+  }
+  .control-group-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+  .control-group-grid .action-btn {
+    min-height: 68px;
+    padding: 0.75rem 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    border-radius: 0.65rem;
+    line-height: 1.2;
+  }
+  .btn-count {
+    background: #334155;
+    color: #fff;
+  }
+  .btn-count-muted {
+    background: #64748b;
+    color: #fff;
+  }
+  .action-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+  .btn-next-batter-bar {
+    width: 100%;
+    min-height: 56px;
+    margin-top: 0.85rem;
+    padding: 0.95rem 1rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text-muted);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-family: inherit;
+  }
+  .btn-next-batter-bar:hover {
+    border-color: var(--primary);
+    color: var(--text);
+  }
+  .btn-next-batter-bar.ready {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    font-weight: 800;
+  }
+
+  /* Dugout Header Status Pills */
+  .dugout-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  .dugout-pill-online {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+  }
+  .dugout-pill-offline {
+    background: #fef3c7;
+    border-color: #fcd34d;
+    color: #92400e;
+  }
+  .dugout-pill-awake {
+    background: #ccfbf1;
+    border-color: #5eead4;
+    color: #0f766e;
+  }
+  .dugout-pill-commentary {
+    cursor: pointer;
+    color: var(--text-muted);
+    background: var(--surface-alt);
+    transition: all 0.15s ease;
+  }
+  .dugout-pill-commentary:hover {
+    border-color: #7c3aed;
+    color: var(--text);
+  }
+  .dugout-pill-commentary.is-on {
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #ffffff;
   }

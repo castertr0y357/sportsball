@@ -17,10 +17,13 @@ class SystemAdminAndGFSE2ETest(BasePlaywrightTestCase):
         self.assertIn("Database Storage", page.content())
         self.assertIn("Active Sessions", page.content())
 
-        # 2. Update Emergency Alert Banner
-        page.fill('#banner_message', 'Weather Alert: All Friday games postponed due to rain')
-        page.check('input[name="banner_active"]')
-        page.locator('form button:has-text("Save Banner")').click()
+        # 2. Update Emergency Alert Banner (via kebab modal)
+        page.locator('summary[aria-label="System controls"]').click()
+        page.locator('button:has-text("Configure Alert Banner")').click()
+        page.wait_for_selector('#emergencyBannerModal[open]')
+        page.fill('#emergencyBannerModal #banner_message', 'Weather Alert: All Friday games postponed due to rain')
+        page.check('#emergencyBannerModal input[name="banner_active"]')
+        page.locator('#emergencyBannerModal form button:has-text("Save Banner")').click()
         page.wait_for_load_state("networkidle")
 
         # Verify emergency banner is rendered on home page
@@ -42,10 +45,11 @@ class SystemAdminAndGFSE2ETest(BasePlaywrightTestCase):
 
         self.login_as(page, self.admin_user)
 
-        # 1. Toggle Maintenance Mode ON
+        # 1. Toggle Maintenance Mode ON (via kebab menu)
         page.goto(f"{self.live_server_url}/system-admin/")
         page.wait_for_load_state("networkidle")
 
+        page.locator('summary[aria-label="System controls"]').click()
         page.locator('form button:has-text("Enable Maintenance Mode")').click()
         page.wait_for_load_state("networkidle")
 
@@ -63,20 +67,24 @@ class SystemAdminAndGFSE2ETest(BasePlaywrightTestCase):
 
         # 3. Superuser brings site back live
         page.goto(f"{self.live_server_url}/system-admin/")
-        page.locator('form button:has-text("Disable Maintenance Mode")').click()
+        page.wait_for_load_state("networkidle")
+        page.locator('summary[aria-label="System controls"]').click()
+        page.locator('.org-kebab-menu form button:has-text("Disable Maintenance Mode")').click()
         page.wait_for_load_state("networkidle")
 
         setting.refresh_from_db()
         self.assertFalse(setting.maintenance_mode)
 
-        # 4. GFS Backups Console: Trigger Manual Snapshot
+        # 4. GFS Backups Console: Trigger Manual Snapshot (via kebab modal)
         page.goto(f"{self.live_server_url}/system-admin/backups/")
         page.wait_for_load_state("networkidle")
 
         self.assertIn("GFS Automated Backups", page.content())
 
-        # Trigger manual backup
-        page.locator('form button:has-text("Create Manual Snapshot Now")').click()
+        page.locator('summary[aria-label="Backup actions"]').click()
+        page.locator('.org-kebab-menu button:has-text("Create Manual Snapshot")').click()
+        page.wait_for_selector('#manualSnapshotModal[open]')
+        page.locator('#manualSnapshotModal form button:has-text("Create Manual Snapshot Now")').click()
         page.wait_for_load_state("networkidle")
 
         self.assertIn("Manual backup created successfully", page.content())

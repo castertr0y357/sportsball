@@ -20,6 +20,33 @@ COUNT_TERMINATING_ACTIONS = (
 )
 
 
+def _ser_player(player) -> Optional[dict[str, Any]]:
+    """Lightweight player identity dict for diamond runner & last-out badges."""
+    if not player:
+        return None
+    return {
+        'id': player.id,
+        'name': player.display_name,
+        'jersey': player.jersey_number,
+    }
+
+
+def _peek_upcoming_batters(game: Game):
+    """Returns (on_deck_player, in_the_hole_player) for the current batting team."""
+    team = game.batting_team
+    active_entries = game.get_active_lineup(team)
+    if not active_entries:
+        return None, None
+    idx = (game.team1_batter_index if team == game.team1 else game.team2_batter_index) % len(active_entries)
+    on_deck_entry = active_entries[idx]
+    on_deck = None if on_deck_entry.is_automatic_out else on_deck_entry.player
+    in_the_hole = None
+    if len(active_entries) > 1:
+        hole_entry = active_entries[(idx + 1) % len(active_entries)]
+        in_the_hole = None if hole_entry.is_automatic_out else hole_entry.player
+    return on_deck, in_the_hole
+
+
 def serialize_batter(player) -> Optional[dict[str, Any]]:
     """Serializes the current batter profile and walk-up music data with sub-second precision."""
     if not player:
@@ -41,7 +68,7 @@ def serialize_batter(player) -> Optional[dict[str, Any]]:
 def serialize_game_state(game: Game) -> dict[str, Any]:
     """Generates a complete snapshot of live game state for the client."""
     batting_team = game.batting_team
-    on_deck = game.peek_on_deck_batter()
+    on_deck, in_the_hole = _peek_upcoming_batters(game)
     team1_lineup = [
         {
             'entry_id': e.id,
@@ -55,8 +82,11 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
             'base_position': e.field_position,
             'has_walkup': bool(e.player and (e.player.walkup_song_file or e.player.walkup_song_title)),
             'walkup_title': e.player.walkup_song_title if e.player else '',
+            'courtesy_runner_id': e.courtesy_runner_id,
+            'courtesy_runner_name': e.courtesy_runner.display_name if e.courtesy_runner else '',
+            'courtesy_runner_jersey': e.courtesy_runner.jersey_number if e.courtesy_runner else None,
         }
-        for e in game.lineup_entries.filter(team=game.team1).select_related('player').order_by('batting_order', 'id')
+        for e in game.lineup_entries.filter(team=game.team1).select_related('player', 'courtesy_runner').order_by('batting_order', 'id')
     ]
     team2_lineup = [
         {
@@ -71,17 +101,55 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
             'base_position': e.field_position,
             'has_walkup': bool(e.player and (e.player.walkup_song_file or e.player.walkup_song_title)),
             'walkup_title': e.player.walkup_song_title if e.player else '',
+            'courtesy_runner_id': e.courtesy_runner_id,
+            'courtesy_runner_name': e.courtesy_runner.display_name if e.courtesy_runner else '',
+            'courtesy_runner_jersey': e.courtesy_runner.jersey_number if e.courtesy_runner else None,
         }
-        for e in game.lineup_entries.filter(team=game.team2).select_related('player').order_by('batting_order', 'id')
+        for e in game.lineup_entries.filter(team=game.team2).select_related('player', 'courtesy_runner').order_by('batting_order', 'id')
     ]
+    last_out_player = game.last_out_team1 if batting_team == game.team1 else game.last_out_team2
+    courtesy_prompt = None
+    prompt_info = getattr(game, '_courtesy_prompt', None)
+    if prompt_info and prompt_info.get('player'):
+        entry = (
+            game.lineup_entries
+            .filter(team=batting_team, player=prompt_info['player'])
+            .select_related('courtesy_runner', 'player')
+            .first()
+        )
+        if entry and entry.courtesy_runner:
+            courtesy_prompt = {
+                'base': prompt_info['base'],
+                'batter_id': entry.player_id,
+                'batter_name': entry.player.display_name,
+                'batter_jersey': entry.player.jersey_number,
+                'runner_id': entry.courtesy_runner.id,
+                'runner_name': entry.courtesy_runner.display_name,
+                'runner_jersey': entry.courtesy_runner.jersey_number,
+            }
     team1_intro = game.team1.get_active_intro() if game.team1 else {}
     team2_intro = game.team2.get_active_intro() if game.team2 else {}
+    stat_cat_map = {
+        'Hits': 'H',
+        'Home Runs': 'HR',
+        'Runs Scored': 'R',
+        'Runs Batted In': 'RBI',
+    }
+    player_stats: dict[str, dict[str, int]] = {}
+    for row in PlayerGameStat.objects.filter(game=game, category__in=stat_cat_map.keys()).values('player_id', 'category', 'value'):
+        pid = str(row['player_id'])
+        bucket = player_stats.setdefault(pid, {'H': 0, 'HR': 0, 'R': 0, 'RBI': 0})
+        bucket[stat_cat_map[row['category']]] = row['value']
+
     return {
         'game_id': game.id,
+        'player_stats': player_stats,
         'team1_intro': team1_intro,
         'team2_intro': team2_intro,
         'status': game.status,
         'status_display': game.get_status_display(),
+        'team1_id': game.team1_id,
+        'team2_id': game.team2_id,
         'team1_name': game.team1.name,
         'team2_name': game.team2.name,
         'team1_score': game.team1_score,
@@ -96,13 +164,22 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         'current_inning': game.current_inning,
         'inning_half': game.inning_half,
         'inning_half_display': 'Top' if game.inning_half == 'top' else 'Bottom',
+        'possession_side': 'home' if game.inning_half == 'bottom' else 'away',
         'batting_team_name': batting_team.name,
         'outs': game.outs,
         'runner_on_first': game.runner_on_first,
         'runner_on_second': game.runner_on_second,
         'runner_on_third': game.runner_on_third,
+        'runners': {
+            '1B': _ser_player(game.runner_first) if game.runner_on_first else None,
+            '2B': _ser_player(game.runner_second) if game.runner_on_second else None,
+            '3B': _ser_player(game.runner_third) if game.runner_on_third else None,
+        },
+        'last_out': _ser_player(last_out_player),
+        'courtesy_runner_prompt': courtesy_prompt,
         'current_batter': serialize_batter(game.current_batter),
         'on_deck_batter': serialize_batter(on_deck),
+        'in_the_hole_batter': serialize_batter(in_the_hole),
         'play_by_play': game.play_by_play or [],
         'team1_lineup': team1_lineup,
         'team2_lineup': team2_lineup,
@@ -123,10 +200,10 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         'can_undo': bool(len(game.play_by_play_snapshots or []) > 0),
         'team1_fouls': game.team1_fouls,
         'team2_fouls': game.team2_fouls,
-        'team1_bonus': bool(game.team1_fouls >= 7),
-        'team1_double_bonus': bool(game.team1_fouls >= 10),
-        'team2_bonus': bool(game.team2_fouls >= 7),
-        'team2_double_bonus': bool(game.team2_fouls >= 10),
+        'team1_bonus': bool(game.team2_fouls >= 7),
+        'team1_double_bonus': bool(game.team2_fouls >= 10),
+        'team2_bonus': bool(game.team1_fouls >= 7),
+        'team2_double_bonus': bool(game.team1_fouls >= 10),
         'team1_timeouts_remaining': game.team1_timeouts_remaining,
         'team2_timeouts_remaining': game.team2_timeouts_remaining,
         'current_set': game.current_set,
@@ -136,8 +213,13 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         'volleyball_tiebreak_cap': game.season.league.volleyball_tiebreak_cap if game.season and game.season.league else 17,
         'foul_out_limit': game.season.league.foul_out_limit if game.season and game.season.league else 5,
         'inning_run_limit': game.season.league.inning_run_limit if game.season and game.season.league else None,
+        'allow_hr_over_inning_run_limit': game.season.league.allow_hr_over_inning_run_limit if game.season and game.season.league else False,
+        'home_run_limit_per_game': game.season.league.home_run_limit_per_game if game.season and game.season.league else None,
+        'team1_over_fence_hrs': game.team1_over_fence_hrs,
+        'team2_over_fence_hrs': game.team2_over_fence_hrs,
         'current_half_runs': game.current_half_runs,
-        'mercy_rule_alert': game.check_mercy_rule(),
+        'mercy_rule_alert': _serialize_mercy_alert(game.check_mercy_rule()),
+        'walk_off_alert': check_walk_off(game),
         'enable_time_limit_alert': game.season.league.enable_time_limit_alert if game.season and game.season.league else False,
         'game_time_limit_minutes': game.season.league.game_time_limit_minutes if game.season and game.season.league else 55,
         'no_new_inning_minutes': game.season.league.no_new_inning_minutes if game.season and game.season.league else 50,
@@ -162,6 +244,74 @@ def increment_player_stat(player, game: Game, team: Team, category: str, delta: 
     if not created:
         stat.value = max(0, stat.value + delta)
         stat.save(update_fields=['value'])
+    if hasattr(game, '_stat_deltas'):
+        game._stat_deltas.append({
+            'player_id': player.id,
+            'team_id': team.id,
+            'category': category,
+            'delta': delta,
+        })
+
+
+def _cap_runs_for_inning_limit(game: Game, runs_scored: int, *, over_fence_hr: bool = False) -> int:
+    """Caps runs to remaining inning-run-limit room unless unlimited or over-the-fence HR exempted."""
+    if not runs_scored:
+        return 0
+    league = game.season.league if (game.season and game.season.league) else None
+    if not league or not league.inning_run_limit:
+        return runs_scored
+    if league.unlimited_runs_final_inning and game.current_inning >= 7:
+        return runs_scored
+    if over_fence_hr and league.allow_hr_over_inning_run_limit:
+        return runs_scored
+    remaining = max(0, league.inning_run_limit - game.current_half_runs)
+    return min(runs_scored, remaining)
+
+
+def _serialize_mercy_alert(mercy: dict[str, Any]) -> dict[str, Any]:
+    """Converts Game.check_mercy_rule() output into a JSON-serializable payload."""
+    if not mercy or not mercy.get('triggered'):
+        return {'triggered': False}
+    leader = mercy.get('leading_team')
+    return {
+        'triggered': True,
+        'diff': mercy.get('diff'),
+        'tier': mercy.get('tier'),
+        'leading_team_id': leader.id if leader else None,
+        'leading_team_name': leader.name if leader else None,
+        'message': mercy.get('message', ''),
+    }
+
+
+def check_walk_off(game: Game) -> dict[str, Any]:
+    """Detects a bottom-7+ walk-off lead or bottom-inning mercy-rule win by the Home team (team1)."""
+    league = game.season.league if (game.season and game.season.league) else None
+    is_diamond = league.is_diamond_sport if league else False
+    if (
+        is_diamond
+        and game.status == 'in_progress'
+        and game.inning_half == 'bottom'
+        and game.team1_score > game.team2_score
+    ):
+        if game.current_inning >= 7:
+            return {
+                'triggered': True,
+                'message': (
+                    f"Walk-Off Win! {game.team1.name} takes a "
+                    f"{game.team1_score}-{game.team2_score} lead in the Bottom of Inning {game.current_inning}."
+                ),
+            }
+        mercy = game.check_mercy_rule()
+        if mercy.get('triggered'):
+            return {
+                'triggered': True,
+                'message': (
+                    f"Walk-Off Mercy Rule Win! {game.team1.name} leads "
+                    f"{game.team1_score}-{game.team2_score} in the Bottom of Inning {game.current_inning} "
+                    f"({mercy.get('message', '')})."
+                ),
+            }
+    return {'triggered': False, 'message': ''}
 
 
 def check_inning_run_limit(game: Game, runs_added: int) -> bool:
@@ -180,13 +330,34 @@ def check_inning_run_limit(game: Game, runs_added: int) -> bool:
     return False
 
 
-def handle_side_retired(game: Game, reason: str = "3 outs recorded") -> None:
-    """Switches half inning, clears base runners, resets outs, and advances batter."""
-    game.outs = 0
-    game.current_half_runs = 0
+def _clear_bases(game: Game) -> None:
     game.runner_on_first = False
     game.runner_on_second = False
     game.runner_on_third = False
+    game.runner_first = None
+    game.runner_second = None
+    game.runner_third = None
+
+
+def _score_runner(runner, game: Game, batting_team: Team) -> None:
+    if runner:
+        increment_player_stat(runner, game, batting_team, 'Runs Scored', 1)
+
+
+def _record_last_out(game: Game, team: Team, player) -> None:
+    if not player:
+        return
+    if team == game.team1:
+        game.last_out_team1 = player
+    else:
+        game.last_out_team2 = player
+
+
+def handle_side_retired(game: Game, reason: str = "3 outs recorded") -> None:
+    """Switches half inning, clears base runners, resets outs, and leaves batter blank until Next Batter."""
+    game.outs = 0
+    game.current_half_runs = 0
+    _clear_bases(game)
     if game.inning_half == 'top':
         game.inning_half = 'bottom'
         game.log_play(f"Side retired ({reason})! Switching to Bottom of Inning {game.current_inning} ({game.team1.name} batting).")
@@ -194,19 +365,32 @@ def handle_side_retired(game: Game, reason: str = "3 outs recorded") -> None:
         game.inning_half = 'top'
         game.current_inning += 1
         game.log_play(f"Side retired ({reason})! Switching to Top of Inning {game.current_inning} ({game.team2.name} batting).")
-    game.advance_to_next_batter()
+    game.current_batter = None
+    game.reset_batter_count()
 
 
 def apply_walk_outcome(game: Game, batter, batting_team: Team, batter_name: str) -> None:
     """Handles bases loaded walk or runner advances on base on balls."""
     runs_scored = 0
+    r1 = game.runner_first if game.runner_on_first else None
+    r2 = game.runner_second if game.runner_on_second else None
+    r3 = game.runner_third if game.runner_on_third else None
+
     if game.runner_on_first and game.runner_on_second and game.runner_on_third:
         runs_scored = 1
+        _score_runner(r3, game, batting_team)
+        game.runner_third = r2
+        game.runner_second = r1
     elif game.runner_on_first and game.runner_on_second:
         game.runner_on_third = True
+        game.runner_third = r2
+        game.runner_second = r1
     elif game.runner_on_first:
         game.runner_on_second = True
+        game.runner_second = r1
+
     game.runner_on_first = True
+    game.runner_first = batter
 
     if runs_scored:
         if batting_team == game.team1:
@@ -220,7 +404,9 @@ def apply_walk_outcome(game: Game, batter, batting_team: Team, batter_name: str)
 
     side_retired = check_inning_run_limit(game, runs_scored)
     if not side_retired:
-        game.advance_to_next_batter()
+        game.reset_batter_count()
+        if batter:
+            game._courtesy_prompt = {'base': '1B', 'player': batter}
 
 
 def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any]) -> bool:
@@ -229,7 +415,7 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
     Returns True if walk-up music should be triggered.
     """
     trigger_walkup = False
-    if game.status == 'scheduled' and action not in ('toggle_attendance', 'move_lineup'):
+    if game.status == 'scheduled' and action not in ('toggle_attendance', 'move_lineup', 'set_courtesy_runner'):
         game.status = 'in_progress'
 
     batting_team = game.batting_team
@@ -250,16 +436,27 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         increment_player_stat(batter, game, batting_team, 'Hits', 1)
 
         runs_scored = 0
+        r1 = game.runner_first if game.runner_on_first else None
+        r2 = game.runner_second if game.runner_on_second else None
+        r3 = game.runner_third if game.runner_on_third else None
+
         if game.runner_on_third:
             runs_scored += 1
+            _score_runner(r3, game, batting_team)
             game.runner_on_third = False
+            game.runner_third = None
         if game.runner_on_second:
             game.runner_on_third = True
+            game.runner_third = r2
             game.runner_on_second = False
+            game.runner_second = None
         if game.runner_on_first:
             game.runner_on_second = True
+            game.runner_second = r1
         game.runner_on_first = True
+        game.runner_first = batter
 
+        runs_scored = _cap_runs_for_inning_limit(game, runs_scored)
         if runs_scored:
             if batting_team == game.team1:
                 game.team1_score += runs_scored
@@ -272,8 +469,9 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
 
         side_retired = check_inning_run_limit(game, runs_scored)
         if not side_retired:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
+            if batter:
+                game._courtesy_prompt = {'base': '1B', 'player': batter}
 
     elif action == 'double':
         if batting_team == game.team1:
@@ -283,21 +481,33 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         increment_player_stat(batter, game, batting_team, 'Hits', 1)
 
         runs_scored = 0
+        r1 = game.runner_first if game.runner_on_first else None
+        r2 = game.runner_second if game.runner_on_second else None
+        r3 = game.runner_third if game.runner_on_third else None
+
         if game.runner_on_third:
             runs_scored += 1
+            _score_runner(r3, game, batting_team)
             game.runner_on_third = False
+            game.runner_third = None
         if game.runner_on_second:
             runs_scored += 1
+            _score_runner(r2, game, batting_team)
             game.runner_on_second = False
+            game.runner_second = None
         runner_on_first_to_third = False
         if game.runner_on_first:
             runner_on_first_to_third = True
             game.runner_on_first = False
+            game.runner_first = None
 
         game.runner_on_second = True
+        game.runner_second = batter
         if runner_on_first_to_third:
             game.runner_on_third = True
+            game.runner_third = r1
 
+        runs_scored = _cap_runs_for_inning_limit(game, runs_scored)
         if runs_scored:
             if batting_team == game.team1:
                 game.team1_score += runs_scored
@@ -310,8 +520,9 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
 
         side_retired = check_inning_run_limit(game, runs_scored)
         if not side_retired:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
+            if batter:
+                game._courtesy_prompt = {'base': '2B', 'player': batter}
 
     elif action == 'triple':
         if batting_team == game.team1:
@@ -321,10 +532,18 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         increment_player_stat(batter, game, batting_team, 'Hits', 1)
 
         runs_scored = int(game.runner_on_first) + int(game.runner_on_second) + int(game.runner_on_third)
-        game.runner_on_first = False
-        game.runner_on_second = False
+        for occupied, runner in (
+            (game.runner_on_first, game.runner_first),
+            (game.runner_on_second, game.runner_second),
+            (game.runner_on_third, game.runner_third),
+        ):
+            if occupied:
+                _score_runner(runner, game, batting_team)
+        _clear_bases(game)
         game.runner_on_third = True
+        game.runner_third = batter
 
+        runs_scored = _cap_runs_for_inning_limit(game, runs_scored)
         if runs_scored:
             if batting_team == game.team1:
                 game.team1_score += runs_scored
@@ -337,53 +556,84 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
 
         side_retired = check_inning_run_limit(game, runs_scored)
         if not side_retired:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
+            if batter:
+                game._courtesy_prompt = {'base': '3B', 'player': batter}
 
     elif action == 'walk':
         apply_walk_outcome(game, batter, batting_team, batter_name)
-        trigger_walkup = True
 
     elif action == 'homerun':
-        runners = int(game.runner_on_first) + int(game.runner_on_second) + int(game.runner_on_third)
-        runs_scored = runners + 1
-        if batting_team == game.team1:
-            game.team1_hits += 1
-            game.team1_score += runs_scored
+        inside_the_park = bool(payload.get('inside_the_park', False))
+        league = game.season.league if (game.season and game.season.league) else None
+        hr_limit = league.home_run_limit_per_game if league else None
+        team_hrs = game.team1_over_fence_hrs if batting_team == game.team1 else game.team2_over_fence_hrs
+
+        if not inside_the_park and hr_limit is not None and team_hrs >= hr_limit:
+            _record_last_out(game, batting_team, batter)
+            game.outs += 1
+            game.log_play(
+                f"HOME RUN LIMIT ({hr_limit}) exceeded by {batter_name} — Automatic Out ({game.outs} out)!"
+            )
+            if game.outs >= 3:
+                handle_side_retired(game, reason="3 outs recorded")
+            else:
+                game.reset_batter_count()
         else:
-            game.team2_hits += 1
-            game.team2_score += runs_scored
+            if not inside_the_park:
+                if batting_team == game.team1:
+                    game.team1_over_fence_hrs += 1
+                else:
+                    game.team2_over_fence_hrs += 1
 
-        game.runner_on_first = False
-        game.runner_on_second = False
-        game.runner_on_third = False
+            runners = int(game.runner_on_first) + int(game.runner_on_second) + int(game.runner_on_third)
+            raw_runs = runners + 1
+            runs_scored = _cap_runs_for_inning_limit(game, raw_runs, over_fence_hr=not inside_the_park)
+            if batting_team == game.team1:
+                game.team1_hits += 1
+                game.team1_score += runs_scored
+            else:
+                game.team2_hits += 1
+                game.team2_score += runs_scored
 
-        increment_player_stat(batter, game, batting_team, 'Hits', 1)
-        increment_player_stat(batter, game, batting_team, 'Home Runs', 1)
-        increment_player_stat(batter, game, batting_team, 'Runs Batted In', runs_scored)
-        increment_player_stat(batter, game, batting_team, 'Runs Scored', 1)
+            for occupied, runner in (
+                (game.runner_on_first, game.runner_first),
+                (game.runner_on_second, game.runner_second),
+                (game.runner_on_third, game.runner_third),
+            ):
+                if occupied:
+                    _score_runner(runner, game, batting_team)
+            _clear_bases(game)
 
-        game.log_play(f"HOME RUN by {batter_name}! ({runs_scored} R scored)")
-        side_retired = check_inning_run_limit(game, runs_scored)
-        if not side_retired:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            increment_player_stat(batter, game, batting_team, 'Hits', 1)
+            increment_player_stat(batter, game, batting_team, 'Home Runs', 1)
+            increment_player_stat(batter, game, batting_team, 'Runs Batted In', runs_scored)
+            increment_player_stat(batter, game, batting_team, 'Runs Scored', 1)
+
+            hr_label = "INSIDE-THE-PARK HOME RUN" if inside_the_park else "HOME RUN"
+            game.log_play(f"{hr_label} by {batter_name}! ({runs_scored} R scored)")
+            side_retired = check_inning_run_limit(game, runs_scored)
+            if not side_retired:
+                game.reset_batter_count()
 
     elif action == 'out':
+        _record_last_out(game, batting_team, batter)
         game.outs += 1
         if game.outs >= 3:
             handle_side_retired(game, reason="3 outs recorded")
         else:
             game.log_play(f"{batter_name} recorded out ({game.outs} out).")
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
 
     elif action in ('sacrifice_fly', 'rbi_groundout'):
+        _record_last_out(game, batting_team, batter)
         game.outs += 1
         runs_scored = 0
         if game.runner_on_third:
             runs_scored = 1
+            _score_runner(game.runner_third, game, batting_team)
             game.runner_on_third = False
+            game.runner_third = None
             if batting_team == game.team1:
                 game.team1_score += 1
             else:
@@ -401,27 +651,35 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
             if game.outs >= 3:
                 handle_side_retired(game, reason="3 outs recorded")
             else:
-                game.advance_to_next_batter()
-        trigger_walkup = True
+                game.reset_batter_count()
 
     elif action == 'fielders_choice':
         game.outs += 1
+        out_player = None
         if game.runner_on_third:
+            out_player = game.runner_third
             game.runner_on_third = False
+            game.runner_third = None
         elif game.runner_on_second:
+            out_player = game.runner_second
             game.runner_on_second = False
+            game.runner_second = None
         elif game.runner_on_first:
+            out_player = game.runner_first
             game.runner_on_first = False
+            game.runner_first = None
         game.runner_on_first = True
+        game.runner_first = batter
+        _record_last_out(game, batting_team, out_player or batter)
 
         game.log_play(f"{batter_name} reaches on Fielder's Choice (out on basepaths, {game.outs} out).")
         if game.outs >= 3:
             handle_side_retired(game, reason="3 outs recorded")
         else:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
 
     elif action == 'strikeout':
+        _record_last_out(game, batting_team, batter)
         game.outs += 1
         style = payload.get('style', 'swinging')
         style_label = "swinging (K)" if style == 'swinging' else "looking (ꓘ)"
@@ -429,60 +687,183 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         if game.outs >= 3:
             handle_side_retired(game, reason="3 outs recorded")
         else:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
 
     elif action == 'reached_on_error':
         runs_scored = 0
+        had_runners = bool(game.runner_on_first or game.runner_on_second or game.runner_on_third)
+        r1 = game.runner_first if game.runner_on_first else None
+        r2 = game.runner_second if game.runner_on_second else None
+        r3 = game.runner_third if game.runner_on_third else None
+
         if game.runner_on_third:
             runs_scored += 1
+            _score_runner(r3, game, batting_team)
             game.runner_on_third = False
+            game.runner_third = None
         if game.runner_on_second:
             game.runner_on_third = True
+            game.runner_third = r2
             game.runner_on_second = False
+            game.runner_second = None
         if game.runner_on_first:
             game.runner_on_second = True
-        game.runner_on_first = True
+            game.runner_second = r1
+        game.runner_on_first = False
+        game.runner_first = None
+
+        if not had_runners:
+            game.runner_on_first = True
+            game.runner_first = batter
 
         if runs_scored:
             if batting_team == game.team1:
                 game.team1_score += runs_scored
             else:
                 game.team2_score += runs_scored
-            game.log_play(f"{batter_name} reaches on Error (E)! ({runs_scored} run(s) scored)")
+            if had_runners:
+                game.log_play(f"Error (E): runners advance 1 base ({runs_scored} run(s) scored)!")
+            else:
+                game.log_play(f"{batter_name} reaches on Error (E)! ({runs_scored} run(s) scored)")
         else:
-            game.log_play(f"{batter_name} reaches on Error (E).")
+            if had_runners:
+                game.log_play("Error (E): runners advance 1 base.")
+            else:
+                game.log_play(f"{batter_name} reaches on Error (E).")
 
         side_retired = check_inning_run_limit(game, runs_scored)
         if not side_retired:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
+            if not had_runners and batter:
+                game._courtesy_prompt = {'base': '1B', 'player': batter}
 
     elif action == 'advance_runner':
         from_base = payload.get('from_base')
         to_base = payload.get('to_base')
-        if from_base == '1B': game.runner_on_first = False
-        elif from_base == '2B': game.runner_on_second = False
-        elif from_base == '3B': game.runner_on_third = False
+        moved_runner = None
+        if from_base == '1B':
+            moved_runner = game.runner_first
+            game.runner_on_first = False
+            game.runner_first = None
+        elif from_base == '2B':
+            moved_runner = game.runner_second
+            game.runner_on_second = False
+            game.runner_second = None
+        elif from_base == '3B':
+            moved_runner = game.runner_third
+            game.runner_on_third = False
+            game.runner_third = None
 
+        runner_lbl = moved_runner.display_name if moved_runner else 'Runner'
         if to_base == 'home':
-            if batting_team == game.team1:
-                game.team1_score += 1
-            else:
-                game.team2_score += 1
-            game.log_play(f"Runner advances home and scores (+1 run for {batting_team.name})!")
-            check_inning_run_limit(game, 1)
+            scored = _cap_runs_for_inning_limit(game, 1)
+            if scored:
+                if batting_team == game.team1:
+                    game.team1_score += scored
+                else:
+                    game.team2_score += scored
+                _score_runner(moved_runner, game, batting_team)
+            game.log_play(f"{runner_lbl} advances home and scores (+{scored} run for {batting_team.name})!")
+            check_inning_run_limit(game, scored)
         elif to_base == 'out':
+            _record_last_out(game, batting_team, moved_runner)
             game.outs += 1
-            game.log_play(f"Runner put out on basepath from {from_base} ({game.outs} out).")
+            game.log_play(f"{runner_lbl} put out on basepath from {from_base} ({game.outs} out).")
             if game.outs >= 3:
                 handle_side_retired(game, reason="3 outs recorded")
         elif to_base == '2B':
+            cascaded_runs = 0
+            if game.runner_on_second:
+                r2 = game.runner_second
+                if game.runner_on_third:
+                    _score_runner(game.runner_third, game, batting_team)
+                    cascaded_runs += 1
+                game.runner_on_third = True
+                game.runner_third = r2
             game.runner_on_second = True
-            game.log_play("Runner advanced to 2B.")
+            game.runner_second = moved_runner
+            cascaded_runs = _cap_runs_for_inning_limit(game, cascaded_runs)
+            if cascaded_runs:
+                if batting_team == game.team1:
+                    game.team1_score += cascaded_runs
+                else:
+                    game.team2_score += cascaded_runs
+                game.log_play(f"{runner_lbl} advanced to 2B (cascaded +{cascaded_runs} run scored).")
+                check_inning_run_limit(game, cascaded_runs)
+            else:
+                game.log_play(f"{runner_lbl} advanced to 2B.")
         elif to_base == '3B':
+            cascaded_runs = 0
+            if game.runner_on_third:
+                _score_runner(game.runner_third, game, batting_team)
+                cascaded_runs += 1
+                game.runner_on_third = False
+                game.runner_third = None
+            if from_base == '1B' and game.runner_on_second:
+                _score_runner(game.runner_second, game, batting_team)
+                cascaded_runs += 1
+                game.runner_on_second = False
+                game.runner_second = None
             game.runner_on_third = True
-            game.log_play("Runner advanced to 3B.")
+            game.runner_third = moved_runner
+            cascaded_runs = _cap_runs_for_inning_limit(game, cascaded_runs)
+            if cascaded_runs:
+                if batting_team == game.team1:
+                    game.team1_score += cascaded_runs
+                else:
+                    game.team2_score += cascaded_runs
+                game.log_play(f"{runner_lbl} advanced to 3B (lead runner(s) scored +{cascaded_runs} run).")
+                check_inning_run_limit(game, cascaded_runs)
+            else:
+                game.log_play(f"{runner_lbl} advanced to 3B.")
+
+    elif action == 'multi_out':
+        raw_targets = payload.get('out_targets') or []
+        valid_order = ('batter', '1B', '2B', '3B')
+        targets = [t for t in valid_order if t in raw_targets]
+        if targets:
+            desc_map = {
+                'batter': batter_name,
+                '1B': game.runner_first.display_name if game.runner_first else 'Runner on 1B',
+                '2B': game.runner_second.display_name if game.runner_second else 'Runner on 2B',
+                '3B': game.runner_third.display_name if game.runner_third else 'Runner on 3B',
+            }
+            for t in targets:
+                if t == 'batter':
+                    _record_last_out(game, batting_team, batter)
+                elif t == '1B' and game.runner_first:
+                    _record_last_out(game, batting_team, game.runner_first)
+                elif t == '2B' and game.runner_second:
+                    _record_last_out(game, batting_team, game.runner_second)
+                elif t == '3B' and game.runner_third:
+                    _record_last_out(game, batting_team, game.runner_third)
+
+            if '1B' in targets:
+                game.runner_on_first = False
+                game.runner_first = None
+            if '2B' in targets:
+                game.runner_on_second = False
+                game.runner_second = None
+            if '3B' in targets:
+                game.runner_on_third = False
+                game.runner_third = None
+            if 'batter' not in targets and payload.get('batter_safe_at_first'):
+                game.runner_on_first = True
+                game.runner_first = batter
+
+            game.outs += len(targets)
+            out_desc = ', '.join(desc_map[t] for t in targets)
+            if len(targets) >= 3:
+                label = "TRIPLE PLAY (TP)"
+            elif len(targets) == 2:
+                label = "DOUBLE PLAY (DP)"
+            else:
+                label = "Multi-Out"
+            game.log_play(f"Defensive {label} ({out_desc})! ({game.outs} out).")
+            if game.outs >= 3:
+                handle_side_retired(game, reason=f"{label} recorded")
+            else:
+                game.reset_batter_count()
 
     elif action in ('double_play', 'triple_play'):
         outs_added = 2 if action == 'double_play' else 3
@@ -492,27 +873,25 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         if game.outs >= 3:
             handle_side_retired(game, reason=f"{label} recorded")
         else:
-            game.advance_to_next_batter()
-        trigger_walkup = True
+            game.reset_batter_count()
 
     elif action == 'count_ball':
         game.balls += 1
         if game.balls >= 4:
             apply_walk_outcome(game, batter, batting_team, batter_name)
-            trigger_walkup = True
         else:
             game.log_play(f"Ball {game.balls} to {batter_name} (Count: {game.balls}-{game.strikes}).")
 
     elif action == 'count_strike':
         game.strikes += 1
         if game.strikes >= 3:
+            _record_last_out(game, batting_team, batter)
             game.outs += 1
             game.log_play(f"{batter_name} strikes out on Strike 3 ({game.outs} out).")
             if game.outs >= 3:
                 handle_side_retired(game, reason="3 outs recorded")
             else:
-                game.advance_to_next_batter()
-            trigger_walkup = True
+                game.reset_batter_count()
         else:
             game.log_play(f"Strike {game.strikes} on {batter_name} (Count: {game.balls}-{game.strikes}).")
 
@@ -527,22 +906,25 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
                 game.courtesy_foul_used = True
                 game.log_play(f"Foul ball by {batter_name} (Courtesy Foul used).")
             else:
+                _record_last_out(game, batting_team, batter)
                 game.outs += 1
                 game.log_play(f"Foul ball with 2 strikes — Strike 3! {batter_name} out ({game.outs} out).")
                 if game.outs >= 3:
                     handle_side_retired(game, reason="3 outs recorded")
                 else:
-                    game.advance_to_next_batter()
-                trigger_walkup = True
+                    game.reset_batter_count()
 
     elif action == 'reset_count':
         game.reset_batter_count()
         game.log_play(f"Count reset to {game.balls}-{game.strikes} for {batter_name}.")
 
     elif action == 'international_tiebreaker':
+        last_out = game.last_out_team1 if batting_team == game.team1 else game.last_out_team2
         game.runner_on_second = True
+        game.runner_second = last_out
         game.outs = 0
-        game.log_play(f"International Tiebreaker: Runner placed on 2B for {batting_team.name} with 0 outs.")
+        who = f" ({last_out.display_name})" if last_out else ""
+        game.log_play(f"International Tiebreaker: Runner placed on 2B{who} for {batting_team.name} with 0 outs.")
 
     elif action == 'run_plus':
         team_target = payload.get('team', 'batting')
@@ -571,25 +953,93 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         base = payload.get('base')
         if base == '1B':
             game.runner_on_first = not game.runner_on_first
+            if not game.runner_on_first:
+                game.runner_first = None
         elif base == '2B':
             game.runner_on_second = not game.runner_on_second
+            if not game.runner_on_second:
+                game.runner_second = None
         elif base == '3B':
             game.runner_on_third = not game.runner_on_third
+            if not game.runner_on_third:
+                game.runner_third = None
+
+    elif action == 'set_courtesy_runner':
+        entry_id = payload.get('entry_id')
+        runner_id = payload.get('runner_id')
+        entry = GameLineupEntry.objects.filter(id=entry_id, game=game).first()
+        if entry:
+            runner_user = get_user_model().objects.filter(id=runner_id).first() if runner_id else None
+            entry.courtesy_runner = runner_user
+            entry.save(update_fields=['courtesy_runner'])
+
+    elif action == 'swap_runner':
+        base = payload.get('base')
+        runner_id = payload.get('runner_id')
+        runner_user = get_user_model().objects.filter(id=runner_id).first() if runner_id else None
+        base_map = {
+            '1B': ('runner_on_first', 'runner_first'),
+            '2B': ('runner_on_second', 'runner_second'),
+            '3B': ('runner_on_third', 'runner_third'),
+        }
+        if base in base_map and runner_user:
+            attr_on, attr_fk = base_map[base]
+            prev_runner = getattr(game, attr_fk)
+            setattr(game, attr_on, True)
+            setattr(game, attr_fk, runner_user)
+            prev_label = prev_runner.display_name if prev_runner else 'runner'
+            r_jersey = f"#{runner_user.jersey_number} " if runner_user.jersey_number is not None else ""
+            game.log_play(f"[PR] {r_jersey}{runner_user.display_name} in to run for {prev_label} at {base}.")
+
+    elif action == 'place_runner':
+        base = payload.get('base')
+        runner_id = payload.get('runner_id')
+        runner_user = get_user_model().objects.filter(id=runner_id).first() if runner_id else None
+        base_map = {
+            '1B': ('runner_on_first', 'runner_first'),
+            '2B': ('runner_on_second', 'runner_second'),
+            '3B': ('runner_on_third', 'runner_third'),
+        }
+        if base in base_map:
+            attr_on, attr_fk = base_map[base]
+            setattr(game, attr_on, True)
+            setattr(game, attr_fk, runner_user)
+            if runner_user:
+                r_jersey = f"#{runner_user.jersey_number} " if runner_user.jersey_number is not None else ""
+                game.log_play(f"Placed {r_jersey}{runner_user.display_name} on {base}.")
+            else:
+                game.log_play(f"Placed runner on {base}.")
 
     elif action == 'flip_half':
         game.outs = 0
         game.current_half_runs = 0
-        game.runner_on_first = False
-        game.runner_on_second = False
-        game.runner_on_third = False
+        _clear_bases(game)
         if game.inning_half == 'top':
             game.inning_half = 'bottom'
         else:
             game.inning_half = 'top'
             game.current_inning += 1
-        game.advance_to_next_batter()
-        trigger_walkup = True
+        game.current_batter = None
+        game.reset_batter_count()
         game.log_play(f"Half-inning advanced to {'Top' if game.inning_half == 'top' else 'Bottom'} {game.current_inning}.")
+
+    elif action == 'advance_period':
+        game.current_inning += 1
+        sport = game.season.league.sport if (game.season and game.season.league) else 'other'
+        period_lbl = game.season.league.period_label if (game.season and game.season.league) else 'Period'
+        if sport == 'basketball' and game.current_inning == 3:
+            game.team1_fouls = 0
+            game.team2_fouls = 0
+            game.log_play("Halftime complete — Quarter 3 underway (Team fouls reset).")
+        elif sport in ('basketball', 'flag_football') and game.current_inning > 4:
+            game.log_play(f"Overtime {game.current_inning - 4} (OT {game.current_inning - 4}) underway.")
+        else:
+            game.log_play(f"{period_lbl} {game.current_inning} underway.")
+
+    elif action == 'toggle_possession':
+        game.inning_half = 'bottom' if game.inning_half == 'top' else 'top'
+        poss_team = game.team1.name if game.inning_half == 'bottom' else game.team2.name
+        game.log_play(f"Possession arrow: {poss_team}.")
 
     elif action == 'clock_update':
         if 'remaining' in payload:
@@ -754,7 +1204,6 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
 
             if game.current_batter_id == out_entry.player_id:
                 game.current_batter = in_entry.player
-                trigger_walkup = True
 
             jersey_out = f"#{out_entry.player.jersey_number} " if out_entry.player.jersey_number else ""
             jersey_in = f"#{in_entry.player.jersey_number} " if in_entry.player.jersey_number else ""
@@ -802,12 +1251,15 @@ def apply_scoring_action(game: Game, action: str, payload: dict[str, Any]) -> tu
 
     # Push state to undo stack before mutating
     game.push_snapshot()
+    game._stat_deltas = []
 
     # Reset batter count on plate-appearance ending actions
     if action in COUNT_TERMINATING_ACTIONS:
         game.reset_batter_count()
 
     trigger_walkup = apply_dugout_action_internal(game, action, payload)
+    if game._stat_deltas and game.play_by_play_snapshots:
+        game.play_by_play_snapshots[-1]['stat_deltas'] = list(game._stat_deltas)
 
     # Automated Tiered Mercy Rule Check
     if action in ('single', 'double', 'triple', 'homerun', 'walk', 'run_plus', 'reached_on_error', 'sacrifice_fly'):

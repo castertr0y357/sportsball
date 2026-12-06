@@ -4,6 +4,7 @@ and interactive lineup & rotation builder.
 """
 
 from __future__ import annotations
+from datetime import timedelta
 import json
 from typing import Any
 from django.contrib import messages
@@ -12,12 +13,14 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.http import HttpResponse, JsonResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View, DetailView
 from leagues.models import Game, Team, GameLineupEntry, GameRSVP
 from leagues.forms import GameScoreForm
 from stats.models import PlayerGameStat, SPORT_DEFAULT_CATEGORIES
 from stats.forms import PlayerGameStatForm
+from core.models import SystemSetting
 from core.services.notifications import send_discord_notification
 from leagues.services.calendar_feed import generate_ics_feed
 from users.models import CustomUser
@@ -81,6 +84,52 @@ def _build_team_lineup_panel(game: Game, team: Team, league_obj) -> dict[str, An
         'min_players': min_players,
         'below_min_players': active_player_count < min_players,
     }
+
+
+def _build_team_box_score(game: Game, team: Team, box_score_columns: list[dict[str, str]], player_stats) -> list[dict[str, Any]]:
+    """Build read-only completed-game box score rows from the team's lineup and recorded stats."""
+    stat_totals: dict[tuple[int, str], int] = {}
+    extra_players: dict[int, Any] = {}
+    for st in player_stats:
+        if st.team_id != team.id:
+            continue
+        key = (st.player_id, st.category)
+        stat_totals[key] = stat_totals.get(key, 0) + (st.value or 0)
+        extra_players.setdefault(st.player_id, st.player)
+
+    entries = list(
+        game.lineup_entries.filter(team=team)
+        .select_related('player')
+        .order_by('batting_order', 'id')
+    )
+    rows: list[dict[str, Any]] = []
+    seen_player_ids: set[int] = set()
+    spot_num = 0
+    for entry in entries:
+        if entry.is_automatic_out or not entry.player_id or entry.player_id in seen_player_ids:
+            continue
+        seen_player_ids.add(entry.player_id)
+        spot_num += 1
+        rows.append({
+            'spot': spot_num,
+            'player': entry.player,
+            'position': entry.field_position or '—',
+            'metric_values': [stat_totals.get((entry.player_id, col['name']), 0) for col in box_score_columns],
+        })
+
+    for pid, player_obj in extra_players.items():
+        if pid in seen_player_ids:
+            continue
+        seen_player_ids.add(pid)
+        spot_num += 1
+        rows.append({
+            'spot': spot_num,
+            'player': player_obj,
+            'position': '—',
+            'metric_values': [stat_totals.get((pid, col['name']), 0) for col in box_score_columns],
+        })
+
+    return rows
 
 
 class GameDetailView(DetailView):
@@ -175,12 +224,102 @@ class GameDetailView(DetailView):
         _sport, available_positions, _periods = GameLineupBuilderView._get_sport_configuration(None, game)
         default_lineup_tab = 'team2' if (not can_view_team1_lineup and can_view_team2_lineup) else 'team1'
 
+        is_completed = (game.status == 'completed')
+        box_score_columns: list[dict[str, str]] = []
+        seen_box_cols: set[str] = set()
+        for cat_name, abbr in SPORT_DEFAULT_CATEGORIES.get(sport, SPORT_DEFAULT_CATEGORIES['other']):
+            box_score_columns.append({'name': cat_name, 'abbr': abbr})
+            seen_box_cols.add(cat_name)
+        extra_stat_cats = sorted(
+            {
+                cat for cat in game.player_stats.order_by().values_list('category', flat=True).distinct()
+                if cat and cat not in seen_box_cols
+            }
+        )
+        for cat_name in extra_stat_cats:
+            box_score_columns.append({'name': cat_name, 'abbr': cat_name})
+            seen_box_cols.add(cat_name)
+
+        team1_box_score = _build_team_box_score(game, game.team1, box_score_columns, player_stats) if is_completed else []
+        team2_box_score = _build_team_box_score(game, game.team2, box_score_columns, player_stats) if is_completed else []
+
+        is_team1_coach = user.is_authenticated and (game.team1.captain_id == user.id)
+        is_team2_coach = user.is_authenticated and (game.team2.captain_id == user.id)
+        is_participating_coach = is_team1_coach or is_team2_coach
+
+        if is_assigned_official or is_commish:
+            rateable_teams = [game.team1, game.team2]
+        elif is_team1_coach and not is_team2_coach:
+            rateable_teams = [game.team2]
+        elif is_team2_coach and not is_team1_coach:
+            rateable_teams = [game.team1]
+        elif is_team1_coach and is_team2_coach:
+            rateable_teams = [game.team1, game.team2]
+        else:
+            rateable_teams = []
+
+        can_rate_sportsmanship = (game.status in ('completed', 'pending_confirmation')) and bool(rateable_teams)
+        existing_user_ratings = (
+            {r.rated_team_id: r for r in game.sportsmanship_ratings.filter(evaluator=user)}
+            if can_rate_sportsmanship else {}
+        )
+        unrated_teams = [t for t in rateable_teams if t.id not in existing_user_ratings]
+        has_rated_all_eligible = can_rate_sportsmanship and (len(unrated_teams) == 0)
+        should_prompt_sportsmanship = (
+            (game.status == 'completed')
+            and (is_participating_coach or is_assigned_official)
+            and bool(unrated_teams)
+        )
+        default_rate_team = unrated_teams[0] if unrated_teams else (rateable_teams[0] if rateable_teams else None)
+        default_existing_rating = existing_user_ratings.get(default_rate_team.id) if default_rate_team else None
+        existing_user_ratings_map = {
+            str(tid): {
+                'score': r.score,
+                'respect': r.respect_for_officials,
+                'bench': r.bench_conduct,
+                'notes': r.notes or '',
+            }
+            for tid, r in existing_user_ratings.items()
+        }
+
+        anchor = game.score_submitted_at or game.date
+        window_hours = getattr(SystemSetting.get_settings(), 'dispute_window_hours', 48) or 48
+        within_dispute_window = is_commish or not anchor or ((timezone.now() - anchor) <= timedelta(hours=window_hours))
+        can_file_dispute = (
+            user.is_authenticated
+            and (game.status in ('completed', 'pending_confirmation'))
+            and (is_commish or is_assigned_official or is_participating_coach or can_score)
+            and within_dispute_window
+        )
+        can_note_protest = (
+            user.is_authenticated
+            and (game.status in ('scheduled', 'in_progress'))
+            and (is_commish or is_assigned_official or is_participating_coach or can_score)
+        )
+        can_add_official_statement = (
+            user.is_authenticated
+            and (is_commish or is_assigned_official)
+            and (game.status == 'disputed' or (game.played_under_protest and not game.protest_resolved))
+        )
+        if is_commish or is_assigned_official:
+            protest_team_choices = [game.team1, game.team2]
+        elif is_team1_coach and not is_team2_coach:
+            protest_team_choices = [game.team1]
+        elif is_team2_coach and not is_team1_coach:
+            protest_team_choices = [game.team2]
+        else:
+            protest_team_choices = [game.team1, game.team2]
+
         context.update({
             'player_stats': player_stats,
             'score_form': score_form,
             'stat_form': stat_form,
             'suggested_categories': suggested_categories,
             'can_score': can_score,
+            'is_completed': is_completed,
+            'box_score_columns': box_score_columns,
+            'team1_box_score': team1_box_score,
+            'team2_box_score': team2_box_score,
             'user_rsvp': user_rsvp,
             'is_rostered': is_rostered,
             'user_team': user_team,
@@ -197,7 +336,21 @@ class GameDetailView(DetailView):
             'can_confirm_score': can_confirm_score,
             'can_dispute_score': can_dispute_score,
             'is_commissioner': is_commish,
+            'is_assigned_official': is_assigned_official,
             'official_score_locked': official_score_locked,
+            'can_file_dispute': can_file_dispute,
+            'can_note_protest': can_note_protest,
+            'can_add_official_statement': can_add_official_statement,
+            'dispute_category_choices': Game.DISPUTE_CATEGORY_CHOICES,
+            'protest_team_choices': protest_team_choices,
+            'can_rate_sportsmanship': can_rate_sportsmanship,
+            'rateable_teams': rateable_teams,
+            'unrated_teams': unrated_teams,
+            'has_rated_all_eligible': has_rated_all_eligible,
+            'should_prompt_sportsmanship': should_prompt_sportsmanship,
+            'default_rate_team': default_rate_team,
+            'default_existing_rating': default_existing_rating,
+            'existing_user_ratings_json': json.dumps(existing_user_ratings_map),
             'league_venues': (
                 list(self.object.season.league.venues.filter(is_active=True).order_by('name'))
                 if is_commish and self.object.season_id else []

@@ -128,6 +128,39 @@
     </div>
 </div>
 
+{% if user == profile_user %}
+<div class="card" style="margin-top: 1.5rem;">
+    <h2 style="margin-top: 0;">&#9881; Display &amp; Regional Preferences</h2>
+    <p style="font-size: 0.9rem; color: var(--text-muted); margin-top: -0.25rem; margin-bottom: 1rem;">
+        Customize your appearance and local timezone across SportsBall.
+    </p>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; align-items: start;">
+        <div>
+            <div style="font-size: 0.85rem; font-weight: 700; margin-bottom: 0.45rem;">Theme</div>
+            <div class="theme-btn-group" id="themeBtnGroup">
+                <button type="button" class="theme-btn" data-theme-val="light" title="Light theme">&#9728;&#65039; Light</button>
+                <button type="button" class="theme-btn" data-theme-val="dark" title="Dark theme">&#127769; Dark</button>
+                <button type="button" class="theme-btn" data-theme-val="system" title="System theme">&#128187; Auto</button>
+            </div>
+        </div>
+        <div>
+            <label for="userTimezoneSelect" style="display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 0.4rem;">&#128339; Personal Timezone</label>
+            <select id="userTimezoneSelect" class="timezone-select" style="max-width: 340px;">
+                <option value="auto">Auto-Detect (Browser / Server Default)</option>
+                <option value="America/New_York">Eastern Time (US / New York)</option>
+                <option value="America/Chicago">Central Time (US / Chicago)</option>
+                <option value="America/Denver">Mountain Time (US / Denver)</option>
+                <option value="America/Los_Angeles">Pacific Time (US / Los Angeles)</option>
+                <option value="America/Anchorage">Alaska Time (US / Anchorage)</option>
+                <option value="Pacific/Honolulu">Hawaii Time (US / Honolulu)</option>
+                <option value="UTC">UTC / Coordinated Universal</option>
+            </select>
+            <div class="timezone-preview" id="timezonePreview" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem;"></div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <script>
 let previewTimer = null;
 function previewProfileWalkup(startSec, durationSec) {

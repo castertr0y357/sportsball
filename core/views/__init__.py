@@ -45,10 +45,15 @@ from .admin_views import (
     RestoreBackupView,
     DeleteBackupView,
     SystemAdminUsersView,
+    AdminCreateUserView,
+    AdminEditUserView,
+    AdminDeleteUserView,
     AdminResetUserPasswordView,
     AdminToggleUserActiveView,
     AdminToggleMaintenanceModeView,
     AdminUpdateEmergencyBannerView,
+    SystemAdminSettingsView,
+    AdminSendTestEmailView,
 )
 from .testing_views import (
     TestUsersPortalView,
@@ -66,10 +71,15 @@ download_backup = DownloadBackupView.as_view()
 restore_backup_view = RestoreBackupView.as_view()
 delete_backup = DeleteBackupView.as_view()
 system_admin_users = SystemAdminUsersView.as_view()
+admin_create_user = AdminCreateUserView.as_view()
+admin_edit_user = AdminEditUserView.as_view()
+admin_delete_user = AdminDeleteUserView.as_view()
 admin_reset_user_password = AdminResetUserPasswordView.as_view()
 admin_toggle_user_active = AdminToggleUserActiveView.as_view()
 admin_toggle_maintenance_mode = AdminToggleMaintenanceModeView.as_view()
 admin_update_emergency_banner = AdminUpdateEmergencyBannerView.as_view()
+system_admin_settings = SystemAdminSettingsView.as_view()
+admin_send_test_email = AdminSendTestEmailView.as_view()
 
 test_users_portal = TestUsersPortalView.as_view()
 quick_switch_test_user = QuickSwitchTestUserView.as_view()

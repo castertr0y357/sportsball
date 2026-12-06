@@ -19,6 +19,7 @@
         Don't have an account yet? <a href="{% url 'register' %}">Create an account</a>
     </p>
 
+    {% if show_dev_test_accounts %}
     <!-- Quick Local Testing Shortcut Box -->
     <details style="margin-top:1.5rem; text-align:left; background:var(--surface-alt); padding:0.85rem 1rem; border-radius:var(--radius); font-size:0.85rem; border:1px solid var(--border);">
         <summary style="font-weight:700; cursor:pointer; color:var(--text);">
@@ -67,5 +68,6 @@
             &#9881; Open In-App Testing &amp; 1-Click Role Switcher &rarr;
         </a>
     </p>
+    {% endif %}
 </div>
 {% endblock %}

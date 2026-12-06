@@ -6,11 +6,39 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.views import LoginView
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import View
 from leagues.models import Team, SeasonRegistration
-from users.forms import CustomUserCreationForm, WaiverSignatureForm
+from core.models import SystemSetting
+from users.forms import CustomUserCreationForm, EmailAuthenticationForm, WaiverSignatureForm
 from users.models import CustomUser
+
+
+class CustomLoginView(LoginView):
+    """Handles standard and AJAX modal sign-in while preserving safe `next` redirects."""
+    template_name = 'users/login.html'
+    authentication_form = EmailAuthenticationForm
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'ok': True, 'redirect_url': self.get_success_url()})
+        return response
+
+    def form_invalid(self, form):
+        if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            errors: list[str] = []
+            for field, msgs in form.errors.items():
+                for msg in msgs:
+                    errors.append(str(msg))
+            if not errors:
+                errors.append("Invalid credentials. Please check your email/username and password.")
+            return JsonResponse({'ok': False, 'errors': errors}, status=400)
+        return super().form_invalid(form)
 
 
 class UserRegisterView(View):
@@ -30,6 +58,10 @@ class UserRegisterView(View):
                 return redirect('join_team_invite', invite_code=invite_code)
             return redirect('home')
 
+        if not SystemSetting.get_settings().allow_public_registration:
+            messages.error(request, "Public registration is currently disabled. Please contact a league administrator to create an account.")
+            return redirect('login')
+
         form = CustomUserCreationForm()
         return render(request, 'users/register.html', {
             'form': form,
@@ -39,11 +71,31 @@ class UserRegisterView(View):
         })
 
     def post(self, request):
+        is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        if not SystemSetting.get_settings().allow_public_registration:
+            if is_ajax:
+                return JsonResponse(
+                    {'ok': False, 'errors': ['Public registration is currently disabled.']},
+                    status=403
+                )
+            messages.error(request, "Public registration is currently disabled. Please contact a league administrator to create an account.")
+            return redirect('login')
+
         invite_code = request.POST.get('invite') or request.GET.get('invite')
         church_invite = request.POST.get('church_invite') or request.GET.get('church_invite')
         invited_team = None
         if invite_code:
             invited_team = Team.objects.filter(invite_code=invite_code).select_related('season', 'league', 'church').first()
+
+        next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+        safe_next_url = ''
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            if not (next_url.startswith('/login/') or next_url.startswith('/register/')):
+                safe_next_url = next_url
 
         form = CustomUserCreationForm(request.POST)
         if form.is_valid():
@@ -54,7 +106,8 @@ class UserRegisterView(View):
             login(request, user, backend='users.backends.EmailOrUsernameModelBackend')
 
             if church_invite:
-                return redirect('join_church_invite', invite_code=church_invite)
+                target_url = reverse('join_church_invite', kwargs={'invite_code': church_invite})
+                return JsonResponse({'ok': True, 'redirect_url': target_url}) if is_ajax else redirect(target_url)
 
             if invited_team:
                 if invited_team.players.count() < invited_team.season.max_roster_size:
@@ -72,13 +125,22 @@ class UserRegisterView(View):
                         }
                     )
                     messages.success(request, f"Welcome to SportsBall, {user.first_name}! You've joined {invited_team.name} and your waiver is signed.")
-                    return redirect('team_detail', team_id=invited_team.id)
+                    target_url = reverse('team_detail', kwargs={'team_id': invited_team.id})
                 else:
                     messages.warning(request, f"Welcome {user.first_name}! {invited_team.name} has reached its maximum roster size, but your account is ready.")
-                    return redirect('profile')
+                    target_url = safe_next_url or reverse('profile')
+                return JsonResponse({'ok': True, 'redirect_url': target_url}) if is_ajax else redirect(target_url)
 
             messages.success(request, f"Welcome to SportsBall, {user.first_name}! Your account is ready.")
-            return redirect('profile')
+            target_url = safe_next_url or reverse('profile')
+            return JsonResponse({'ok': True, 'redirect_url': target_url}) if is_ajax else redirect(target_url)
+
+        if is_ajax:
+            errors: list[str] = []
+            for field, msgs in form.errors.items():
+                for msg in msgs:
+                    errors.append(str(msg))
+            return JsonResponse({'ok': False, 'errors': errors}, status=400)
 
         return render(request, 'users/register.html', {
             'form': form,

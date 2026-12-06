@@ -112,6 +112,8 @@ from leagues.views.dugout_views import (
 from leagues.views.dispute_views import (
     ConfirmGameScoreView,
     DisputeGameScoreView,
+    NoteGameProtestView,
+    AddOfficialStatementView,
     ResolveScoreDisputeView,
     BulkConfirmPendingScoresView,
     RecordGameForfeitView,
@@ -188,6 +190,8 @@ toggle_team_dues = ToggleTeamDuesView.as_view()
 take_over_dugout_scoring = TakeOverDugoutScoringView.as_view()
 confirm_game_score = ConfirmGameScoreView.as_view()
 dispute_game_score = DisputeGameScoreView.as_view()
+note_game_protest = NoteGameProtestView.as_view()
+add_official_statement = AddOfficialStatementView.as_view()
 resolve_score_dispute = ResolveScoreDisputeView.as_view()
 bulk_confirm_pending_scores = BulkConfirmPendingScoresView.as_view()
 record_game_forfeit = RecordGameForfeitView.as_view()

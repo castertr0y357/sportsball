@@ -1,104 +1,178 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Dugout & Scorekeeper Console | {{ game.team2.name }} at {{ game.team1.name }}{% endblock %}
-
-{% block content %}
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/pages/dugout.css' %}">
-{% endblock %}
-
-<!-- Header & Quick Mode Tools -->
-<div class="page-header" style="align-items:flex-start;">
-    <div>
-        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.25rem;">
-            <span class="badge badge-warning">Live Game Operator Console &amp; Audio DJ</span>
-            <span id="wake-lock-badge" class="badge" style="background:#0f766e; color:#ccfbf1; display:none;">📱 Screen Awake</span>
-            <span id="run-limit-badge" class="badge badge-primary" style="display:none;">5-Run Max Inning</span>
+{% block title %}{% if game.season.league.is_diamond_sport %}Dugout &amp; Scorekeeper Console{% else %}Live Scorekeeper Console{% endif %} | {{ game.team2.name }} at {{ game.team1.name }}<!-- 5. Intelligent Multi-Out (Double / Triple Play) Modal -->
+<div id="multiOutModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:460px; width:92%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.2rem;">&#9889; Multi-Out (Double / Triple Play)</h3>
+            <button type="button" onclick="closeMultiOutModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
         </div>
-        <h1 style="margin-bottom:0.25rem;">{{ game.team2.name }} (Away) vs {{ game.team1.name }} (Home)</h1>
-        <small style="color:var(--text-muted);">
-            Sport: <strong>{{ game.season.league.get_sport_display|default:"Fellowship" }}</strong> &bull;
-            Venue: {{ game.venue.name|default:game.location }}
-        </small>
-    </div>
-
-    <!-- Universal Scorekeeper Controls Bar -->
-    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-        <!-- Simple vs Detailed Mode Switch -->
-        <div class="mode-switch-group">
-            <button type="button" class="mode-switch-btn" id="btn-mode-simple" onclick="setConsoleMode('simple')">⚡ Simple Mode</button>
-            <button type="button" class="mode-switch-btn active" id="btn-mode-detailed" onclick="setConsoleMode('detailed')">🔬 Detailed Mode</button>
+        <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.85rem;">
+            Select each batter/runner who was retired on the play. Selected base runners are automatically removed from the diamond.
+        </p>
+        <div id="multiOutChoices" style="display:grid; gap:0.5rem; margin-bottom:0.85rem;"></div>
+        <div id="multiOutBatterSafeWrap" style="display:none; margin-bottom:1rem; padding:0.55rem 0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer; margin:0;">
+                <input type="checkbox" id="multiOutBatterSafe" checked style="width:auto;">
+                <span>Batter reached 1B safely</span>
+            </label>
         </div>
-
-        <!-- Undo Button -->
-        <button type="button" id="btn-undo-top" class="btn btn-sm" style="background:#dc2626; color:#fff; font-weight:700;" onclick="sendAction('undo')" title="Undo Last Play">
-            ↩️ Undo
-        </button>
-
-        <!-- Bleacher Sun Mode Toggle -->
-        <button type="button" class="btn btn-sm btn-secondary" onclick="toggleBleacherMode()" title="Ultra-High Contrast Direct Sunlight Theme">
-            ☀️ Sun Mode
-        </button>
-
-        <!-- Press Box Soundboard Drawer Toggle -->
-        <button type="button" id="btn-soundboard-toggle" class="btn btn-sm" style="background:#7c3aed; color:#fff; font-weight:700;" onclick="window.DugoutSoundboard && window.DugoutSoundboard.toggleSoundboardDrawer()" title="Open Press Box Soundboard & Stadium PA Audio">
-            📻 Soundboard FX
-        </button>
-
-
-        <a href="{% url 'gamecast' game.id %}" class="btn btn-secondary btn-sm" target="_blank">Public GameCast &nearr;</a>
-        <a href="{% url 'game_detail' game.id %}" class="btn btn-secondary btn-sm">&larr; Box Score</a>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeMultiOutModal()">Cancel</button>
+            <button type="button" id="btnConfirmMultiOut" class="btn" style="background:#b91c1c; color:#fff; font-weight:700;" onclick="submitMultiOut()">Record 2 Outs (DP)</button>
+        </div>
     </div>
 </div>
-
-<!-- Press Box Soundboard & Stadium PA Drawer -->
-<div id="soundboardDrawer" style="display:none; background:var(--surface); border:2px solid #7c3aed; border-radius:12px; padding:1.25rem; margin-bottom:1.25rem; box-shadow:0 8px 24px rgba(124,58,237,0.18);">
-    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:0.75rem; margin-bottom:1rem; flex-wrap:wrap; gap:0.5rem;">
-        <div style="display:flex; align-items:center; gap:0.6rem;">
-            <span style="font-size:1.6rem;">📻</span>
-            <div>
-                <h3 style="margin:0; font-size:1.15rem; font-weight:800; color:var(--text);">Press Box Soundboard &amp; Stadium PA</h3>
-                <small style="color:var(--text-muted);">
-                    Active Announcer: <strong>{{ voice_pack.name|default:"Bob Uecker (Major League Edition)" }}</strong> &bull; Direct Bluetooth Broadcast
-                </small>
-            </div>
+<!-- 6. Auto Courtesy Runner Prompt Modal -->
+<div id="courtesyPromptModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:2px solid var(--primary); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#127939; Courtesy Runner Prompt</h3>
+            <button type="button" onclick="closeCourtesyPrompt()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
         </div>
-        <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
-            <label style="font-size:0.84rem; display:flex; align-items:center; gap:0.35rem; cursor:pointer; color:var(--text); font-weight:600;">
-                <input type="checkbox" id="chk-commentary-enabled" onchange="window.DugoutSoundboard && window.DugoutSoundboard.setCommentaryEnabled(this.checked)">
-                <span>🎙️ Comedy Commentary (Uecker/Madden)</span>
+        <p id="courtesyPromptText" style="font-size:0.95rem; color:var(--text); margin:0.5rem 0 1.15rem; line-height:1.45;"></p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" onclick="closeCourtesyPrompt()">No, Keep Batter</button>
+            <button type="button" class="btn btn-primary" style="font-weight:700;" onclick="confirmCourtesyPrompt()">Yes, Send In Runner</button>
+        </div>
+    </div>
+</div>
+<!-- 7. Home Run Type Modal (Shown when League has a Per-Game Over-the-Fence HR Limit) -->
+<div id="hrTypeModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#128165; Home Run Type</h3>
+            <button type="button" onclick="closeHrTypeModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p id="hrTypeLimitStatus" style="font-size:0.9rem; color:var(--text-muted); margin:0.35rem 0 1rem;"></p>
+        <div style="display:grid; gap:0.55rem;">
+            <button type="button" class="btn" id="btn-hr-over-fence" style="background:#d97706; color:#fff; font-weight:700;" onclick="submitHomerunType(false)">Over-the-Fence HR</button>
+            <button type="button" class="btn" style="background:#059669; color:#fff; font-weight:700;" onclick="submitHomerunType(true)">Inside-the-Park HR (Exempt from HR Limit)</button>
+            <button type="button" class="btn btn-secondary" onclick="closeHrTypeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/pages/dugout.css' %}">
+<!-- 5. Intelligent Multi-Out (Double / Triple Play) Modal -->
+<div id="multiOutModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:460px; width:92%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.2rem;">&#9889; Multi-Out (Double / Triple Play)</h3>
+            <button type="button" onclick="closeMultiOutModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.85rem;">
+            Select each batter/runner who was retired on the play. Selected base runners are automatically removed from the diamond.
+        </p>
+        <div id="multiOutChoices" style="display:grid; gap:0.5rem; margin-bottom:0.85rem;"></div>
+        <div id="multiOutBatterSafeWrap" style="display:none; margin-bottom:1rem; padding:0.55rem 0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer; margin:0;">
+                <input type="checkbox" id="multiOutBatterSafe" checked style="width:auto;">
+                <span>Batter reached 1B safely</span>
             </label>
-            <button type="button" class="btn btn-sm btn-secondary" onclick="window.DugoutSoundboard && window.DugoutSoundboard.toggleSoundboardDrawer()">&times; Close Drawer</button>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeMultiOutModal()">Cancel</button>
+            <button type="button" id="btnConfirmMultiOut" class="btn" style="background:#b91c1c; color:#fff; font-weight:700;" onclick="submitMultiOut()">Record 2 Outs (DP)</button>
         </div>
     </div>
-
-    <!-- Category Grids -->
-    <div class="grid grid-2" style="gap:1rem; margin-bottom:1rem;">
-        <!-- Chaos & Comedy -->
-        <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border:1px solid var(--border);">
-            <div style="font-weight:700; font-size:0.9rem; color:#d97706; margin-bottom:0.6rem;">🎷 Chaos &amp; Comedy (The Pickle Button)</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;" id="soundboard-chaos-buttons">
-                <!-- Buttons rendered dynamically -->
-            </div>
+</div>
+<!-- 6. Auto Courtesy Runner Prompt Modal -->
+<div id="courtesyPromptModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:2px solid var(--primary); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#127939; Courtesy Runner Prompt</h3>
+            <button type="button" onclick="closeCourtesyPrompt()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
         </div>
-
-        <!-- Ballpark Rally & Celebration -->
-        <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border:1px solid var(--border);">
-            <div style="font-weight:700; font-size:0.9rem; color:#2563eb; margin-bottom:0.6rem;">🎺 Rally, Organ &amp; Celebration</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;" id="soundboard-rally-buttons">
-                <!-- Buttons rendered dynamically -->
-            </div>
+        <p id="courtesyPromptText" style="font-size:0.95rem; color:var(--text); margin:0.5rem 0 1.15rem; line-height:1.45;"></p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" onclick="closeCourtesyPrompt()">No, Keep Batter</button>
+            <button type="button" class="btn btn-primary" style="font-weight:700;" onclick="confirmCourtesyPrompt()">Yes, Send In Runner</button>
         </div>
     </div>
+</div>
+<!-- 7. Home Run Type Modal (Shown when League has a Per-Game Over-the-Fence HR Limit) -->
+<div id="hrTypeModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#128165; Home Run Type</h3>
+            <button type="button" onclick="closeHrTypeModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p id="hrTypeLimitStatus" style="font-size:0.9rem; color:var(--text-muted); margin:0.35rem 0 1rem;"></p>
+        <div style="display:grid; gap:0.55rem;">
+            <button type="button" class="btn" id="btn-hr-over-fence" style="background:#d97706; color:#fff; font-weight:700;" onclick="submitHomerunType(false)">Over-the-Fence HR</button>
+            <button type="button" class="btn" style="background:#059669; color:#fff; font-weight:700;" onclick="submitHomerunType(true)">Inside-the-Park HR (Exempt from HR Limit)</button>
+            <button type="button" class="btn btn-secondary" onclick="closeHrTypeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
 
-    <!-- Emergency Killswitch Bar -->
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; background:#fee2e2; border:1px solid #fca5a5; padding:0.65rem 1rem; border-radius:8px; flex-wrap:wrap;">
-        <span style="font-size:0.85rem; font-weight:700; color:#991b1b;">
-            ⚠️ Emergency Killswitch (Umpire timeout, injury, or play conclusion):
+{% block content %}
+
+<!-- Header & Compact Toolbar -->
+<div class="page-header" style="align-items:center; gap:0.75rem; margin-bottom:0.85rem;">
+    <div class="dugout-status-pills" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+        <span class="dugout-status-pill" title="Sport">{% if game.season.league.sport == 'basketball' %}&#127936;{% elif game.season.league.sport == 'volleyball' %}&#127952;{% elif game.season.league.sport == 'soccer' %}&#9917;{% elif game.season.league.sport == 'flag_football' %}&#127944;{% else %}&#9918;{% endif %} {{ game.season.league.get_sport_display|default:"Fellowship" }}</span>
+        <span class="dugout-status-pill" title="Game venue / field">&#128205; {{ game.venue.name|default:game.location }}</span>
+        <span id="conn-indicator" class="dugout-status-pill dugout-pill-online badge-success" title="Live sync status — actions save immediately when Online or queue locally when Offline">&#9679; Online</span>
+        <span id="wake-lock-badge" class="dugout-status-pill dugout-pill-awake" style="display:none;" title="Screen Wake Lock active — keeps your screen from sleeping during the game">&#128274; Screen Awake</span>
+        <button type="button" id="commentary-status-pill" class="dugout-status-pill dugout-pill-commentary" onclick="window.DugoutSoundboard && window.DugoutSoundboard.setCommentaryEnabled(!window.DugoutSoundboard.isCommentaryEnabled())" title="Click to toggle play-by-play PA commentary audio" aria-pressed="false">&#127897;&#65039; Commentary: OFF</button>
+        {% if game.played_under_protest and not game.protest_resolved %}
+        <span id="under-protest-badge" class="badge" style="background:#dc2626; color:#fff; font-weight:700; font-size:0.74rem;" title="Playing Under Protest">
+            &#128681; Under Protest{% if game.protest_details.protesting_team_name %} ({{ game.protest_details.protesting_team_name }}){% endif %}
         </span>
-        <button type="button" class="btn btn-sm" style="background:#dc2626; color:#fff; font-weight:800; padding:0.4rem 1.25rem;" onclick="window.DugoutSoundboard && window.DugoutSoundboard.stopAllAudio()">
-            🛑 STOP ALL AUDIO (Mute Speaker)
+        {% endif %}
+    </div>
+
+    <!-- Flyout Toggles & Header Kebab Menu -->
+    <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="btn btn-sm btn-secondary" onclick="openDugoutDrawer('rosterDrawer')" title="View &amp; Manage Team Lineups">
+            &#128203; Lineups
         </button>
+        <button type="button" id="btn-soundboard-toggle" class="btn btn-sm" style="background:#7c3aed; color:#fff; font-weight:700;" onclick="openDugoutDrawer('soundboardDrawer')" title="Open Press Box Soundboard &amp; Stadium PA Audio">
+            &#128251; Soundboard
+        </button>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="openDugoutDrawer('historyDrawer')" title="View Full Play-by-Play History">
+            &#128220; History
+        </button>
+
+        <details class="org-kebab-menu dugout-kebab" style="position:relative; display:inline-block; text-align:left;">
+            <summary aria-label="Console utilities" title="More console tools"
+                     style="list-style:none; cursor:pointer; outline:none; padding:0.32rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--surface); font-size:1rem; line-height:1; color:var(--text); user-select:none;">
+                &#8942;
+            </summary>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:230px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.2); padding:0.4rem; margin-top:0.25rem; display:grid; gap:0.2rem;">
+                <button type="button" id="btn-dynamic-share" class="dropdown-item" onclick="closeDugoutKebabs(); shareGameLink();"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--primary); font-weight:700;">
+                    &#128279; <span id="btn-dynamic-share-label">{% if game.status == 'completed' %}Share Box Score{% else %}Share Public GameCast{% endif %}</span>
+                </button>
+                <a href="{% url 'gamecast' game.id %}" class="dropdown-item" target="_blank" style="font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    Open Public GameCast &nearr;
+                </a>
+                <a href="{% url 'game_detail' game.id %}" class="dropdown-item" style="font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                    View Box Score &amp; Details
+                </a>
+                <div style="border-top:1px solid var(--border); margin:0.15rem 0;"></div>
+                <button type="button" id="btn-mode-toggle-kebab" class="dropdown-item" onclick="closeDugoutKebabs(); toggleConsoleMode();"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                    <span id="mode-toggle-kebab-label">&#9889; Switch to Simple Mode</span>
+                </button>
+                <button type="button" class="dropdown-item" onclick="closeDugoutKebabs(); toggleBleacherMode();"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                    &#9728;&#65039; Toggle Sun Mode
+                </button>
+                {% if game.season.league.is_diamond_sport %}
+                <button type="button" id="btn-precache" class="dropdown-item" onclick="precacheGameForOffline()"
+                        style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                    &#128229; Pre-Cache Walk-Up Audio
+                </button>
+                <div id="cache-indicator" style="font-size:0.74rem; color:var(--text-muted); padding:0.15rem 0.65rem 0.3rem;">Audio cache ready</div>
+                {% endif %}
+            </div>
+        </details>
     </div>
 </div>
 
@@ -121,11 +195,6 @@
     </form>
 </div>
 
-<!-- Inning Run Limit Notification Banner -->
-<div id="inning-run-limit-banner" style="display:none; margin-bottom:1rem; background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #2563eb; padding:0.75rem 1rem; border-radius:6px; color:#1e40af; font-size:0.9rem;">
-    ⚡ <strong>Inning Run Limit:</strong> <span id="inning-run-count">0</span> of <span id="inning-run-max">5</span> runs scored this half-inning. Side will auto-retire at max.
-</div>
-
 <!-- Mercy Rule Alert Banner -->
 <div id="mercy-rule-banner" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; padding:0.85rem 1.15rem; border-radius:6px; color:#991b1b;">
     <div>
@@ -138,347 +207,547 @@
     </div>
 </div>
 
+<!-- Walk-Off Win Banner -->
+<div id="walk-off-banner" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #16a34a; padding:0.85rem 1.15rem; border-radius:6px; color:#166534;">
+    <div>
+        <strong>&#127942; Walk-Off Win:</strong>
+        <span id="walk-off-msg">Home team took the lead in the bottom of the final inning!</span>
+    </div>
+    <div style="display:flex; gap:0.5rem;">
+        <button type="button" class="btn btn-sm btn-accent" style="background:#16a34a; color:#fff; font-weight:700;" onclick="sendAction('mark_final')">End Game &amp; Mark Final</button>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('walk-off-banner').style.display='none'">Keep Playing</button>
+    </div>
+</div>
+
 <!-- Time Limit Alert Banner -->
 <div id="time-limit-banner" style="display:none; margin-bottom:1rem; background:#fffbeb; border:1px solid #fde68a; border-left:4px solid #d97706; padding:0.75rem 1rem; border-radius:6px; color:#92400e; font-size:0.9rem;">
     ⏳ <strong>Time Limit Notice:</strong> 50 minutes reached. No new inning may start after the current inning concludes!
 </div>
 
-<!-- Offline Resilience & Sync Status Bar -->
-<div class="offline-status-bar" id="status-bar">
-    <div style="display:flex; align-items:center; gap:0.5rem;">
-        <span id="conn-indicator" class="badge badge-success">&#9679; Online Mode</span>
-        <span id="cache-indicator" class="badge">Checking offline audio...</span>
-        <span id="queue-indicator" class="badge badge-primary" style="display:none;">0 actions pending sync</span>
-        <button type="button" id="btn-precache" class="btn btn-sm btn-secondary" onclick="precacheGameForOffline()" style="font-size:0.75rem; padding:0.2rem 0.5rem;" title="Pre-download walk-up songs for offline use">
-            📥 Pre-Cache Audio
-        </button>
-    </div>
-    <div>
-        <button type="button" id="btn-sync-now" class="btn btn-sm btn-secondary" onclick="flushOfflineQueue()" style="display:none;">
-            Sync Offline Actions Now
-        </button>
-    </div>
+<!-- Compact Offline Queue Banner (Shown Only When Queued Actions Exist) -->
+<div class="offline-status-bar" id="offline-sync-banner" style="display:none;">
+    <span id="queue-indicator" class="badge badge-primary">0 actions pending sync</span>
+    <button type="button" id="btn-sync-now" class="btn btn-sm btn-secondary" onclick="flushOfflineQueue()">
+        Sync Offline Actions Now
+    </button>
 </div>
 
-<!-- Live Scoreboard & Diamond Banner -->
+<!-- Live Scoreboard (Teams on Top + Diamond & At-Bat Lower Deck) -->
 <div class="console-scoreboard">
-    <div>
-        <div class="score-team-box" style="margin-bottom:0.65rem;">
+    <!-- Top Row: Away (Left) vs Home (Right) with At-Bat Highlight -->
+    <div class="scoreboard-teams-top">
+        <div class="score-team-box" id="score-box-away">
             <div>
-                <small style="color:#94a3b8;">AWAY</small>
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem;">
+                    <small style="color:#94a3b8; font-weight:700;">AWAY</small>
+                    <span id="away-at-bat-pill" class="at-bat-pill" style="display:none;">&#9918; AT BAT</span>
+                </div>
                 <div style="font-size:1.15rem; font-weight:700;" id="team2-name">{{ game.team2.name }}</div>
-                <small style="color:#cbd5e1;">Hits: <span id="team2-hits">0</span></small>
+                <small id="team2-hits-row" style="color:#cbd5e1;">Hits: <span id="team2-hits">0</span></small>
                 <div id="team2-bonus-wrap" style="display:none; margin-top:0.25rem;">
-                    <span id="team2-bonus-badge" class="bonus-badge"></span>
-                    <small style="color:#94a3b8; margin-left:0.35rem;">Fouls: <span id="team2-fouls-val">0</span></small>
+                    <span id="team2-bonus-badge" class="bonus-badge" style="display:none;"></span>
+                    <small style="color:#94a3b8;">Fouls: <strong id="team2-fouls-val" style="color:#e2e8f0;">0</strong> &bull; TO: <strong id="team2-to-val" style="color:#e2e8f0;">3</strong></small>
                 </div>
             </div>
-            <div style="display:flex; align-items:center; gap:0.6rem;">
-                <div>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_minus', {team:'team2'})">-</button>
-                    <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team2'})">+1</button>
+            <div style="display:flex; align-items:center; gap:0.65rem;">
+                <div style="display:flex; gap:0.25rem;">
+                    <button type="button" class="btn-score-nudge" onclick="sendAction('run_minus', {team:'team2'})" title="Manual score adjustment -1">-</button>
+                    <button type="button" class="btn-score-nudge" onclick="sendAction('run_plus', {team:'team2'})" title="Manual score adjustment +1">+</button>
                 </div>
-                <span class="score-big" id="team2-score">0</span>
+                <div style="text-align:center; min-width:40px;">
+                    <div id="score-lbl-away" style="font-size:0.65rem; color:#94a3b8; font-weight:700; letter-spacing:0.06em;">{{ game.season.league.score_label|default:"Points"|upper }}</div>
+                    <span class="score-big" id="team2-score">0</span>
+                </div>
             </div>
         </div>
-        <div class="score-team-box">
+
+        <div class="score-team-box" id="score-box-home">
             <div>
-                <small style="color:#94a3b8;">HOME</small>
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem;">
+                    <small style="color:#94a3b8; font-weight:700;">HOME</small>
+                    <span id="home-at-bat-pill" class="at-bat-pill" style="display:none;">&#9918; AT BAT</span>
+                </div>
                 <div style="font-size:1.15rem; font-weight:700;" id="team1-name">{{ game.team1.name }}</div>
-                <small style="color:#cbd5e1;">Hits: <span id="team1-hits">0</span></small>
+                <small id="team1-hits-row" style="color:#cbd5e1;">Hits: <span id="team1-hits">0</span></small>
                 <div id="team1-bonus-wrap" style="display:none; margin-top:0.25rem;">
-                    <span id="team1-bonus-badge" class="bonus-badge"></span>
-                    <small style="color:#94a3b8; margin-left:0.35rem;">Fouls: <span id="team1-fouls-val">0</span></small>
+                    <span id="team1-bonus-badge" class="bonus-badge" style="display:none;"></span>
+                    <small style="color:#94a3b8;">Fouls: <strong id="team1-fouls-val" style="color:#e2e8f0;">0</strong> &bull; TO: <strong id="team1-to-val" style="color:#e2e8f0;">3</strong></small>
                 </div>
             </div>
-            <div style="display:flex; align-items:center; gap:0.6rem;">
-                <div>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_minus', {team:'team1'})">-</button>
-                    <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1'})">+1</button>
+            <div style="display:flex; align-items:center; gap:0.65rem;">
+                <div style="display:flex; gap:0.25rem;">
+                    <button type="button" class="btn-score-nudge" onclick="sendAction('run_minus', {team:'team1'})" title="Manual score adjustment -1">-</button>
+                    <button type="button" class="btn-score-nudge" onclick="sendAction('run_plus', {team:'team1'})" title="Manual score adjustment +1">+</button>
                 </div>
-                <span class="score-big" id="team1-score">0</span>
+                <div style="text-align:center; min-width:40px;">
+                    <div id="score-lbl-home" style="font-size:0.65rem; color:#94a3b8; font-weight:700; letter-spacing:0.06em;">{{ game.season.league.score_label|default:"Points"|upper }}</div>
+                    <span class="score-big" id="team1-score">0</span>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Inning, Outs & Interactive Base Diamond (Softball/Baseball) OR Period Tracker -->
-    <div style="text-align:center;">
-        <div style="font-size:1.25rem; font-weight:700; margin-bottom:0.25rem;">
-            <span id="period-display">
-                <span id="inning-half-label">Top</span> <span id="inning-number">1</span>
-            </span>
-            <span id="outs-container">&bull; <span style="color:#fde68a;" id="outs-display">0 Outs</span></span>
-        </div>
+    <!-- Lower Row: Diamond + Count/Outs (Left) & Now Batting + Walk-Up (Right) -->
+    <div id="scoreboard-lower-grid" class="scoreboard-lower-grid">
+        <!-- Inning, Outs, Count & Interactive Base Diamond OR Period Tracker -->
+        <div style="text-align:center;">
+            <div style="font-size:1.2rem; font-weight:700; margin-bottom:0.35rem;">
+                <span id="period-display">
+                    <span id="inning-half-label">Top</span> <span id="inning-number">1</span>
+                </span>
+                <span id="outs-container">&bull; <span style="color:#fde68a;" id="outs-display">0 Outs</span></span>
+                <span id="scoreboard-run-limit" style="display:none; font-size:0.88rem; color:#93c5fd;">&bull; <span id="inning-run-count">0</span>/<span id="inning-run-max">5</span> Runs</span>
+            </div>
+            <div id="possession-arrow-wrap" style="display:none; margin:0.35rem 0 0.5rem;">
+                <button type="button" id="btn-possession-arrow" class="dugout-status-pill"
+                        style="background:#1e293b; border-color:#475569; color:#fde68a; cursor:pointer;"
+                        onclick="sendAction('toggle_possession')" title="Click to toggle possession arrow">
+                    &#9664; Away Possession
+                </button>
+            </div>
 
-        <!-- Diamond Count Display (Detailed Mode) -->
-        <div id="count-tracker-wrap" style="margin-bottom:0.5rem; display:none;">
-            <div class="count-box">
-                <span style="color:#cbd5e1; font-weight:700;">Balls:</span>
-                <span id="ball-dot-1" class="count-dot"></span>
-                <span id="ball-dot-2" class="count-dot"></span>
-                <span id="ball-dot-3" class="count-dot"></span>
-                <span style="color:#cbd5e1; font-weight:700; margin-left:0.5rem;">Strikes:</span>
-                <span id="strike-dot-1" class="count-dot"></span>
-                <span id="strike-dot-2" class="count-dot"></span>
-                <span id="courtesy-foul-badge" class="badge" style="background:#475569; font-size:0.7rem; display:none;">Courtesy Used</span>
+            <!-- Diamond Count & Visual Out Dots -->
+            <div id="count-tracker-wrap" style="margin-bottom:0.4rem; display:none;">
+                <div class="count-box">
+                    <span style="color:#cbd5e1; font-weight:700;">B:</span>
+                    <span id="ball-dot-1" class="count-dot"></span>
+                    <span id="ball-dot-2" class="count-dot"></span>
+                    <span id="ball-dot-3" class="count-dot"></span>
+                    <span style="color:#cbd5e1; font-weight:700; margin-left:0.45rem;">S:</span>
+                    <span id="strike-dot-1" class="count-dot"></span>
+                    <span id="strike-dot-2" class="count-dot"></span>
+                    <span style="color:#cbd5e1; font-weight:700; margin-left:0.45rem;">O:</span>
+                    <span id="out-dot-1" class="count-dot"></span>
+                    <span id="out-dot-2" class="count-dot"></span>
+                    <span id="courtesy-foul-badge" class="badge" style="background:#475569; font-size:0.7rem; display:none;">Courtesy Used</span>
+                </div>
+            </div>
+
+            <div id="diamond-section">
+                <small style="color:#94a3b8;">Tap any base to manage or place runner</small>
+                <div class="diamond-wrap">
+                    <span id="runner-tag-2B" class="runner-base-tag runner-tag-2b" style="display:none;"></span>
+                    <span id="runner-tag-3B" class="runner-base-tag runner-tag-3b" style="display:none;"></span>
+                    <span id="runner-tag-1B" class="runner-base-tag runner-tag-1b" style="display:none;"></span>
+                    <button type="button" id="base-2B" class="base-btn base-2b" onclick="handleBaseClick('2B')"><span>2B</span></button>
+                    <button type="button" id="base-3B" class="base-btn base-3b" onclick="handleBaseClick('3B')"><span>3B</span></button>
+                    <button type="button" id="base-1B" class="base-btn base-1b" onclick="handleBaseClick('1B')"><span>1B</span></button>
+                    <div class="base-home" title="Home Plate"></div>
+                </div>
+            </div>
+
+            <!-- Court / Field Non-Diamond Scoring Shortcuts -->
+            <div id="non-diamond-quick-score" style="display:none; margin-top:0.75rem;">
+                <div style="display:flex; justify-content:center; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_plus', {team:'team2', points:1})">+1 Away</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_plus', {team:'team2', points:2})">+2 Away</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_plus', {team:'team2', points:3})">+3 Away</button>
+                </div>
+                <div style="display:flex; justify-content:center; gap:0.5rem; flex-wrap:wrap; margin-top:0.35rem;">
+                    <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1', points:1})">+1 Home</button>
+                    <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1', points:2})">+2 Home</button>
+                    <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1', points:3})">+3 Home</button>
+                </div>
             </div>
         </div>
 
-        <div id="diamond-section">
-            <small style="color:#94a3b8;">Tap base to advance/manage runner</small>
-            <div class="diamond-wrap">
-                <button type="button" id="base-2B" class="base-btn base-2b" onclick="handleBaseClick('2B')"><span>2B</span></button>
-                <button type="button" id="base-3B" class="base-btn base-3b" onclick="handleBaseClick('3B')"><span>3B</span></button>
-                <button type="button" id="base-1B" class="base-btn base-1b" onclick="handleBaseClick('1B')"><span>1B</span></button>
-                <div class="base-home" title="Home Plate"></div>
+        <!-- Now Batting & Auto Walk-Up Music Controller -->
+        <div id="now-batting-card" style="background:#1e293b; padding:1rem 1.1rem; border-radius:0.6rem; border:1px solid #334155;">
+            <div style="display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:0.4rem;">
+                <label style="font-size:0.82rem; display:inline-flex; align-items:center; gap:0.35rem; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="auto-walkup-toggle" checked style="width:auto;">
+                    Auto-Play Walk-Up Song
+                </label>
             </div>
-        </div>
-
-        <!-- Court / Field Non-Diamond Scoring Shortcuts -->
-        <div id="non-diamond-quick-score" style="display:none; margin-top:0.75rem;">
-            <div style="display:flex; justify-content:center; gap:0.5rem; flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_plus', {team:'team2', points:1})">+1 Away</button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_plus', {team:'team2', points:2})">+2 Away</button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('run_plus', {team:'team2', points:3})">+3 Away</button>
+            <div style="font-size:1.35rem; font-weight:800; margin:0.45rem 0 0.25rem;" id="current-batter-name">--</div>
+            <div style="font-size:0.85rem; color:#fde68a; margin-bottom:0.5rem;" id="current-batter-song"></div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+                <span id="walkup-btn-row" style="display:none; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-accent" onclick="playCurrentWalkup()">&#9654; Play Walk-Up Now</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="stopWalkupAudio()">&#9632; Stop Music</button>
+                </span>
+                {% if game.team1.intro_track %}
+                <button type="button" class="btn btn-sm btn-secondary" onclick="playTeamIntro('team1')" title="Play {{ game.team1.name }} Walk-On Anthem">
+                    🎺 {{ game.team1.name }} Intro
+                </button>
+                {% endif %}
+                {% if game.team2.intro_track %}
+                <button type="button" class="btn btn-sm btn-secondary" onclick="playTeamIntro('team2')" title="Play {{ game.team2.name }} Walk-On Anthem">
+                    🎺 {{ game.team2.name }} Intro
+                </button>
+                {% endif %}
             </div>
-            <div style="display:flex; justify-content:center; gap:0.5rem; flex-wrap:wrap; margin-top:0.35rem;">
-                <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1', points:1})">+1 Home</button>
-                <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1', points:2})">+2 Home</button>
-                <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('run_plus', {team:'team1', points:3})">+3 Home</button>
+            <div style="font-size:0.84rem; color:#94a3b8; display:grid; gap:0.2rem; padding-top:0.5rem; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <span>On Deck: <strong style="color:#e2e8f0;" id="on-deck-batter-name">--</strong></span>
+                    <span id="announcer-active-badge" class="badge badge-success" style="display:none; font-size:0.75rem;">🎙️ Announcing...</span>
+                </div>
+                <div>In the Hole: <strong style="color:#cbd5e1;" id="in-the-hole-batter-name">--</strong></div>
+                <div id="last-out-row" style="display:none; color:#fcd34d; font-size:0.8rem;">
+                    Last Out (Available Pinch Runner): <strong id="last-out-name">--</strong>
+                </div>
             </div>
+            <audio id="dugout-announcer-audio" preload="auto"></audio>
+            <audio id="dugout-walkup-audio" preload="auto"></audio>
+            <audio id="dugout-soundboard-audio" preload="auto"></audio>
         </div>
-    </div>
-
-    <!-- Now Batting & Auto Walk-Up Music Controller -->
-    <div style="background:#1e293b; padding:1rem; border-radius:0.5rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="badge badge-warning" id="batting-team-badge">Now Batting</span>
-            <label style="font-size:0.82rem; display:inline-flex; align-items:center; gap:0.35rem; margin:0; cursor:pointer;">
-                <input type="checkbox" id="auto-walkup-toggle" checked style="width:auto;">
-                Auto-Play Walk-Up Song
-            </label>
-        </div>
-        <div style="font-size:1.35rem; font-weight:800; margin:0.4rem 0;" id="current-batter-name">--</div>
-        <div style="font-size:0.88rem; color:#fde68a; margin-bottom:0.5rem;" id="current-batter-song">No walk-up song set</div>
-        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm btn-accent" onclick="playCurrentWalkup()">&#9654; Play Walk-Up Now</button>
-            <button type="button" class="btn btn-sm btn-secondary" onclick="stopWalkupAudio()">&#9632; Stop Music</button>
-            {% if game.team1.intro_track %}
-            <button type="button" class="btn btn-sm btn-secondary" onclick="playTeamIntro('team1')" title="Play {{ game.team1.name }} Walk-On Anthem">
-                🎺 {{ game.team1.name }} Intro
-            </button>
-            {% endif %}
-            {% if game.team2.intro_track %}
-            <button type="button" class="btn btn-sm btn-secondary" onclick="playTeamIntro('team2')" title="Play {{ game.team2.name }} Walk-On Anthem">
-                🎺 {{ game.team2.name }} Intro
-            </button>
-            {% endif %}
-        </div>
-        <div style="margin-top:0.65rem; font-size:0.84rem; color:#94a3b8; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
-            <div>On Deck: <strong style="color:#e2e8f0;" id="on-deck-batter-name">--</strong></div>
-            <span id="announcer-active-badge" class="badge badge-success" style="display:none; font-size:0.75rem;">🎙️ Announcing...</span>
-        </div>
-        <audio id="dugout-announcer-audio" preload="auto"></audio>
-        <audio id="dugout-walkup-audio" preload="auto"></audio>
-        <audio id="dugout-soundboard-audio" preload="auto"></audio>
     </div>
 </div>
 
 <!-- ========================================================================= -->
-<!-- 1-Tap Operator Action Pad (Simple Mode vs Detailed Mode) -->
+<!-- 1-Tap Operator Action Pad (Full-Width Card + Controls Kebab + Last Play) -->
 <!-- ========================================================================= -->
-<div class="grid grid-2" style="margin-bottom:1.5rem;">
-    <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
-            <h2 id="action-pad-title" style="margin:0;">1-Tap Game Controls</h2>
+<div class="card" style="margin-bottom:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.65rem;">
+        <h2 id="action-pad-title" style="margin:0;">1-Tap Game Controls</h2>
+        <div style="display:flex; align-items:center; gap:0.5rem;">
             <button type="button" id="btn-undo-pad" class="btn btn-sm" style="background:#dc2626; color:#fff; font-weight:700;" onclick="sendAction('undo')">
                 ↩️ Undo Last Play
             </button>
-        </div>
-
-        <!-- 1. SIMPLE MODE SECTION -->
-        <div id="simple-mode-section" style="display:none;">
-            <p style="margin-top:0; font-size:0.85rem; color:var(--text-muted);">
-                Big-button scoring for casual volunteers:
-            </p>
-            <div class="simple-mode-wrap">
-                <button type="button" class="btn-giant" style="background:#16a34a;" onclick="sendAction('run_plus', {team:'batting', points:1})">
-                    +1 RUN / PT
-                </button>
-                <button type="button" class="btn-giant" style="background:#dc2626;" onclick="sendAction('out')">
-                    +1 OUT
-                </button>
-                <button type="button" class="btn-giant btn-next-batter" style="grid-column:span 2;" onclick="sendAction('next_batter')">
-                    &#9654; NEXT BATTER / ROTATION
-                </button>
-                <button type="button" class="btn-giant" style="background:#475569;" onclick="sendAction('flip_half')">
-                    Advance Half / Period
-                </button>
-                <button type="button" class="btn-giant" style="background:#b91c1c;" onclick="sendAction('run_minus', {team:'batting', points:1})">
-                    -1 Run (Correction)
-                </button>
-            </div>
-        </div>
-
-        <!-- 2. DETAILED MODE SECTION -->
-        <div id="detailed-mode-section">
-            <!-- Softball/Baseball Detailed Count Buttons -->
-            <div id="count-buttons-strip" style="display:none; margin-bottom:0.75rem; background:var(--surface); border:1px solid var(--border); padding:0.5rem; border-radius:6px;">
-                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-                    <span style="font-size:0.85rem; font-weight:700;">Plate Count:</span>
-                    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('count_ball')">+ Ball</button>
-                        <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('count_strike')">+ Strike</button>
-                        <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('count_foul')">Foul Ball</button>
-                        <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('reset_count')">Reset Count</button>
-                    </div>
+            <details class="org-kebab-menu dugout-kebab" style="position:relative; display:inline-block; text-align:left;">
+                <summary aria-label="Game status &amp; rare actions" title="Inning advance, tiebreaker, protest, forfeit &amp; final"
+                         style="list-style:none; cursor:pointer; outline:none; padding:0.32rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--surface-alt); font-size:1rem; line-height:1; color:var(--text); user-select:none;">
+                    &#8942;
+                </summary>
+                <div style="position:absolute; right:0; top:100%; z-index:40; min-width:235px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.2); padding:0.4rem; margin-top:0.25rem; display:grid; gap:0.2rem;">
+                    <button type="button" class="dropdown-item" onclick="closeDugoutKebabs(); sendAction('flip_half');"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        &#128260; <span id="flip-half-btn-text">Next Half-Inning</span>
+                    </button>
+                    <button type="button" id="btn-tiebreaker-kebab" class="dropdown-item" onclick="closeDugoutKebabs(); sendAction('international_tiebreaker');"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        &#127939; Tiebreaker (Runner on 2B)
+                    </button>
+                    <button type="button" class="dropdown-item" onclick="closeDugoutKebabs(); sendAction('mark_final');"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#059669; font-weight:700;">
+                        &#9989; Mark Game Completed / Final
+                    </button>
+                    <div style="border-top:1px solid var(--border); margin:0.15rem 0;"></div>
+                    <button type="button" class="dropdown-item" onclick="closeDugoutKebabs(); openProtestModal();"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#b45309; font-weight:600;">
+                        &#128681; Note Playing Under Protest
+                    </button>
+                    <button type="button" class="dropdown-item" onclick="closeDugoutKebabs(); openForfeitModal();"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626;">
+                        &#127937; Record Official Forfeit
+                    </button>
                 </div>
-            </div>
-
-            <!-- Diamond Action Grid -->
-            <div id="diamond-action-grid" class="action-grid">
-                <button type="button" class="action-btn btn-next-batter" onclick="sendAction('next_batter')">
-                    &#9654; NEXT BATTER / ROTATION
-                </button>
-                <button type="button" class="action-btn btn-hit" onclick="sendAction('single')">1B Single</button>
-                <button type="button" class="action-btn btn-double" onclick="sendAction('double')">2B Double</button>
-                <button type="button" class="action-btn btn-triple" onclick="sendAction('triple')">3B Triple</button>
-                <button type="button" class="action-btn btn-hr" onclick="sendAction('homerun')">Home Run!</button>
-                <button type="button" class="action-btn btn-walk" onclick="sendAction('walk')">Walk / BB</button>
-                <button type="button" class="action-btn btn-sac" onclick="sendAction('sacrifice_fly')">Sac Fly / RBI</button>
-                <button type="button" class="action-btn btn-fc" onclick="sendAction('fielders_choice')">Fielder's Choice</button>
-                <button type="button" class="action-btn btn-k" onclick="sendAction('strikeout', {style:'swinging'})">Strikeout (K)</button>
-                <button type="button" class="action-btn btn-err" onclick="sendAction('reached_on_error')">Error (E)</button>
-                <button type="button" class="action-btn btn-out" onclick="sendAction('out')">+1 Out</button>
-                <button type="button" class="action-btn btn-dp" onclick="sendAction('double_play')">Double Play (DP)</button>
-            </div>
-
-            <!-- Court Action Grid (Basketball, Volleyball, Soccer, Flag Football) -->
-            <div id="court-action-grid" style="display:none;" class="action-grid">
-                <button type="button" class="action-btn btn-next-batter" onclick="sendAction('next_batter')">
-                    &#9654; NEXT SERVER / ROTATION
-                </button>
-                <button type="button" class="action-btn btn-hit" onclick="sendAction('run_plus', {team:'batting', points:1})">+1 POINT</button>
-                <button type="button" class="action-btn btn-double" onclick="sendAction('run_plus', {team:'batting', points:2})">+2 POINTS</button>
-                <button type="button" class="action-btn btn-triple" onclick="sendAction('run_plus', {team:'batting', points:3})">+3 POINTS</button>
-                <button type="button" class="action-btn btn-out" onclick="sendAction('flip_half')">ADVANCE PERIOD</button>
-            </div>
-
-            <!-- Basketball Court Specific Controls -->
-            <div id="basketball-court-controls" style="display:none; margin-top:1rem; border-top:1px solid var(--border); padding-top:0.75rem;">
-                <h4 style="margin:0 0 0.5rem 0; font-size:0.92rem;">🏀 Basketball Fouls &amp; Timeouts</h4>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
-                    <div style="background:var(--surface); border:1px solid var(--border); padding:0.6rem; border-radius:6px;">
-                        <strong>{{ game.team2.name }} (Away)</strong>
-                        <div style="display:flex; gap:0.4rem; margin-top:0.35rem; flex-wrap:wrap;">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('team_foul', {team:'team2'})">+ Team Foul</button>
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('use_timeout', {team:'team2'})">Timeout (TO)</button>
-                        </div>
-                    </div>
-                    <div style="background:var(--surface); border:1px solid var(--border); padding:0.6rem; border-radius:6px;">
-                        <strong>{{ game.team1.name }} (Home)</strong>
-                        <div style="display:flex; gap:0.4rem; margin-top:0.35rem; flex-wrap:wrap;">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('team_foul', {team:'team1'})">+ Team Foul</button>
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('use_timeout', {team:'team1'})">Timeout (TO)</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Volleyball Sets Specific Controls -->
-            <div id="volleyball-court-controls" style="display:none; margin-top:1rem; border-top:1px solid var(--border); padding-top:0.75rem;">
-                <h4 style="margin:0 0 0.5rem 0; font-size:0.92rem;">🏐 Volleyball Set Progression</h4>
-                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-                    <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('volleyball_point', {team:'team1'})">+1 Home Set Pt</button>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('volleyball_point', {team:'team2'})">+1 Away Set Pt</button>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('switch_serve')">Switch Server</button>
-                </div>
-                <div id="volleyball-sets-summary" style="margin-top:0.5rem; font-size:0.85rem; color:var(--text-muted);"></div>
-            </div>
-
-            <!-- Advanced / Infrequent Occurrences -->
-            <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:0.75rem;">
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('flip_half')">
-                    <span id="flip-half-btn-text">Next Period / Inning Half</span>
-                </button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('international_tiebreaker')">
-                    Tiebreaker (Runner on 2B)
-                </button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('mark_final')">
-                    Mark Game Completed / Final
-                </button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="openDisputeModal()" title="Flag Rule Interpretation Dispute">
-                    ⚖️ Protest Rule
-                </button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="openForfeitModal()" title="Record Official Forfeit">
-                    🏁 Record Forfeit
-                </button>
-            </div>
+            </details>
         </div>
     </div>
 
-    <!-- Live Play-by-Play Audit Feed -->
-    <div class="card">
-        <h2>Live Play-by-Play Feed</h2>
-        <ul id="play-by-play-list" style="margin:0; padding-left:1.1rem; max-height:280px; overflow-y:auto;"></ul>
+    <!-- Single-Line Last Play Confirmation Ticker -->
+    <div id="last-play-ticker" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; background:var(--surface-alt); border:1px solid var(--border); padding:0.45rem 0.75rem; border-radius:6px; margin-bottom:0.9rem; font-size:0.85rem;">
+        <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            <strong>Last Play:</strong>
+            <span id="last-play-ticker-text" style="color:var(--text-muted);">No plays logged yet.</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" style="flex-shrink:0; font-size:0.78rem; padding:0.2rem 0.6rem;" onclick="openDugoutDrawer('historyDrawer')">
+            History &rarr;
+        </button>
+    </div>
+
+    <!-- 1. SIMPLE MODE SECTION -->
+    <div id="simple-mode-section" style="display:none;">
+        <p style="margin-top:0; font-size:0.85rem; color:var(--text-muted);">
+            Big-button scoring for casual volunteers:
+        </p>
+        <div class="simple-mode-wrap">
+            <button type="button" class="btn-giant" style="background:#16a34a;" onclick="sendAction('run_plus', {team:'batting', points:1})">
+                +1 RUN / PT
+            </button>
+            <button type="button" class="btn-giant" style="background:#dc2626;" onclick="sendAction('out')">
+                +1 OUT
+            </button>
+            <button type="button" class="btn-giant btn-next-batter" style="grid-column:span 2;" onclick="sendAction('next_batter')">
+                &#9654; NEXT BATTER / ROTATION
+            </button>
+            <button type="button" class="btn-giant" style="background:#475569;" onclick="sendAction('flip_half')">
+                Advance Half / Period
+            </button>
+            <button type="button" class="btn-giant" style="background:#b91c1c;" onclick="sendAction('run_minus', {team:'batting', points:1})">
+                -1 Run (Correction)
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. DETAILED MODE SECTION -->
+    <div id="detailed-mode-section">
+        <!-- Diamond 3-Column (2x2 x 3) Control Deck + Full-Width Smart Next Batter Bar -->
+        <div id="diamond-action-grid">
+            <div class="dugout-control-deck">
+                <!-- Group 1: Plate Count (2x2) -->
+                <div class="control-group-box">
+                    <div class="control-group-title">Plate Count</div>
+                    <div class="control-group-grid">
+                        <button type="button" id="btn-count-ball" class="action-btn btn-count" onclick="sendAction('count_ball')">+ Ball</button>
+                        <button type="button" id="btn-count-strike" class="action-btn btn-count" onclick="sendAction('count_strike')">+ Strike</button>
+                        <button type="button" id="btn-count-foul" class="action-btn btn-count" onclick="sendAction('count_foul')">Foul Ball</button>
+                        <button type="button" id="btn-count-reset" class="action-btn btn-count-muted" onclick="sendAction('reset_count')">Reset</button>
+                    </div>
+                </div>
+
+                <!-- Group 2: Hits (2x2) -->
+                <div class="control-group-box">
+                    <div class="control-group-title">Hits</div>
+                    <div class="control-group-grid">
+                        <button type="button" class="action-btn btn-hit" onclick="sendAction('single')">1B Single</button>
+                        <button type="button" class="action-btn btn-double" onclick="sendAction('double')">2B Double</button>
+                        <button type="button" class="action-btn btn-triple" onclick="sendAction('triple')">3B Triple</button>
+                        <button type="button" class="action-btn btn-hr" onclick="handleHomerunClick()">Home Run!</button>
+                    </div>
+                </div>
+
+                <!-- Group 3: Outs & Other (2x2) -->
+                <div class="control-group-box">
+                    <div class="control-group-title">Outs &amp; Other</div>
+                    <div class="control-group-grid">
+                        <button type="button" class="action-btn btn-out" onclick="sendAction('out')">+1 Out</button>
+                        <button type="button" id="btn-double-play" class="action-btn btn-dp" onclick="openMultiOutModal()">Multi-Out</button>
+                        <button type="button" id="btn-error-advance" class="action-btn btn-err" onclick="sendAction('reached_on_error')" disabled>Error (E)</button>
+                        <button type="button" class="action-btn btn-walk" onclick="sendAction('walk')">Walk (BB)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Full-Width Smart Next Batter Bar -->
+            <button type="button" id="btn-next-batter-bar" class="btn-next-batter-bar" onclick="sendAction('next_batter')">
+                <span id="next-batter-bar-label">&#9654; Next Batter</span>
+            </button>
+        </div>
+
+        <!-- Court Action Grid (Basketball, Volleyball, Soccer, Flag Football) -->
+        <div id="court-action-grid" style="display:none;" class="action-grid">
+            <button type="button" id="btn-court-next-rotation" class="action-btn btn-next-batter" onclick="sendAction('next_batter')">
+                &#9654; NEXT SERVER / ROTATION
+            </button>
+            <button type="button" class="action-btn btn-hit" onclick="sendAction('run_plus', {team:'batting', points:1})">+1 POINT</button>
+            <button type="button" class="action-btn btn-double" onclick="sendAction('run_plus', {team:'batting', points:2})">+2 POINTS</button>
+            <button type="button" class="action-btn btn-triple" onclick="sendAction('run_plus', {team:'batting', points:3})">+3 POINTS</button>
+            <button type="button" class="action-btn btn-out" onclick="sendAction('flip_half')">ADVANCE PERIOD</button>
+        </div>
+
+        <!-- Split Away / Home Basketball Court Controls -->
+        <div id="basketball-action-grid" style="display:none;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:0.85rem;">
+                <!-- Away Team Controls -->
+                <div class="control-group-box">
+                    <div class="control-group-title">Away &bull; {{ game.team2.name }}</div>
+                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; margin-bottom:0.5rem;">
+                        <button type="button" class="action-btn btn-hit" style="min-height:58px;" onclick="sendAction('run_plus', {team:'team2', points:1})">+1 FT</button>
+                        <button type="button" class="action-btn btn-double" style="min-height:58px;" onclick="sendAction('run_plus', {team:'team2', points:2})">+2 FG</button>
+                        <button type="button" class="action-btn btn-triple" style="min-height:58px;" onclick="sendAction('run_plus', {team:'team2', points:3})">+3 3PT</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                        <button type="button" class="action-btn btn-out" style="min-height:48px; font-size:0.9rem;" onclick="sendAction('team_foul', {team:'team2'})">+ Team Foul</button>
+                        <button type="button" id="btn-timeout-away" class="action-btn btn-count" style="min-height:48px; font-size:0.9rem;" onclick="sendAction('use_timeout', {team:'team2'})">Timeout (<span id="btn-to-away-val">3</span>)</button>
+                    </div>
+                </div>
+
+                <!-- Home Team Controls -->
+                <div class="control-group-box">
+                    <div class="control-group-title">Home &bull; {{ game.team1.name }}</div>
+                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; margin-bottom:0.5rem;">
+                        <button type="button" class="action-btn btn-hit" style="min-height:58px;" onclick="sendAction('run_plus', {team:'team1', points:1})">+1 FT</button>
+                        <button type="button" class="action-btn btn-double" style="min-height:58px;" onclick="sendAction('run_plus', {team:'team1', points:2})">+2 FG</button>
+                        <button type="button" class="action-btn btn-triple" style="min-height:58px;" onclick="sendAction('run_plus', {team:'team1', points:3})">+3 3PT</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                        <button type="button" class="action-btn btn-out" style="min-height:48px; font-size:0.9rem;" onclick="sendAction('team_foul', {team:'team1'})">+ Team Foul</button>
+                        <button type="button" id="btn-timeout-home" class="action-btn btn-count" style="min-height:48px; font-size:0.9rem;" onclick="sendAction('use_timeout', {team:'team1'})">Timeout (<span id="btn-to-home-val">3</span>)</button>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.85rem; align-items:stretch;">
+                <button type="button" id="btn-advance-quarter" class="btn-next-batter-bar ready" style="flex:1; margin-top:0; min-height:52px;" onclick="sendAction('advance_period')">
+                    &#9654; Advance to Quarter 2
+                </button>
+                <button type="button" class="btn btn-secondary" style="min-height:52px; font-weight:700;" onclick="sendAction('reset_fouls_half')" title="Manually clear both teams' foul counts">
+                    Reset Fouls
+                </button>
+            </div>
+        </div>
+
+        <!-- Volleyball Sets Specific Controls -->
+        <div id="volleyball-court-controls" style="display:none; margin-top:1rem; border-top:1px solid var(--border); padding-top:0.75rem;">
+            <h4 style="margin:0 0 0.5rem 0; font-size:0.92rem;">🏐 Volleyball Set Progression</h4>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('volleyball_point', {team:'team1'})">+1 Home Set Pt</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('volleyball_point', {team:'team2'})">+1 Away Set Pt</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('switch_serve')">Switch Server</button>
+            </div>
+            <div id="volleyball-sets-summary" style="margin-top:0.5rem; font-size:0.85rem; color:var(--text-muted);"></div>
+        </div>
     </div>
 </div>
 
-<!-- Lineup Order & Attendance Check-In -->
-<div class="grid grid-2">
-    <div class="card">
-        <h2>{{ game.team2.name }} (Away) Lineup &amp; Check-In</h2>
-        <p style="margin-top:0; font-size:0.84rem; color:var(--text-muted);">
-            Uncheck missing players so they are automatically skipped in the batting order.
-        </p>
-        <div id="team2-lineup-container"></div>
-    </div>
+<!-- ========================================================================= -->
+<!-- SLIDE-OVER FLYOUT DRAWERS (Lineups, Soundboard FX, Play-by-Play History) -->
+<!-- ========================================================================= -->
+<div id="drawerBackdrop" class="dugout-drawer-backdrop" onclick="closeDugoutDrawers()"></div>
 
-    <div class="card">
-        <h2>{{ game.team1.name }} (Home) Lineup &amp; Check-In</h2>
-        <p style="margin-top:0; font-size:0.84rem; color:var(--text-muted);">
-            Uncheck missing players so they are automatically skipped in the batting order.
-        </p>
-        <div id="team1-lineup-container"></div>
+<!-- Flyout 1: Tabbed Rosters & Lineup Check-In Drawer -->
+<aside id="rosterDrawer" class="dugout-flyout-drawer" aria-label="Team Lineups & Check-In">
+    <div class="dugout-drawer-header">
+        <div>
+            <h3 style="margin:0; font-size:1.1rem;">&#128203; Lineups &amp; Attendance</h3>
+            <small style="color:var(--text-muted);">{% if game.season.league.is_diamond_sport %}Uncheck missing players to skip in batting order.{% else %}Check in active players for today's game.{% endif %}</small>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="closeDugoutDrawers()" aria-label="Close lineups drawer">&times;</button>
     </div>
-</div>
+    <div class="dugout-drawer-tabs">
+        <button type="button" id="tab-roster-away" class="dugout-tab-btn active" onclick="switchRosterTab('away')">
+            {{ game.team2.name }} (Away)
+        </button>
+        <button type="button" id="tab-roster-home" class="dugout-tab-btn" onclick="switchRosterTab('home')">
+            {{ game.team1.name }} (Home)
+        </button>
+    </div>
+    <div class="dugout-drawer-body">
+        <div id="roster-panel-away">
+            <div id="team2-lineup-container"></div>
+        </div>
+        <div id="roster-panel-home" style="display:none;">
+            <div id="team1-lineup-container"></div>
+        </div>
+    </div>
+</aside>
+
+<!-- Flyout 2: Play-by-Play History Drawer -->
+<aside id="historyDrawer" class="dugout-flyout-drawer" aria-label="Play-by-Play History">
+    <div class="dugout-drawer-header">
+        <div>
+            <h3 style="margin:0; font-size:1.1rem;">&#128220; Play-by-Play History</h3>
+            <small style="color:var(--text-muted);">Chronological scoring audit log</small>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="closeDugoutDrawers()" aria-label="Close history drawer">&times;</button>
+    </div>
+    <div class="dugout-drawer-body">
+        <ul id="play-by-play-list" style="margin:0; padding-left:1.15rem; font-size:0.9rem;"></ul>
+    </div>
+</aside>
+
+<!-- Flyout 3: Press Box Soundboard & Stadium PA Drawer -->
+<aside id="soundboardDrawer" class="dugout-flyout-drawer" aria-label="Press Box Soundboard">
+    <div class="dugout-drawer-header">
+        <div>
+            <h3 style="margin:0; font-size:1.1rem;">&#128251; Press Box Soundboard &amp; PA</h3>
+            <small style="color:var(--text-muted);">
+                Announcer: <strong>{{ voice_pack.name|default:"Bob Uecker (Major League Edition)" }}</strong>
+            </small>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="closeDugoutDrawers()" aria-label="Close soundboard drawer">&times;</button>
+    </div>
+    <div class="dugout-drawer-body">
+        <label style="font-size:0.86rem; display:flex; align-items:center; gap:0.4rem; cursor:pointer; color:var(--text); font-weight:600; margin-bottom:0.9rem; background:var(--surface-alt); padding:0.55rem 0.75rem; border-radius:8px; border:1px solid var(--border);">
+            <input type="checkbox" id="chk-commentary-enabled" onchange="window.DugoutSoundboard && window.DugoutSoundboard.setCommentaryEnabled(this.checked)" style="width:auto;">
+            <span>🎙️ Comedy Commentary (Uecker/Madden)</span>
+        </label>
+
+        <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border:1px solid var(--border); margin-bottom:0.85rem;">
+            <div style="font-weight:700; font-size:0.9rem; color:#d97706; margin-bottom:0.6rem;">🎷 Chaos &amp; Comedy (The Pickle Button)</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;" id="soundboard-chaos-buttons"></div>
+        </div>
+
+        <div style="background:var(--surface-alt); padding:0.85rem; border-radius:8px; border:1px solid var(--border); margin-bottom:1rem;">
+            <div style="font-weight:700; font-size:0.9rem; color:#2563eb; margin-bottom:0.6rem;">🎺 Rally, Organ &amp; Celebration</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;" id="soundboard-rally-buttons"></div>
+        </div>
+
+        <div style="background:#fee2e2; border:1px solid #fca5a5; padding:0.75rem; border-radius:8px; display:grid; gap:0.5rem;">
+            <span style="font-size:0.82rem; font-weight:700; color:#991b1b;">
+                ⚠️ Emergency Killswitch (Umpire timeout, injury, or play conclusion):
+            </span>
+            <button type="button" class="btn btn-sm" style="background:#dc2626; color:#fff; font-weight:800; padding:0.5rem 1rem;" onclick="window.DugoutSoundboard && window.DugoutSoundboard.stopAllAudio()">
+                🛑 STOP ALL AUDIO (Mute Speaker)
+            </button>
+        </div>
+    </div>
+</aside>
 
 <!-- ========================================================================= -->
 <!-- MODALS -->
 <!-- ========================================================================= -->
 
-<!-- 1. Base Runner Advance / Out Action Modal -->
+<!-- 1. Base Runner Advance / Out / Pinch Runner Modal -->
 <div id="runnerModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
-    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:400px; width:90%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
-        <h3 style="margin-top:0; font-size:1.15rem;">🏃 Basepath Action (<span id="runnerBaseLabel"></span>)</h3>
-        <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:1rem;">
-            Choose runner action or toggle base:
-        </p>
-        <div style="display:grid; gap:0.5rem;">
-            <button type="button" class="btn btn-accent" id="btn-advance-base" onclick="executeRunnerAction('advance')">Advance to Next Base &rarr;</button>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.15rem;">🏃 <span id="runnerBaseLabel">Basepath Action</span></h3>
+            <button type="button" onclick="closeRunnerModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+
+        <!-- Occupied Base Actions -->
+        <div id="runnerOccupiedActions" style="display:grid; gap:0.5rem; margin-top:0.75rem;">
+            <button type="button" class="btn btn-accent" id="btn-advance-base" onclick="executeRunnerAction('advance')">Advance to Next Base →</button>
+            <button type="button" class="btn btn-accent" id="btn-advance-third" style="display:none; background:#d97706; color:#fff;" onclick="executeRunnerAction('advance_third')">Advance to 3rd Base →</button>
             <button type="button" class="btn" style="background:#16a34a; color:#fff;" onclick="executeRunnerAction('score')">Score at Home Plate (+1 Run)</button>
             <button type="button" class="btn" style="background:#dc2626; color:#fff;" onclick="executeRunnerAction('out')">Tag / Force Out on Basepath (+1 Out)</button>
+
+            <div style="margin-top:0.25rem; padding:0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; display:grid; gap:0.45rem;">
+                <div style="font-size:0.78rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">
+                    Courtesy / Pinch Runner
+                </div>
+                <button type="button" id="btn-swap-designated" class="btn btn-sm btn-primary" style="display:none; text-align:left;" onclick="swapWithShortcut('designated')"></button>
+                <button type="button" id="btn-swap-last-out" class="btn btn-sm btn-secondary" style="display:none; text-align:left;" onclick="swapWithShortcut('last_out')"></button>
+                <div style="display:flex; gap:0.4rem; align-items:center;">
+                    <select id="runnerSwapSelect" class="input" style="flex:1; margin:0;"></select>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="executeSwapRunner()">Swap</button>
+                </div>
+            </div>
+
             <button type="button" class="btn btn-secondary" onclick="executeRunnerAction('toggle')">Clear Runner from Base</button>
             <button type="button" class="btn btn-secondary" onclick="closeRunnerModal()">Cancel</button>
+        </div>
+
+        <!-- Empty Base: Place Runner Picker -->
+        <div id="runnerEmptyActions" style="display:none; gap:0.65rem; margin-top:0.75rem;">
+            <p style="font-size:0.86rem; color:var(--text-muted); margin:0;">
+                Select a player to place on <strong id="runnerEmptyBaseName"></strong> (for manual adjustments or tiebreakers):
+            </p>
+            <select id="runnerPlaceSelect" class="input" style="width:100%;"></select>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeRunnerModal()">Cancel</button>
+                <button type="button" class="btn btn-accent" onclick="executePlaceRunner()">Place Runner</button>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- 2. Rule Protest / Dispute Modal -->
-<div id="disputeModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
-    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:480px; width:90%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
-        <h3 style="margin-top:0; font-size:1.2rem;">⚖️ Flag Rule Interpretation Dispute</h3>
-        <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.75rem;">
-            Captures current score, inning, runners, and batter into the official audit trail for post-game committee review:
+<!-- 2. Note Playing Under Protest Modal (Stays at Dugout Console) -->
+<div id="protestModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:500px; width:92%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.2rem;">&#128681; Note Playing Under Protest</h3>
+            <button type="button" onclick="closeProtestModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 1rem;">
+            Records an in-game protest with the current score and inning/period snapshot so play can continue and commissioners can review afterward.
         </p>
-        <div style="margin-bottom:1rem;">
-            <label style="display:block; font-size:0.85rem; font-weight:600; margin-bottom:0.35rem;">Dispute Notes / Rule Cited:</label>
-            <textarea id="disputeNotesInput" class="input" rows="3" placeholder="e.g. Friendly dispute over force play at 2nd base with 1 out..."></textarea>
-        </div>
-        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-            <button type="button" class="btn btn-secondary" onclick="closeDisputeModal()">Cancel</button>
-            <button type="button" class="btn" style="background:#d97706; color:#fff;" onclick="submitDispute()">Save Protest to Game Log</button>
-        </div>
+        <form method="post" action="{% url 'note_game_protest' game.id %}" style="display:grid; gap:0.85rem;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'dugout_console' game.id %}">
+            <div>
+                <label for="protestingTeamSelect" style="display:block; font-size:0.85rem; font-weight:700; margin-bottom:0.3rem;">Protesting Team *</label>
+                <select id="protestingTeamSelect" name="protesting_team_id" class="input" required style="width:100%;">
+                    <option value="{{ game.team2.id }}">{{ game.team2.name }} (Away)</option>
+                    <option value="{{ game.team1.id }}">{{ game.team1.name }} (Home)</option>
+                </select>
+            </div>
+            <div>
+                <label for="protestRuleInput" style="display:block; font-size:0.85rem; font-weight:700; margin-bottom:0.3rem;">Rule or Call Protested *</label>
+                <input id="protestRuleInput" type="text" name="rule_or_call" class="input" required style="width:100%;" placeholder="e.g. Infield fly ruling with 1 out in 4th">
+            </div>
+            <div>
+                <label for="protestDetailsInput" style="display:block; font-size:0.85rem; font-weight:700; margin-bottom:0.3rem;">Additional Details</label>
+                <textarea id="protestDetailsInput" name="description" class="input" rows="3" style="width:100%;" placeholder="Optional game context or umpire explanation..."></textarea>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeProtestModal()">Cancel</button>
+                <button type="submit" class="btn" style="background:#d97706; color:#fff; font-weight:700;">Record Protest Snapshot</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -510,7 +779,7 @@
 <!-- 4. Quick Substitution Modal -->
 <div id="subModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
     <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:450px; width:90%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
-        <h3 style="margin-top:0; font-size:1.2rem;">🔄 Dugout Quick Substitution</h3>
+        <h3 style="margin-top:0; font-size:1.2rem;">🔄 Quick Substitution</h3>
         <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:1rem;">
             Outgoing Player: <strong id="subOutPlayerName" style="color:var(--text);"></strong>
         </p>
@@ -524,6 +793,59 @@
         </div>
     </div>
 </div>
+<!-- 5. Intelligent Multi-Out (Double / Triple Play) Modal -->
+<div id="multiOutModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:460px; width:92%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.2rem;">&#9889; Multi-Out (Double / Triple Play)</h3>
+            <button type="button" onclick="closeMultiOutModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.85rem;">
+            Select each batter/runner who was retired on the play. Selected base runners are automatically removed from the diamond.
+        </p>
+        <div id="multiOutChoices" style="display:grid; gap:0.5rem; margin-bottom:0.85rem;"></div>
+        <div id="multiOutBatterSafeWrap" style="display:none; margin-bottom:1rem; padding:0.55rem 0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer; margin:0;">
+                <input type="checkbox" id="multiOutBatterSafe" checked style="width:auto;">
+                <span>Batter reached 1B safely</span>
+            </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeMultiOutModal()">Cancel</button>
+            <button type="button" id="btnConfirmMultiOut" class="btn" style="background:#b91c1c; color:#fff; font-weight:700;" onclick="submitMultiOut()">Record 2 Outs (DP)</button>
+        </div>
+    </div>
+</div>
+<!-- 6. Auto Courtesy Runner Prompt Modal -->
+<div id="courtesyPromptModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:2px solid var(--primary); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#127939; Courtesy Runner Prompt</h3>
+            <button type="button" onclick="closeCourtesyPrompt()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p id="courtesyPromptText" style="font-size:0.95rem; color:var(--text); margin:0.5rem 0 1.15rem; line-height:1.45;"></p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" onclick="closeCourtesyPrompt()">No, Keep Batter</button>
+            <button type="button" class="btn btn-primary" style="font-weight:700;" onclick="confirmCourtesyPrompt()">Yes, Send In Runner</button>
+        </div>
+    </div>
+</div>
+<!-- 7. Home Run Type Modal (Shown when League has a Per-Game Over-the-Fence HR Limit) -->
+<div id="hrTypeModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#128165; Home Run Type</h3>
+            <button type="button" onclick="closeHrTypeModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p id="hrTypeLimitStatus" style="font-size:0.9rem; color:var(--text-muted); margin:0.35rem 0 1rem;"></p>
+        <div style="display:grid; gap:0.55rem;">
+            <button type="button" class="btn" id="btn-hr-over-fence" style="background:#d97706; color:#fff; font-weight:700;" onclick="submitHomerunType(false)">Over-the-Fence HR</button>
+            <button type="button" class="btn" style="background:#059669; color:#fff; font-weight:700;" onclick="submitHomerunType(true)">Inside-the-Park HR (Exempt from HR Limit)</button>
+            <button type="button" class="btn btn-secondary" onclick="closeHrTypeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
 
 <!-- ========================================================================= -->
 <!-- JAVASCRIPT CONSOLE ENGINE -->
@@ -533,6 +855,8 @@
 const GAME_ID = {{ game.id }};
 const ACTION_URL = "{% url 'dugout_action' game.id %}";
 const SYNC_URL = "{% url 'dugout_batch_sync' game.id %}";
+const GAMECAST_URL = "{% url 'gamecast' game.id %}";
+const BOX_SCORE_URL = "{% url 'game_detail' game.id %}";
 const CSRF_TOKEN = "{{ csrf_token }}";
 
 const QUEUE_STORAGE_KEY = `sportsball_dugout_queue_${GAME_ID}`;
@@ -540,6 +864,8 @@ const STATE_STORAGE_KEY = `sportsball_dugout_state_${GAME_ID}`;
 const MODE_STORAGE_KEY = `sportsball_console_mode_${GAME_ID}`;
 
 let gameState = {
+    status: '{{ game.status }}',
+    sport: '{{ game.season.league.sport|default:"softball"|escapejs }}',
     team1_score: {{ game.team1_score }},
     team2_score: {{ game.team2_score }},
     team1_hits: {{ game.team1_hits }},
@@ -556,6 +882,9 @@ let gameState = {
     runner_on_third: {{ game.runner_on_third|yesno:"true,false" }},
     is_diamond_sport: {{ game.season.league.is_diamond_sport|yesno:"true,false" }},
     inning_run_limit: {{ game.season.league.inning_run_limit|default:"null" }},
+    home_run_limit_per_game: {{ game.season.league.home_run_limit_per_game|default:"null" }},
+    team1_over_fence_hrs: {{ game.team1_over_fence_hrs|default:0 }},
+    team2_over_fence_hrs: {{ game.team2_over_fence_hrs|default:0 }},
     current_half_runs: {{ game.current_half_runs|default:0 }},
     can_undo: false,
     play_by_play: []
@@ -565,5 +894,56 @@ window.SOUNDBOARD_EFFECTS = {{ soundboard_effects_json|safe|default:"[]" }};
 </script>
 <script src="{% static 'js/pages/dugout_soundboard.js' %}"></script>
 <script src="{% static 'js/pages/dugout.js' %}"></script>
-{% endblock %}
+<!-- 5. Intelligent Multi-Out (Double / Triple Play) Modal -->
+<div id="multiOutModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:460px; width:92%; box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.2rem;">&#9889; Multi-Out (Double / Triple Play)</h3>
+            <button type="button" onclick="closeMultiOutModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.85rem;">
+            Select each batter/runner who was retired on the play. Selected base runners are automatically removed from the diamond.
+        </p>
+        <div id="multiOutChoices" style="display:grid; gap:0.5rem; margin-bottom:0.85rem;"></div>
+        <div id="multiOutBatterSafeWrap" style="display:none; margin-bottom:1rem; padding:0.55rem 0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer; margin:0;">
+                <input type="checkbox" id="multiOutBatterSafe" checked style="width:auto;">
+                <span>Batter reached 1B safely</span>
+            </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeMultiOutModal()">Cancel</button>
+            <button type="button" id="btnConfirmMultiOut" class="btn" style="background:#b91c1c; color:#fff; font-weight:700;" onclick="submitMultiOut()">Record 2 Outs (DP)</button>
+        </div>
+    </div>
+</div>
+<!-- 6. Auto Courtesy Runner Prompt Modal -->
+<div id="courtesyPromptModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:2px solid var(--primary); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#127939; Courtesy Runner Prompt</h3>
+            <button type="button" onclick="closeCourtesyPrompt()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p id="courtesyPromptText" style="font-size:0.95rem; color:var(--text); margin:0.5rem 0 1.15rem; line-height:1.45;"></p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" onclick="closeCourtesyPrompt()">No, Keep Batter</button>
+            <button type="button" class="btn btn-primary" style="font-weight:700;" onclick="confirmCourtesyPrompt()">Yes, Send In Runner</button>
+        </div>
+    </div>
+</div>
+<!-- 7. Home Run Type Modal (Shown when League has a Per-Game Over-the-Fence HR Limit) -->
+<div id="hrTypeModal" style="display:none; position:fixed; z-index:9999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.5rem; max-width:440px; width:92%; box-shadow:0 12px 30px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h3 style="margin:0; font-size:1.18rem;">&#128165; Home Run Type</h3>
+            <button type="button" onclick="closeHrTypeModal()" aria-label="Close modal" style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p id="hrTypeLimitStatus" style="font-size:0.9rem; color:var(--text-muted); margin:0.35rem 0 1rem;"></p>
+        <div style="display:grid; gap:0.55rem;">
+            <button type="button" class="btn" id="btn-hr-over-fence" style="background:#d97706; color:#fff; font-weight:700;" onclick="submitHomerunType(false)">Over-the-Fence HR</button>
+            <button type="button" class="btn" style="background:#059669; color:#fff; font-weight:700;" onclick="submitHomerunType(true)">Inside-the-Park HR (Exempt from HR Limit)</button>
+            <button type="button" class="btn btn-secondary" onclick="closeHrTypeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
 {% endblock %}

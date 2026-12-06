@@ -7,44 +7,62 @@
     <div>
         <h1 style="margin: 0; font-size: 1.85rem; font-weight: 800;">&#128101; User Account Controls</h1>
         <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">
-            Manage membership accounts, trigger administrative password resets, and toggle account activation.
+            Manage membership accounts, update account details or home churches, trigger password resets, and toggle account status.
         </p>
     </div>
-    <div style="display: flex; gap: 0.75rem;">
-        <a href="{% url 'system_admin_dashboard' %}" class="btn btn-secondary">&larr; System Dashboard</a>
+    <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <button type="button" class="btn btn-primary" onclick="openUserModal('createUserModal')">+ Create Account</button>
     </div>
 </div>
 
-<!-- Search & Filters Card -->
+<!-- Account Roles Breakdown & Quick Filter Strip -->
+<div class="admin-card" style="padding: 1rem 1.25rem; margin-bottom: 1.25rem;">
+    <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.6rem;">
+        Account Roles Breakdown
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <a href="?{% if query %}q={{ query|urlencode }}&{% endif %}{% if status_filter %}status={{ status_filter|urlencode }}{% endif %}"
+           class="btn btn-sm {% if not role_filter %}btn-primary{% else %}btn-secondary{% endif %}">
+            All Accounts <strong>({{ all_users_count }})</strong>
+        </a>
+        {% for r in role_breakdown %}
+            <a href="?role={{ r.code|urlencode }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if status_filter %}&status={{ status_filter|urlencode }}{% endif %}"
+               class="btn btn-sm {% if role_filter == r.code %}btn-primary{% else %}btn-secondary{% endif %}">
+                {{ r.label }} <strong>({{ r.count }})</strong>
+            </a>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Automatic Search & Filters Card -->
 <div class="admin-card">
-    <form method="get" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
+    <form id="userFilterForm" method="get" style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
         <div style="flex: 2; min-width: 220px;">
             <label for="q" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Search Accounts</label>
-            <input type="text" name="q" id="q" class="form-control" value="{{ query }}" placeholder="Search by name, username, or email..." style="width: 100%;">
+            <input type="text" name="q" id="q" class="form-control" value="{{ query }}" placeholder="Type name or username to filter automatically..." style="width: 100%;">
         </div>
-        <div style="flex: 1; min-width: 160px;">
+        <div style="flex: 1; min-width: 170px;">
             <label for="role" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Filter by Role</label>
-            <select name="role" id="role" class="form-control" style="width: 100%;">
+            <select name="role" id="role" class="form-control" style="width: 100%;" onchange="this.form.submit()">
                 <option value="">All Roles</option>
                 {% for r_val, r_lbl in roles %}
                     <option value="{{ r_val }}" {% if role_filter == r_val %}selected{% endif %}>{{ r_lbl }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div style="flex: 1; min-width: 140px;">
+        <div style="flex: 1; min-width: 150px;">
             <label for="status" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Status</label>
-            <select name="status" id="status" class="form-control" style="width: 100%;">
+            <select name="status" id="status" class="form-control" style="width: 100%;" onchange="this.form.submit()">
                 <option value="">All Statuses</option>
                 <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
                 <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Deactivated</option>
             </select>
         </div>
+        {% if query or role_filter or status_filter %}
         <div>
-            <button type="submit" class="btn btn-primary" style="font-weight: 700;">Filter</button>
-            {% if query or role_filter or status_filter %}
-                <a href="{% url 'system_admin_users' %}" class="btn btn-secondary">Clear</a>
-            {% endif %}
+            <a href="{% url 'system_admin_users' %}" class="btn btn-secondary">Clear</a>
         </div>
+        {% endif %}
     </form>
 </div>
 
@@ -56,61 +74,92 @@
                 <thead>
                     <tr>
                         <th>User</th>
-                        <th>Role</th>
+                        <th>Roles</th>
                         <th>Home Church</th>
                         <th>Status</th>
                         <th>Joined</th>
                         <th>Last Login</th>
-                        <th style="text-align: right;">Administrative Actions</th>
+                        <th data-no-sort style="text-align: right;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for u in page_obj %}
                     <tr>
                         <td>
-                            <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                <div style="width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8rem;">
-                                    {{ u.username|slice:":2"|upper }}
-                                </div>
-                                <div>
-                                    <div style="font-weight: 700; color: var(--text);">{{ u.display_name }}</div>
-                                    <div style="font-size: 0.8rem; color: var(--text-muted);">@{{ u.username }} {% if u.email %}&bull; {{ u.email }}{% endif %}</div>
-                                </div>
+                            <div style="font-weight: 700; color: var(--text);">{{ u.display_name }}</div>
+                            <div style="font-size: 0.8rem; color: var(--text-muted);">@{{ u.username }}</div>
+                        </td>
+                        <td>
+                            <div style="display: flex; flex-wrap: wrap; gap: 0.25rem;">
+                                {% for rb in u.role_badges %}
+                                    <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.78rem; white-space: nowrap;">
+                                        {{ rb.label }}
+                                    </span>
+                                {% endfor %}
                             </div>
                         </td>
-                        <td>
-                            <span class="badge" style="background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.8rem;">
-                                {{ u.get_role_display }}
-                            </span>
-                        </td>
                         <td style="font-size: 0.85rem;">{{ u.church.name|default:"—" }}</td>
-                        <td>
+                        <td style="white-space: nowrap;">
                             {% if u.is_active %}
                                 <span style="color: #16a34a; font-weight: 700; font-size: 0.85rem;">&#10003; Active</span>
                             {% else %}
                                 <span style="color: #dc2626; font-weight: 700; font-size: 0.85rem;">&#10007; Deactivated</span>
                             {% endif %}
                         </td>
-                        <td style="font-size: 0.85rem; color: var(--text-muted);">{{ u.date_joined|date:"M j, Y" }}</td>
-                        <td style="font-size: 0.85rem; color: var(--text-muted);">{{ u.last_login|date:"M j, Y H:i"|default:"Never" }}</td>
-                        <td style="text-align: right; white-space: nowrap;">
-                            <!-- Reset Password -->
-                            <form method="post" action="{% url 'admin_reset_user_password' u.id %}" style="display: inline;" onsubmit="return confirm('Generate a temporary password for {{ u.display_name }}?');">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-secondary btn-sm" title="Reset user password">&#128273; Reset Pass</button>
-                            </form>
-
-                            <!-- Toggle Active Status -->
-                            {% if u.id != request.user.id %}
-                                <form method="post" action="{% url 'admin_toggle_user_active' u.id %}" style="display: inline;" onsubmit="return confirm('Toggle active status for {{ u.display_name }}?');">
-                                    {% csrf_token %}
-                                    {% if u.is_active %}
-                                        <button type="submit" class="btn btn-danger btn-sm" title="Deactivate user account">&#9888;&#65039; Deactivate</button>
-                                    {% else %}
-                                        <button type="submit" class="btn btn-success btn-sm" title="Activate user account">&#9989; Activate</button>
+                        <td style="font-size: 0.85rem; color: var(--text-muted); white-space: nowrap;">{{ u.date_joined|date:"M j, Y" }}</td>
+                        <td style="font-size: 0.85rem; color: var(--text-muted); white-space: nowrap;">{{ u.last_login|date:"M j, Y H:i"|default:"Never" }}</td>
+                        <td style="text-align: right;">
+                            <details class="org-kebab-menu" style="position:relative; display:inline-block; text-align:left;">
+                                <summary aria-label="Account actions for {{ u.username }}" title="Actions for {{ u.display_name }}"
+                                         style="list-style:none; cursor:pointer; outline:none; padding:0.15rem 0.45rem; border-radius:6px; font-size:1.1rem; line-height:1; color:var(--text-muted); user-select:none;">
+                                    &#8942;
+                                </summary>
+                                <div style="position:absolute; right:0; top:100%; z-index:30; min-width:195px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
+                                    <a href="{% url 'player_detail' u.id %}" class="dropdown-item"
+                                       style="font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px;">
+                                        &#128100; View Profile
+                                    </a>
+                                    <button type="button" class="dropdown-item"
+                                            data-edit-url="{% url 'admin_edit_user' u.id %}"
+                                            data-first-name="{{ u.first_name }}"
+                                            data-last-name="{{ u.last_name }}"
+                                            data-email="{{ u.email }}"
+                                            data-church-id="{{ u.church_id|default:'' }}"
+                                            data-is-active="{% if u.is_active %}1{% else %}0{% endif %}"
+                                            data-username="{{ u.username }}"
+                                            onclick="openEditUserModal(this)"
+                                            style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                        &#9998; Edit Account
+                                    </button>
+                                    <form method="post" action="{% url 'admin_reset_user_password' u.id %}" style="margin:0;"
+                                          onsubmit="return confirm('Generate a temporary password for {{ u.display_name }}?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item"
+                                                style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                                            &#128273; Reset Password
+                                        </button>
+                                    </form>
+                                    {% if u.id != request.user.id %}
+                                        <form method="post" action="{% url 'admin_toggle_user_active' u.id %}" style="margin:0;"
+                                              onsubmit="return confirm('Toggle active status for {{ u.display_name }}?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="dropdown-item"
+                                                    style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:{% if u.is_active %}#b45309{% else %}#059669{% endif %};">
+                                                {% if u.is_active %}&#9888;&#65039; Deactivate Account{% else %}&#9989; Activate Account{% endif %}
+                                            </button>
+                                        </form>
+                                        <div style="border-top:1px solid var(--border); margin:0.15rem 0;"></div>
+                                        <form method="post" action="{% url 'admin_delete_user' u.id %}" style="margin:0;"
+                                              onsubmit="return confirm('Permanently delete account {{ u.display_name }} (@{{ u.username }})?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="dropdown-item"
+                                                    style="width:100%; text-align:left; background:none; border:none; font-size:0.85rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626;">
+                                                &#128465; Delete Account
+                                            </button>
+                                        </form>
                                     {% endif %}
-                                </form>
-                            {% endif %}
+                                </div>
+                            </details>
                         </td>
                     </tr>
                     {% endfor %}
@@ -121,16 +170,171 @@
         {% if page_obj.has_other_pages %}
             <div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1rem;">
                 {% if page_obj.has_previous %}
-                    <a href="?page={{ page_obj.previous_page_number }}&q={{ query }}&role={{ role_filter }}&status={{ status_filter }}" class="btn btn-secondary btn-sm">&larr; Previous</a>
+                    <a href="?page={{ page_obj.previous_page_number }}&q={{ query|urlencode }}&role={{ role_filter|urlencode }}&status={{ status_filter|urlencode }}" class="btn btn-secondary btn-sm">&larr; Previous</a>
                 {% endif %}
                 <span style="align-self: center; font-size: 0.9rem; color: var(--text-muted);">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
                 {% if page_obj.has_next %}
-                    <a href="?page={{ page_obj.next_page_number }}&q={{ query }}&role={{ role_filter }}&status={{ status_filter }}" class="btn btn-secondary btn-sm">Next &rarr;</a>
+                    <a href="?page={{ page_obj.next_page_number }}&q={{ query|urlencode }}&role={{ role_filter|urlencode }}&status={{ status_filter|urlencode }}" class="btn btn-secondary btn-sm">Next &rarr;</a>
                 {% endif %}
             </div>
         {% endif %}
     {% else %}
-        <p style="color: var(--text-muted); font-size: 0.95rem;">No user accounts found matching query.</p>
+        <p style="color: var(--text-muted); font-size: 0.95rem; margin:0;">No accounts match the selected filter criteria.</p>
     {% endif %}
 </div>
+
+<!-- Modal: Create Account -->
+<dialog id="createUserModal" class="sys-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.65rem; max-width:580px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+        <h2 style="margin:0; font-size:1.15rem;">&#128100; Create Account</h2>
+        <button type="button" onclick="closeUserModal('createUserModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 1rem;">
+        Add a player or staff account manually for someone who has not self-registered. Username and password are optional (auto-generated if omitted).
+    </p>
+    <form method="post" action="{% url 'admin_create_user' %}" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="cuFirstName" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">First Name *</label>
+                <input id="cuFirstName" type="text" name="first_name" required>
+            </div>
+            <div>
+                <label for="cuLastName" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Last Name *</label>
+                <input id="cuLastName" type="text" name="last_name" required>
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="cuChurch" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Home Church</label>
+                <select id="cuChurch" name="church_id">
+                    <option value="">-- Unaffiliated --</option>
+                    {% for ch in churches %}
+                        <option value="{{ ch.id }}">{{ ch.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="cuEmail" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Email (Optional)</label>
+                <input id="cuEmail" type="email" name="email" placeholder="member@church.org">
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="cuUsername" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Username (Optional)</label>
+                <input id="cuUsername" type="text" name="username" placeholder="Auto-generated if blank">
+            </div>
+            <div>
+                <label for="cuPassword" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Temporary Password (Optional)</label>
+                <input id="cuPassword" type="text" name="password" placeholder="Auto-generated 12-char password if blank">
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeUserModal('createUserModal')">Cancel</button>
+            <button type="submit" class="btn btn-primary" style="font-weight:700;">Create Account</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Edit Account -->
+<dialog id="editUserModal" class="sys-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.65rem; max-width:580px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+        <h2 style="margin:0; font-size:1.15rem;">&#9998; Edit Account (<span id="euUsernameDisplay"></span>)</h2>
+        <button type="button" onclick="closeUserModal('editUserModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <form id="editUserForm" method="post" action="" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="euFirstName" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">First Name</label>
+                <input id="euFirstName" type="text" name="first_name">
+            </div>
+            <div>
+                <label for="euLastName" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Last Name</label>
+                <input id="euLastName" type="text" name="last_name">
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="euChurch" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Home Church</label>
+                <select id="euChurch" name="church_id">
+                    <option value="">-- Unaffiliated --</option>
+                    {% for ch in churches %}
+                        <option value="{{ ch.id }}">{{ ch.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="euEmail" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Email</label>
+                <input id="euEmail" type="email" name="email">
+            </div>
+        </div>
+        <div>
+            <label style="display:flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer;">
+                <input id="euIsActive" type="checkbox" name="is_active">
+                Account Active
+            </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeUserModal('editUserModal')">Cancel</button>
+            <button type="submit" class="btn btn-primary" style="font-weight:700;">Save Changes</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openUserModal(id) {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(m => m.removeAttribute('open'));
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+}
+function closeUserModal(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && dlg.open) dlg.close();
+}
+
+function openEditUserModal(btn) {
+    const d = btn.dataset;
+    document.getElementById('editUserForm').action = d.editUrl || '';
+    document.getElementById('euUsernameDisplay').textContent = '@' + (d.username || '');
+    document.getElementById('euFirstName').value = d.firstName || '';
+    document.getElementById('euLastName').value = d.lastName || '';
+    document.getElementById('euEmail').value = d.email || '';
+    document.getElementById('euChurch').value = d.churchId || '';
+    document.getElementById('euIsActive').checked = d.isActive === '1';
+    openUserModal('editUserModal');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const searchInput = document.getElementById('q');
+    const filterForm = document.getElementById('userFilterForm');
+    let searchTimer = null;
+    if (searchInput && filterForm) {
+        if (searchInput.value) {
+            searchInput.focus();
+            const len = searchInput.value.length;
+            searchInput.setSelectionRange(len, len);
+        }
+        searchInput.addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                filterForm.submit();
+            }, 400);
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        document.querySelectorAll('dialog.sys-modal[open]').forEach(dlg => {
+            if (e.target === dlg) dlg.close();
+        });
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach(menu => {
+            if (!menu.contains(e.target)) menu.removeAttribute('open');
+        });
+    });
+});
+</script>
 {% endblock %}

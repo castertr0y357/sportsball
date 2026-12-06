@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1e3a8a">
     <link rel="manifest" href="{% static 'manifest.json' %}">
+    <link rel="icon" type="image/png" href="{% static 'img/icon-192.png' %}">
+    <link rel="apple-touch-icon" href="{% static 'img/icon-192.png' %}">
     <title>{% block title %}SportsBall{% endblock %}</title>
     <!-- Prevent FOUC by executing theme and timezone bootstrap before render -->
     <script>
@@ -36,15 +38,58 @@
             </button>
             <a href="{% url 'home' %}" class="brand">
                 <span class="brand-ball">&#9918;</span>
-                <span class="brand-name">SportsBall</span>
+                <span class="brand-name">{{ site_settings.site_name|default:"SportsBall" }}</span>
             </a>
         </div>
 
         <div class="topbar-right">
-            <!-- Account / Sign In & Settings Dropdown -->
-            <div class="account-menu-wrapper" id="accountMenuWrapper">
+            {% if user.is_authenticated %}
+            <!-- Action Center Notifications Dropdown -->
+            <div class="account-menu-wrapper" id="actionCenterWrapper">
+                <button type="button" class="account-btn" id="actionCenterBtn" aria-expanded="false" aria-haspopup="true"
+                        title="Action Center" style="position:relative; padding:0.38rem 0.65rem;">
+                    <span style="font-size:1.05rem; line-height:1;">&#128276;</span>
+                    {% if action_center_count > 0 %}
+                        <span id="actionCenterBadge" class="badge"
+                              style="background:#dc2626; color:#fff; font-size:0.7rem; font-weight:800; padding:0.12rem 0.42rem; border-radius:999px; margin-left:0.2rem;">
+                            {{ action_center_count }}
+                        </span>
+                    {% endif %}
+                </button>
+                <div class="account-dropdown-panel" id="actionCenterMenu" role="menu" style="width:330px; max-width:92vw;">
+                    <div class="dropdown-user-header">
+                        <div class="dropdown-user-name">Action Center</div>
+                        <div class="dropdown-user-meta">
+                            {% if action_center_count > 0 %}
+                                {{ action_center_count }} item{{ action_center_count|pluralize }} needing your attention
+                            {% else %}
+                                You're all caught up!
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="dropdown-menu-links" style="max-height:320px; overflow-y:auto;">
+                        {% for item in action_center_items %}
+                            <a href="{{ item.url }}" class="dropdown-item" role="menuitem" style="align-items:flex-start; gap:0.55rem; padding:0.55rem 0.85rem;">
+                                <span class="dropdown-icon" style="margin-top:0.1rem;">{{ item.icon }}</span>
+                                <span style="display:flex; flex-direction:column; gap:0.1rem; min-width:0;">
+                                    <span style="font-weight:600; font-size:0.84rem; color:var(--text);">{{ item.title }}</span>
+                                    <span style="font-size:0.76rem; color:var(--text-muted);">{{ item.subtitle }}</span>
+                                </span>
+                            </a>
+                        {% empty %}
+                            <div style="padding:0.85rem; font-size:0.84rem; color:var(--text-muted); text-align:center;">
+                                No pending reviews, confirmations, waivers, or dues.
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Account / Sign In & Register Controls -->
+            <div class="account-menu-wrapper" id="accountMenuWrapper" style="display:flex; align-items:center; gap:0.5rem;">
                 {% if user.is_authenticated %}
-                    <button type="button" class="account-btn" id="accountDropdownBtn" aria-expanded="false" aria-haspopup="true" title="Account &amp; Settings">
+                    <button type="button" class="account-btn" id="accountDropdownBtn" aria-expanded="false" aria-haspopup="true" title="Account &amp; Profile">
                         <span class="account-avatar">{{ user.username|slice:":2"|upper }}</span>
                         <span class="account-name-block">
                             <span class="account-name">{{ user.display_name }}</span>
@@ -52,26 +97,16 @@
                         </span>
                         <span class="account-caret">&#9662;</span>
                     </button>
-                {% else %}
-                    <button type="button" class="account-btn account-btn-guest" id="accountDropdownBtn" aria-expanded="false" aria-haspopup="true" title="Sign In &amp; Preferences">
-                        <span class="account-avatar guest-avatar">&#128100;</span>
-                        <span class="account-name-block">
-                            <span class="account-name">Sign In</span>
-                        </span>
-                        <span class="account-caret">&#9662;</span>
-                    </button>
-                {% endif %}
 
-                <!-- Dropdown Menu Panel -->
-                <div class="account-dropdown-panel" id="accountDropdownMenu" role="menu">
-                    {% if user.is_authenticated %}
+                    <!-- Dropdown Menu Panel -->
+                    <div class="account-dropdown-panel" id="accountDropdownMenu" role="menu">
                         <div class="dropdown-user-header">
                             <div class="dropdown-user-name">{{ user.display_name }}</div>
-                            <div class="dropdown-user-meta">{{ user.email|default:user.username }} &bull; {{ user.get_role_display }}</div>
+                            <div class="dropdown-user-meta">{{ user.email|default:user.username }}</div>
                         </div>
                         <div class="dropdown-menu-links">
                             <a href="{% url 'profile' %}" class="dropdown-item" role="menuitem">
-                                <span class="dropdown-icon">&#128100;</span> My Profile
+                                <span class="dropdown-icon">&#128100;</span> My Profile &amp; Preferences
                             </a>
                             <a href="{% url 'edit_profile' %}" class="dropdown-item" role="menuitem">
                                 <span class="dropdown-icon">&#9998;</span> Edit Profile
@@ -91,65 +126,6 @@
                             </a>
                             {% endif %}
                         </div>
-                    {% else %}
-                        <div class="dropdown-user-header">
-                            <div class="dropdown-user-name">Welcome to SportsBall</div>
-                            <div class="dropdown-user-meta">Sign in or register to join your church league</div>
-                        </div>
-                        <div class="dropdown-menu-links">
-                            <a href="{% url 'login' %}" class="dropdown-item" role="menuitem" style="font-weight:600;">
-                                <span class="dropdown-icon">&#128273;</span> Sign In / Log In
-                            </a>
-                            <a href="{% url 'register' %}" class="dropdown-item" role="menuitem" style="font-weight:600;">
-                                <span class="dropdown-icon">&#128640;</span> Join / Register
-                            </a>
-                            <a href="{% url 'church_list' %}" class="dropdown-item" role="menuitem">
-                                <span class="dropdown-icon">&#9962;</span> Partner Churches Directory
-                            </a>
-                        </div>
-                    {% endif %}
-
-                    <div class="dropdown-divider"></div>
-
-                    <!-- App Preferences & Settings -->
-                    <div class="dropdown-section-title">&#9881; Preferences</div>
-
-                    <!-- Theme Toggle -->
-                    <div class="theme-switch-row">
-                        <span class="theme-switch-label">Theme</span>
-                        <div class="theme-btn-group" id="themeBtnGroup">
-                            <button type="button" class="theme-btn" data-theme-val="light" title="Light theme">&#9728;&#65039; Light</button>
-                            <button type="button" class="theme-btn" data-theme-val="dark" title="Dark theme">&#127769; Dark</button>
-                            <button type="button" class="theme-btn" data-theme-val="system" title="System theme">&#128187; Auto</button>
-                        </div>
-                    </div>
-
-                    <!-- Timezone Preference -->
-                    <div class="timezone-row">
-                        <label class="timezone-label" for="userTimezoneSelect">&#128339; Timezone</label>
-                        <select id="userTimezoneSelect" class="timezone-select">
-                            <option value="auto">Auto-Detect (Browser)</option>
-                            <option value="America/New_York">Eastern Time (US / New York)</option>
-                            <option value="America/Chicago">Central Time (US / Chicago)</option>
-                            <option value="America/Denver">Mountain Time (US / Denver)</option>
-                            <option value="America/Los_Angeles">Pacific Time (US / Los Angeles)</option>
-                            <option value="America/Anchorage">Alaska Time (US / Anchorage)</option>
-                            <option value="Pacific/Honolulu">Hawaii Time (US / Honolulu)</option>
-                            <option value="UTC">UTC / Coordinated Universal</option>
-                        </select>
-                        <div class="timezone-preview" id="timezonePreview" style="font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem;"></div>
-                    </div>
-
-                    <!-- Install Mobile PWA Button -->
-                    <div class="pwa-row">
-                        <button type="button" id="pwaInstallBtn" class="btn-pwa-install">
-                            <span class="pwa-icon">&#128242;</span>
-                            <span id="pwaInstallLabel">Install Mobile App (PWA)</span>
-                        </button>
-                        <div id="pwaInstallHelp" style="display:none; font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem; line-height:1.2;"></div>
-                    </div>
-
-                    {% if user.is_authenticated %}
                         <div class="dropdown-divider"></div>
                         <div class="logout-form-wrapper">
                             <form action="{% url 'logout' %}" method="post" style="margin:0;">
@@ -159,8 +135,21 @@
                                 </button>
                             </form>
                         </div>
+                    </div>
+                {% else %}
+                    <button type="button" class="btn btn-sm" id="topbarSignInBtn"
+                            onclick="openAuthModal('authLoginModal')"
+                            style="background:rgba(255,255,255,0.14); color:#ffffff; border:1px solid rgba(255,255,255,0.35); font-weight:600; border-radius:9999px; padding:0.4rem 0.9rem;">
+                        Sign In
+                    </button>
+                    {% if site_settings.allow_public_registration %}
+                    <button type="button" class="btn btn-sm btn-primary" id="topbarRegisterBtn"
+                            onclick="openAuthModal('authRegisterModal')"
+                            style="font-weight:700; border-radius:9999px; padding:0.4rem 0.95rem;">
+                        Register
+                    </button>
                     {% endif %}
-                </div>
+                {% endif %}
             </div>
         </div>
     </header>
@@ -261,6 +250,10 @@
                         <span class="sidebar-icon">&#128101;</span>
                         <span class="sidebar-text">User Account Controls</span>
                     </a>
+                    <a href="{% url 'system_admin_settings' %}" class="sidebar-link {% if request.resolver_match.url_name == 'system_admin_settings' %}active{% endif %}">
+                        <span class="sidebar-icon">&#9881;&#65039;</span>
+                        <span class="sidebar-text">Server Settings</span>
+                    </a>
                     <a href="{% url 'voice_pack_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'voice_pack_list' %}active{% endif %}">
                         <span class="sidebar-icon">&#127897;</span>
                         <span class="sidebar-text">Voice Packs &amp; FX</span>
@@ -275,11 +268,16 @@
             </nav>
 
             <div class="sidebar-footer">
+                <button type="button" id="pwaInstallBtn" class="btn-pwa-install" style="margin-bottom:0.25rem;">
+                    <span class="pwa-icon">&#128242;</span>
+                    <span id="pwaInstallLabel">Install Mobile App</span>
+                </button>
+                <div id="pwaInstallHelp" style="display:none; font-size:0.72rem; color:var(--text-muted); line-height:1.25;"></div>
                 <div class="pwa-status-pill" id="networkStatusBadge">
                     <span class="status-dot" id="networkStatusDot"></span>
                     <span id="networkStatusText">Online</span>
                 </div>
-                <div class="sidebar-footer-tagline">SportsBall &bull; Local-First PWA</div>
+                <div class="sidebar-footer-tagline">{{ site_settings.site_name|default:"SportsBall" }} &bull; Local-First PWA</div>
             </div>
         </aside>
 
@@ -299,6 +297,32 @@
                 </div>
             </div>
             {% endif %}
+            <style>
+                #mobilePwaBanner { display: none; }
+                @media (max-width: 768px) {
+                    #mobilePwaBanner.is-visible {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 0.65rem;
+                        padding: 0.5rem 0.9rem;
+                        background: var(--surface);
+                        border-bottom: 1px solid var(--border);
+                        font-size: 0.84rem;
+                    }
+                }
+            </style>
+            <div id="mobilePwaBanner" role="region" aria-label="Install Mobile App">
+                <span style="display:flex; align-items:center; gap:0.4rem; font-weight:600; color:var(--text);">
+                    <span>&#128242;</span>
+                    <span>Install {{ site_settings.site_name|default:"SportsBall" }} App</span>
+                </span>
+                <span style="display:flex; align-items:center; gap:0.35rem; flex-shrink:0;">
+                    <button type="button" id="mobilePwaInstallBtn" class="btn btn-sm btn-primary" style="padding:0.25rem 0.65rem; font-size:0.78rem; font-weight:700;">Install</button>
+                    <button type="button" id="mobilePwaDismissBtn" aria-label="Dismiss install bar"
+                            style="background:none; border:none; font-size:1.15rem; line-height:1; padding:0.1rem 0.3rem; cursor:pointer; color:var(--text-muted);">&times;</button>
+                </span>
+            </div>
             <main class="container">
                 {% if messages %}
                     {% for message in messages %}
@@ -316,6 +340,113 @@
             </footer>
         </div>
     </div>
+
+    {% if not user.is_authenticated %}
+    <!-- Global Sign In Modal -->
+    <dialog id="authLoginModal" class="sys-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.6rem; max-width:440px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h2 style="margin:0; font-size:1.2rem;">&#128273; Sign In</h2>
+            <button type="button" onclick="closeAuthModal('authLoginModal')" aria-label="Close modal"
+                    style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 1rem;">
+            Sign in to {{ site_settings.site_name|default:"SportsBall" }} and stay right where you left off.
+        </p>
+        <div id="authLoginErrors" class="alert alert-error" style="display:none; margin-bottom:0.85rem; font-size:0.85rem;"></div>
+        <form id="authLoginForm" method="post" action="{% url 'login' %}" style="display:grid; gap:0.85rem;">
+            {% csrf_token %}
+            <input type="hidden" name="next" id="authLoginNext" value="{{ request.get_full_path }}">
+            <div>
+                <label for="authLoginUsername" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Email Address or Username</label>
+                <input id="authLoginUsername" type="text" name="username" required autocomplete="username email" placeholder="you@example.com">
+            </div>
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
+                    <label for="authLoginPassword" style="font-size:0.84rem; font-weight:700; margin:0;">Password</label>
+                    <a href="{% url 'password_reset' %}" style="font-size:0.78rem;" data-no-modal="true">Forgot password?</a>
+                </div>
+                <input id="authLoginPassword" type="password" name="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; font-weight:700; padding:0.65rem;">Sign In</button>
+        </form>
+        {% if show_dev_test_accounts %}
+        <details id="devTestAccountsBox" style="margin-top:0.9rem; background:var(--surface-alt); padding:0.7rem 0.85rem; border-radius:8px; border:1px solid var(--border); font-size:0.82rem;">
+            <summary style="font-weight:700; cursor:pointer; color:var(--text);">
+                &#129514; Quick Test Accounts (Dev)
+            </summary>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-top:0.65rem;">
+                <button type="button" class="btn btn-sm btn-secondary" onclick="fillDevLogin('commissioner@sportsball.local', 'sportsball123')" style="font-size:0.76rem; padding:0.35rem 0.5rem;">Overall Comm.</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="fillDevLogin('commish.softball@sportsball.local', 'sportsball123')" style="font-size:0.76rem; padding:0.35rem 0.5rem;">Softball Comm.</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="fillDevLogin('coach.sluggers@sportsball.local', 'sportsball123')" style="font-size:0.76rem; padding:0.35rem 0.5rem;">Coach / Captain</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="fillDevLogin('player.sluggers@sportsball.local', 'sportsball123')" style="font-size:0.76rem; padding:0.35rem 0.5rem;">Player</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="fillDevLogin('umpire.bob@sportsball.local', 'sportsball123')" style="font-size:0.76rem; padding:0.35rem 0.5rem;">Umpire / Referee</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="fillDevLogin('freeagent.eli@sportsball.local', 'sportsball123')" style="font-size:0.76rem; padding:0.35rem 0.5rem;">Free Agent</button>
+            </div>
+            <div style="margin-top:0.55rem; text-align:right; font-size:0.76rem;">
+                <a href="{% url 'test_users_portal' %}" data-no-modal="true" style="color:var(--primary); font-weight:700;">Open 1-Click Role Switcher &rarr;</a>
+            </div>
+        </details>
+        {% endif %}
+        {% if site_settings.allow_public_registration %}
+        <div style="text-align:center; margin-top:1rem; padding-top:0.85rem; border-top:1px solid var(--border); font-size:0.86rem; color:var(--text-muted);">
+            Need an account?
+            <button type="button" onclick="openAuthModal('authRegisterModal')" style="background:none; border:none; color:var(--primary); font-weight:700; cursor:pointer; padding:0;">Register</button>
+        </div>
+        {% endif %}
+    </dialog>
+
+    {% if site_settings.allow_public_registration %}
+    <!-- Global Register Modal -->
+    <dialog id="authRegisterModal" class="sys-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.6rem; max-width:500px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <h2 style="margin:0; font-size:1.2rem;">&#128640; Create Account</h2>
+            <button type="button" onclick="closeAuthModal('authRegisterModal')" aria-label="Close modal"
+                    style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 1rem;">
+            Register to join your church league and track your schedule.
+        </p>
+        <div id="authRegisterErrors" class="alert alert-error" style="display:none; margin-bottom:0.85rem; font-size:0.85rem;"></div>
+        <form id="authRegisterForm" method="post" action="{% url 'register' %}" style="display:grid; gap:0.8rem;">
+            {% csrf_token %}
+            <input type="hidden" name="next" id="authRegisterNext" value="{{ request.get_full_path }}">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                <div>
+                    <label for="authRegFirstName" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">First Name *</label>
+                    <input id="authRegFirstName" type="text" name="first_name" required autocomplete="given-name" placeholder="First Name">
+                </div>
+                <div>
+                    <label for="authRegLastName" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Last Name *</label>
+                    <input id="authRegLastName" type="text" name="last_name" required autocomplete="family-name" placeholder="Last Name">
+                </div>
+            </div>
+            <div>
+                <label for="authRegEmail" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Email Address *</label>
+                <input id="authRegEmail" type="email" name="email" required autocomplete="email" placeholder="you@example.com">
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                <div>
+                    <label for="authRegPassword1" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Password *</label>
+                    <input id="authRegPassword1" type="password" name="password1" required autocomplete="new-password">
+                </div>
+                <div>
+                    <label for="authRegPassword2" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Confirm Password *</label>
+                    <input id="authRegPassword2" type="password" name="password2" required autocomplete="new-password">
+                </div>
+            </div>
+            <label style="display:flex; align-items:flex-start; gap:0.5rem; font-size:0.84rem; cursor:pointer; margin:0.15rem 0;">
+                <input type="checkbox" name="agree_waiver" checked style="margin-top:0.2rem;">
+                <span>I certify the liability waiver and Christian sportsmanship covenant</span>
+            </label>
+            <button type="submit" class="btn btn-primary" style="width:100%; font-weight:700; padding:0.65rem;">Create Account</button>
+        </form>
+        <div style="text-align:center; margin-top:1rem; padding-top:0.85rem; border-top:1px solid var(--border); font-size:0.86rem; color:var(--text-muted);">
+            Already have an account?
+            <button type="button" onclick="openAuthModal('authLoginModal')" style="background:none; border:none; color:var(--primary); font-weight:700; cursor:pointer; padding:0;">Sign In</button>
+        </div>
+    </dialog>
+    {% endif %}
+    {% endif %}
 
     <!-- Global Application & Page-Specific Scripts -->
     <script src="{% static 'js/app.js' %}"></script>

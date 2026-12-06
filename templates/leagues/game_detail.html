@@ -23,15 +23,36 @@
             {% elif game.status == 'pending_confirmation' %}
                 <span class="badge badge-warning" style="font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Pending Opponent Confirmation</span>
             {% elif game.status == 'disputed' %}
-                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Disputed Score</span>
+                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Disputed / Under Review</span>
+            {% endif %}
+            {% if game.played_under_protest %}
+                {% if game.protest_resolved %}
+                    <span class="badge" style="background:rgba(16,185,129,0.14); color:#047857; border:1px solid #10b981; font-size:0.78rem; margin-left:0.35rem;">&#10003; Protest Reviewed</span>
+                {% else %}
+                    <span class="badge badge-warning" style="font-size:0.78rem; margin-left:0.35rem;">&#128681; Played Under Protest</span>
+                {% endif %}
             {% endif %}
         </p>
     </div>
 
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-        {% if can_score %}
-            <a href="{% url 'dugout_console' game.id %}" class="btn btn-accent">Open Dugout Console &amp; Walk-Up DJ</a>
-        {% elif game.status == 'in_progress' %}
+        {% if can_score and not is_completed %}
+            <a href="{% url 'dugout_console' game.id %}" class="btn btn-accent">
+                {% if game.season.league.is_diamond_sport %}
+                    &#9918; Open Dugout Console &amp; Walk-Up DJ
+                {% elif game.season.league.sport == 'basketball' %}
+                    &#127936; Open Court Console
+                {% elif game.season.league.sport == 'volleyball' %}
+                    &#127952; Open Court Console
+                {% elif game.season.league.sport == 'soccer' %}
+                    &#9917; Open Field Console
+                {% elif game.season.league.sport == 'flag_football' %}
+                    &#127944; Open Field Console
+                {% else %}
+                    Open Live Scoreboard Console
+                {% endif %}
+            </a>
+        {% elif not is_completed and game.status == 'in_progress' %}
             <a href="{% url 'gamecast' game.id %}" class="btn btn-accent">&#128308; Live GameCast</a>
         {% endif %}
 
@@ -40,15 +61,42 @@
                      style="list-style:none; cursor:pointer; outline:none; padding:0.45rem 0.7rem; border-radius:8px; border:1px solid var(--border); background:var(--surface); font-size:1.15rem; line-height:1; color:var(--text-muted); user-select:none;">
                 &#8942;
             </summary>
-            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:225px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
-                <a href="{% url 'gamecast' game.id %}" class="dropdown-item" style="font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px;">
-                    &#128250; Live Public GameCast
-                </a>
+            <div style="position:absolute; right:0; top:100%; z-index:40; min-width:235px; background:var(--surface); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.18); padding:0.35rem; margin-top:0.25rem; display:grid; gap:0.15rem;">
                 <button type="button" class="dropdown-item" onclick="shareGameLink()"
                         style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
                     &#128226; Share Game Link
                 </button>
-                {% if can_score %}
+                {% if can_rate_sportsmanship %}
+                    <button type="button" class="dropdown-item" onclick="openGameModal('sportsmanshipModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#059669; font-weight:600;">
+                        {% if has_rated_all_eligible %}&#10003; Edit Sportsmanship Rating{% else %}&#129309; Submit Sportsmanship Rating{% endif %}
+                    </button>
+                {% endif %}
+                {% if can_file_dispute %}
+                    <button type="button" class="dropdown-item" onclick="openGameModal('disputeGameModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626; font-weight:600;">
+                        &#9888;&#65039; Dispute / Protest Game
+                    </button>
+                {% endif %}
+                {% if can_note_protest %}
+                    <button type="button" class="dropdown-item" onclick="openGameModal('noteProtestModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#b45309; font-weight:600;">
+                        &#128681; Note Playing Under Protest
+                    </button>
+                {% endif %}
+                {% if is_completed %}
+                    {% if is_commissioner %}
+                        <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
+                        <button type="button" class="dropdown-item" onclick="openGameModal('recordScoreModal')"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#128221; Edit Final Score (Admin)
+                        </button>
+                        <button type="button" class="dropdown-item" onclick="openGameModal('logPlayerStatModal')"
+                                style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                            &#128202; Log / Fix Player Stat (Admin)
+                        </button>
+                    {% endif %}
+                {% elif can_score %}
                     <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
                     {% if not official_score_locked %}
                     <button type="button" class="dropdown-item" onclick="openGameModal('recordScoreModal')"
@@ -60,12 +108,16 @@
                         &#127987;&#65039; Record Forfeit / No-Show
                     </button>
                     {% endif %}
+                    <button type="button" class="dropdown-item" onclick="openGameModal('logPlayerStatModal')"
+                            style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
+                        &#128202; Log Player Stat
+                    </button>
                     <button type="button" class="dropdown-item" onclick="openGameModal('reportMisconductModal')"
                             style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:#dc2626;">
                         &#9878;&#65039; Report Misconduct / Ejection
                     </button>
                 {% endif %}
-                {% if is_commissioner and league_venues %}
+                {% if is_commissioner and league_venues and not is_completed %}
                     <div style="border-top:1px solid var(--border); margin:0.2rem 0;"></div>
                     <button type="button" class="dropdown-item" onclick="openGameModal('gameRelocateModal')"
                             style="width:100%; text-align:left; background:none; border:none; font-size:0.86rem; padding:0.45rem 0.65rem; border-radius:6px; cursor:pointer; color:var(--text);">
@@ -103,7 +155,7 @@
 </div>
 {% endif %}
 
-{% if is_rostered %}
+{% if is_rostered and not is_completed %}
 <!-- 1-Tap Player Attendance RSVP Widget -->
 <div class="card" style="margin-bottom:1.5rem; background:linear-gradient(135deg, rgba(37,99,235,0.06), rgba(16,185,129,0.06)); border:1px solid rgba(37,99,235,0.25); padding:1rem 1.25rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
@@ -191,23 +243,58 @@
         </p>
     {% endif %}
 </div>
-{% elif game.status == 'disputed' %}
+{% elif game.status == 'disputed' or game.played_under_protest and not game.protest_resolved %}
 <div class="card" style="margin-bottom:1.5rem; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; padding:1.25rem;">
-    <h3 style="margin-top:0; color:#991b1b; font-size:1.1rem; display:flex; align-items:center; gap:0.4rem;">
-        <span>&#9888;&#65039;</span> Disputed Game Score Under Review
-    </h3>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem;">
+        <h3 style="margin:0; color:#991b1b; font-size:1.1rem; display:flex; align-items:center; gap:0.4rem;">
+            {% if game.status == 'disputed' %}
+                <span>&#9888;&#65039;</span> Disputed Game Score Under Review
+            {% else %}
+                <span>&#128681;</span> Game Played Under Protest &mdash; Pending Review
+            {% endif %}
+        </h3>
+        {% if game.dispute_category %}
+            <span class="badge" style="background:#dc2626; color:#fff; font-size:0.78rem;">{{ game.get_dispute_category_display }}</span>
+        {% endif %}
+    </div>
     <p style="color:#b91c1c; font-size:0.9rem; margin-bottom:0.5rem;">
-        Contested Score: <strong>{{ game.team1.name }} {{ game.team1_score }} - {{ game.team2_score }} {{ game.team2.name }}</strong>
+        Current Recorded Score: <strong>{{ game.team1.name }} {{ game.team1_score }} - {{ game.team2_score }} {{ game.team2.name }}</strong>
     </p>
     {% if game.score_dispute_notes %}
         <div style="background:#fff; border:1px solid #fecaca; border-radius:4px; padding:0.65rem 0.85rem; font-size:0.85rem; color:#7f1d1d; margin-bottom:0.75rem; white-space:pre-wrap;">{{ game.score_dispute_notes }}</div>
     {% endif %}
 
+    {% if game.played_under_protest and game.protest_details %}
+        <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:0.75rem 0.9rem; margin-bottom:0.75rem; font-size:0.85rem; color:#78350f;">
+            <strong>&#128681; Playing Under Protest Snapshot:</strong>
+            {{ game.protest_details.protesting_team_name }} protested <em>{{ game.protest_details.rule_or_call }}</em>
+            (Recorded {{ game.protest_details.snapshot.team1_score }}-{{ game.protest_details.snapshot.team2_score }},
+            Inn/Pd {{ game.protest_details.snapshot.current_inning }}, Outs {{ game.protest_details.snapshot.outs }})
+            {% if game.protest_details.description %}
+                <div style="margin-top:0.35rem; color:#92400e;">{{ game.protest_details.description }}</div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if game.official_dispute_statement %}
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:0.65rem 0.85rem; margin-bottom:0.75rem; font-size:0.85rem; color:#1e293b; white-space:pre-wrap;"><strong>&#9878;&#65039; Official's Statement:</strong>
+{{ game.official_dispute_statement }}</div>
+    {% endif %}
+
+    {% if can_add_official_statement %}
+        <form method="post" action="{% url 'add_official_statement' game.id %}" style="margin-bottom:0.85rem; background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:0.75rem;">
+            {% csrf_token %}
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem; color:#1e293b;">&#9878;&#65039; Add Official's Statement</label>
+            <textarea name="official_statement" rows="2" required class="input" placeholder="Record the official's game-time observation or ruling summary..."></textarea>
+            <button type="submit" class="btn btn-sm btn-secondary" style="margin-top:0.4rem;">Save Official Statement</button>
+        </form>
+    {% endif %}
+
     {% if is_commissioner %}
-        <div style="margin-top:1rem; background:#fff; border:1px solid #fecaca; border-radius:6px; padding:1rem;">
+        <div style="margin-top:0.75rem; background:#fff; border:1px solid #fecaca; border-radius:6px; padding:1rem;">
             <h4 style="margin-top:0; color:#991b1b;">&#128081; Commissioner Dispute Ruling</h4>
             <p style="font-size:0.85rem; color:#64748b; margin-bottom:0.75rem;">
-                As League Commissioner, enter the authoritative final score to resolve this dispute and update standings.
+                Enter the authoritative final score and ruling to resolve this dispute/protest and update standings.
             </p>
             <form method="POST" action="{% url 'resolve_score_dispute' game.id %}">
                 {% csrf_token %}
@@ -221,17 +308,34 @@
                         <input type="number" name="team2_score" value="{{ game.team2_score }}" min="0" required class="input">
                     </div>
                 </div>
+                {% if game.played_under_protest %}
+                <div style="margin-bottom:0.75rem;">
+                    <label style="font-size:0.82rem; font-weight:700;">Protest Ruling:</label>
+                    <select name="protest_outcome" class="input">
+                        <option value="upheld">Uphold Protest</option>
+                        <option value="dismissed" selected>Dismiss Protest (Result Stands)</option>
+                    </select>
+                </div>
+                {% endif %}
                 <div style="margin-bottom:0.75rem;">
                     <label style="font-size:0.82rem; font-weight:700;">Ruling Justification / Notes:</label>
                     <textarea name="resolution_notes" rows="2" class="input" placeholder="Explain official decision"></textarea>
                 </div>
-                <button type="submit" class="btn btn-success" style="font-weight:700;">Finalize Official Score</button>
+                <button type="submit" class="btn btn-success" style="font-weight:700;">Finalize Official Ruling</button>
             </form>
         </div>
     {% else %}
         <p style="font-size:0.85rem; color:#7f1d1d; margin:0;">
             <em>The league commissioner has been notified and will enter the official ruling.</em>
         </p>
+    {% endif %}
+</div>
+{% elif game.played_under_protest and game.protest_resolved %}
+<div class="card" style="margin-bottom:1.5rem; background:rgba(16,185,129,0.06); border:1px solid #10b981; padding:0.9rem 1.15rem; font-size:0.88rem;">
+    <strong>&#10003; Protest Reviewed ({{ game.protest_details.resolution_outcome|default:"reviewed"|title }}):</strong>
+    {{ game.protest_details.protesting_team_name }} protested <em>{{ game.protest_details.rule_or_call }}</em>.
+    {% if game.protest_details.resolution_notes %}
+        <span style="color:var(--text-muted);">&mdash; {{ game.protest_details.resolution_notes }}</span>
     {% endif %}
 </div>
 {% endif %}
@@ -262,6 +366,114 @@
     </div>
 </div>
 
+{% if is_completed %}
+<!-- Completed Game Read-Only Tabbed Box Score -->
+<div class="card" style="margin-bottom:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+            <h2 style="margin:0;">&#128202; Game Box Score</h2>
+            <div style="display:inline-flex; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:0.2rem; gap:0.2rem;">
+                <button type="button" id="boxTabBtnTeam1"
+                        class="btn btn-sm btn-primary"
+                        style="border:none;"
+                        onclick="switchBoxScoreTab('team1')">
+                    {{ game.team1.name }}
+                </button>
+                <button type="button" id="boxTabBtnTeam2"
+                        class="btn btn-sm btn-secondary"
+                        style="border:none;"
+                        onclick="switchBoxScoreTab('team2')">
+                    {{ game.team2.name }}
+                </button>
+            </div>
+        </div>
+        <span class="badge" style="background:var(--surface-alt); border:1px solid var(--border); font-size:0.78rem;">
+            Final &bull; Read-Only
+        </span>
+    </div>
+
+    {% if game.is_forfeit %}
+        <div class="alert alert-warning" style="margin-bottom:1rem;">
+            <strong>Official Forfeit Recorded:</strong>
+            {% if game.forfeit_winner %}{{ game.forfeit_winner.name }} awarded the win{% else %}Forfeit decision finalized{% endif %}.
+        </div>
+    {% endif %}
+
+    <div id="boxScorePanelTeam1">
+        {% if team1_box_score %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Spot</th>
+                            <th>Player</th>
+                            <th>Pos</th>
+                            {% for col in box_score_columns %}
+                                <th title="{{ col.name }}">{{ col.abbr }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in team1_box_score %}
+                        <tr>
+                            <td><strong>#{{ row.spot }}</strong></td>
+                            <td>
+                                <a href="{% url 'player_detail' row.player.id %}">
+                                    <strong>{{ row.player.display_name }}</strong>
+                                </a>
+                            </td>
+                            <td>{{ row.position }}</td>
+                            {% for val in row.metric_values %}
+                                <td><strong>{{ val }}</strong></td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p style="margin:0; color:var(--text-muted);">No lineup or player statistics recorded for {{ game.team1.name }}.</p>
+        {% endif %}
+    </div>
+
+    <div id="boxScorePanelTeam2" style="display:none;">
+        {% if team2_box_score %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Spot</th>
+                            <th>Player</th>
+                            <th>Pos</th>
+                            {% for col in box_score_columns %}
+                                <th title="{{ col.name }}">{{ col.abbr }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in team2_box_score %}
+                        <tr>
+                            <td><strong>#{{ row.spot }}</strong></td>
+                            <td>
+                                <a href="{% url 'player_detail' row.player.id %}">
+                                    <strong>{{ row.player.display_name }}</strong>
+                                </a>
+                            </td>
+                            <td>{{ row.position }}</td>
+                            {% for val in row.metric_values %}
+                                <td><strong>{{ val }}</strong></td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p style="margin:0; color:var(--text-muted);">No lineup or player statistics recorded for {{ game.team2.name }}.</p>
+        {% endif %}
+    </div>
+</div>
+{% else %}
 <!-- Inline Team Lineups Card (Gated Pre-Game, Tabbed When Both Visible) -->
 {% if can_view_team1_lineup or can_view_team2_lineup %}
 <div class="card" style="margin-bottom:1.5rem;">
@@ -324,91 +536,6 @@
     <option value="OF / Rover"></option>
 </datalist>
 
-<!-- Post-Game Fellowship & Sportsmanship Rating Scorecard -->
-{% if game.status == 'completed' or game.status == 'pending_confirmation' %}
-<div class="card" style="margin-bottom:1.5rem; background:rgba(16,185,129,0.05); border:1px solid #10b981;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
-        <h3 style="margin:0; font-size:1.1rem; color:#065f46; display:flex; align-items:center; gap:0.4rem;">
-            <span>&#129309;</span> Christian Fellowship &amp; Sportsmanship Scorecard
-        </h3>
-        {% if is_commissioner and game.season and game.season.league %}
-            <a href="{% url 'manage_sportsmanship_dashboard' game.season.league.id %}?season={{ game.season.id }}" style="font-size:0.8rem; color:var(--text-muted);">League Standings &rarr;</a>
-        {% endif %}
-    </div>
-    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">
-        Official referee and coach evaluations directly inform future season re-invitation decisions.
-    </p>
-
-    <form method="post" action="{% url 'submit_sportsmanship_rating' game.id %}" style="background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:1rem; margin-bottom:1rem;">
-        {% csrf_token %}
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:0.75rem; margin-bottom:0.75rem;">
-            <div>
-                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Rate Team:</label>
-                <select name="rated_team_id" class="input" required style="width:100%; padding:0.4rem;">
-                    <option value="">-- Choose Team to Evaluate --</option>
-                    <option value="{{ game.team1.id }}">{{ game.team1.name }} (Home)</option>
-                    <option value="{{ game.team2.id }}">{{ game.team2.name }} (Away)</option>
-                </select>
-            </div>
-            <div>
-                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Overall Fellowship (1-5&#9733;):</label>
-                <select name="score" class="input" style="width:100%; padding:0.4rem;">
-                    <option value="5" selected>5 &#9733; - Exemplary Fellowship &amp; Grace</option>
-                    <option value="4">4 &#9733; - Good Sportsmanship</option>
-                    <option value="3">3 &#9733; - Acceptable / Average</option>
-                    <option value="2">2 &#9733; - Contentious / Poor Attitude</option>
-                    <option value="1">1 &#9733; - Hostile / Conduct Violations</option>
-                </select>
-            </div>
-            <div>
-                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Respect for Officials (1-5):</label>
-                <select name="respect_for_officials" class="input" style="width:100%; padding:0.4rem;">
-                    <option value="5" selected>5 - Full Deference &amp; Courtesy</option>
-                    <option value="4">4 - Respectful with Minor Disagreements</option>
-                    <option value="3">3 - Occasional Griping</option>
-                    <option value="2">2 - Repeated Arguing of Calls</option>
-                    <option value="1">1 - Hostile / Abusive towards Referees</option>
-                </select>
-            </div>
-            <div>
-                <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Bench &amp; Sideline Decorum (1-5):</label>
-                <select name="bench_conduct" class="input" style="width:100%; padding:0.4rem;">
-                    <option value="5" selected>5 - Uplifting &amp; Orderly</option>
-                    <option value="4">4 - Encouraging</option>
-                    <option value="3">3 - Standard</option>
-                    <option value="2">2 - Rowdy / Antagonistic</option>
-                    <option value="1">1 - Profanity / Unchristian Heckling</option>
-                </select>
-            </div>
-        </div>
-        <div style="margin-bottom:0.75rem;">
-            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Commendations or Incident Observations:</label>
-            <textarea name="notes" rows="2" class="input" placeholder="Note examples of Christlike testimony, or specific concerns..." style="width:100%;"></textarea>
-        </div>
-        <button type="submit" class="btn btn-sm" style="background:#059669; color:#fff; font-weight:700;">
-            &#10003; Submit Sportsmanship Rating
-        </button>
-    </form>
-
-    {% if game.sportsmanship_ratings.all %}
-        <div style="font-size:0.82rem; color:var(--text-muted); font-weight:700; margin-bottom:0.4rem;">Submitted Ratings for this Game:</div>
-        <div style="display:flex; flex-direction:column; gap:0.4rem;">
-            {% for r in game.sportsmanship_ratings.all %}
-                <div style="background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:0.5rem 0.75rem; font-size:0.85rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <div>
-                        <strong>{{ r.rated_team.name }}:</strong>
-                        <span style="color:#059669; font-weight:700;">{{ r.score }}&#9733;</span>
-                        (Ref: {{ r.respect_for_officials }}/5, Bench: {{ r.bench_conduct }}/5)
-                        {% if r.notes %}<span style="color:var(--text-muted); font-style:italic;">&mdash; &ldquo;{{ r.notes }}&rdquo;</span>{% endif %}
-                    </div>
-                    <span class="badge" style="font-size:0.72rem;">{{ r.get_evaluator_role_display }}: {{ r.evaluator.display_name }}</span>
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
-</div>
-{% endif %}
-
 <!-- Player Box Score & Statistics -->
 <div class="card" style="margin-bottom:1.5rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
@@ -418,32 +545,75 @@
         {% endif %}
     </div>
     {% if player_stats %}
+        <div id="boxScoreStatTabs" style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.75rem;"></div>
         <div class="table-wrap">
-            <table>
+            <table id="boxScoreStatsTable">
                 <thead>
                     <tr>
                         <th>Player</th>
                         <th>Team</th>
-                        <th>Stat Category</th>
+                        <th class="boxscore-cat-col">Stat Category</th>
                         <th>Value</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for st in player_stats %}
-                    <tr>
+                    <tr data-stat-category="{{ st.category }}">
                         <td><a href="{% url 'player_detail' st.player.id %}"><strong>{{ st.player.display_name }}</strong></a></td>
                         <td>{{ st.team.name|default:"-" }}</td>
-                        <td>{{ st.category }}</td>
+                        <td class="boxscore-cat-col">{{ st.category }}</td>
                         <td><strong>{{ st.value }}</strong></td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+        <script>
+        (function() {
+            const tabBar = document.getElementById('boxScoreStatTabs');
+            const table = document.getElementById('boxScoreStatsTable');
+            if (!tabBar || !table) return;
+            const rows = Array.from(table.querySelectorAll('tbody tr[data-stat-category]'));
+            if (!rows.length) return;
+            const categories = [];
+            rows.forEach(r => {
+                const cat = r.getAttribute('data-stat-category');
+                if (cat && !categories.includes(cat)) categories.push(cat);
+            });
+            const tabs = [...categories, 'All'];
+
+            function selectBoxScoreTab(activeCat) {
+                tabBar.querySelectorAll('button').forEach(btn => {
+                    const isActive = btn.getAttribute('data-tab') === activeCat;
+                    btn.className = isActive ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+                });
+                const showAll = activeCat === 'All';
+                rows.forEach(r => {
+                    const match = showAll || r.getAttribute('data-stat-category') === activeCat;
+                    r.style.display = match ? '' : 'none';
+                });
+                table.querySelectorAll('.boxscore-cat-col').forEach(cell => {
+                    cell.style.display = showAll ? '' : 'none';
+                });
+            }
+
+            tabBar.innerHTML = '';
+            tabs.forEach(cat => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.setAttribute('data-tab', cat);
+                btn.textContent = cat;
+                btn.onclick = () => selectBoxScoreTab(cat);
+                tabBar.appendChild(btn);
+            });
+            selectBoxScoreTab(categories[0] || 'All');
+        })();
+        </script>
     {% else %}
         <p style="margin:0; color:var(--text-muted);">No player statistics recorded for this game yet.</p>
     {% endif %}
 </div>
+{% endif %}
 
 {% if game.score_audit_log %}
 <div class="card" style="margin-bottom:1.5rem; background:var(--surface); border:1px solid var(--border);">
@@ -465,7 +635,7 @@
 </div>
 {% endif %}
 
-{% if can_score %}
+{% if is_commissioner or can_score and not is_completed %}
 <!-- Modal: Record / Update Game Score -->
 {% if not official_score_locked %}
 <dialog id="recordScoreModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:500px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
@@ -608,6 +778,82 @@
 </dialog>
 {% endif %}
 
+{% if can_rate_sportsmanship %}
+<!-- Modal: Post-Game Fellowship & Sportsmanship Scorecard -->
+<dialog id="sportsmanshipModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.75rem; max-width:760px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+        <h2 style="margin:0; font-size:1.15rem; color:#065f46; display:flex; align-items:center; gap:0.4rem;">
+            <span>&#129309;</span> Christian Fellowship &amp; Sportsmanship Scorecard
+        </h2>
+        <button type="button" onclick="dismissSportsmanshipPrompt()" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 1rem;">
+        Official evaluations are submitted privately by participating coaches and assigned officials to support league fellowship and renewal reviews.
+    </p>
+    <form method="post" action="{% url 'submit_sportsmanship_rating' game.id %}" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <div>
+            <label for="sportsRatedTeamSelect" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">
+                Evaluate Team *
+                {% if rateable_teams|length == 1 %}
+                    <span style="font-weight:400; color:var(--text-muted); font-size:0.78rem;">(Auto-selected: opposing team)</span>
+                {% endif %}
+            </label>
+            <select id="sportsRatedTeamSelect" name="rated_team_id" required onchange="syncSportsmanshipForm()">
+                {% for t in rateable_teams %}
+                    <option value="{{ t.id }}" {% if default_rate_team and default_rate_team.id == t.id %}selected{% endif %}>
+                        {{ t.name }}{% if t.id == game.team1.id %} (Home){% else %} (Away){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(215px, 1fr)); gap:0.9rem; align-items:end;">
+            <div>
+                <label for="sportsScoreSelect" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Overall Fellowship (1-5&#9733;)</label>
+                <select id="sportsScoreSelect" name="score">
+                    <option value="5" {% if not default_existing_rating or default_existing_rating.score == 5 %}selected{% endif %}>5 &#9733; - Exemplary Fellowship &amp; Grace</option>
+                    <option value="4" {% if default_existing_rating and default_existing_rating.score == 4 %}selected{% endif %}>4 &#9733; - Good Sportsmanship</option>
+                    <option value="3" {% if default_existing_rating and default_existing_rating.score == 3 %}selected{% endif %}>3 &#9733; - Acceptable / Average</option>
+                    <option value="2" {% if default_existing_rating and default_existing_rating.score == 2 %}selected{% endif %}>2 &#9733; - Contentious / Poor Attitude</option>
+                    <option value="1" {% if default_existing_rating and default_existing_rating.score == 1 %}selected{% endif %}>1 &#9733; - Hostile / Conduct Violations</option>
+                </select>
+            </div>
+            <div>
+                <label for="sportsRespectSelect" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Respect for Officials (1-5)</label>
+                <select id="sportsRespectSelect" name="respect_for_officials">
+                    <option value="5" {% if not default_existing_rating or default_existing_rating.respect_for_officials == 5 %}selected{% endif %}>5 - Full Deference &amp; Courtesy</option>
+                    <option value="4" {% if default_existing_rating and default_existing_rating.respect_for_officials == 4 %}selected{% endif %}>4 - Respectful with Minor Disagreements</option>
+                    <option value="3" {% if default_existing_rating and default_existing_rating.respect_for_officials == 3 %}selected{% endif %}>3 - Occasional Griping</option>
+                    <option value="2" {% if default_existing_rating and default_existing_rating.respect_for_officials == 2 %}selected{% endif %}>2 - Repeated Arguing of Calls</option>
+                    <option value="1" {% if default_existing_rating and default_existing_rating.respect_for_officials == 1 %}selected{% endif %}>1 - Hostile / Abusive towards Referees</option>
+                </select>
+            </div>
+            <div>
+                <label for="sportsBenchSelect" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Bench &amp; Sideline Decorum (1-5)</label>
+                <select id="sportsBenchSelect" name="bench_conduct">
+                    <option value="5" {% if not default_existing_rating or default_existing_rating.bench_conduct == 5 %}selected{% endif %}>5 - Uplifting &amp; Orderly</option>
+                    <option value="4" {% if default_existing_rating and default_existing_rating.bench_conduct == 4 %}selected{% endif %}>4 - Encouraging</option>
+                    <option value="3" {% if default_existing_rating and default_existing_rating.bench_conduct == 3 %}selected{% endif %}>3 - Standard</option>
+                    <option value="2" {% if default_existing_rating and default_existing_rating.bench_conduct == 2 %}selected{% endif %}>2 - Rowdy / Antagonistic</option>
+                    <option value="1" {% if default_existing_rating and default_existing_rating.bench_conduct == 1 %}selected{% endif %}>1 - Profanity / Unchristian Heckling</option>
+                </select>
+            </div>
+        </div>
+        <div>
+            <label for="sportsNotesInput" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Commendations or Incident Observations</label>
+            <textarea id="sportsNotesInput" name="notes" rows="2" placeholder="Note examples of Christlike testimony, or specific concerns...">{% if default_existing_rating %}{{ default_existing_rating.notes }}{% endif %}</textarea>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="dismissSportsmanshipPrompt()">Remind Me Later</button>
+            <button type="submit" class="btn" style="background:#059669; color:#fff; font-weight:700;">
+                &#10003; Submit Sportsmanship Rating
+            </button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+
 {% if is_commissioner and league_venues %}
 <dialog id="gameRelocateModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.5rem; max-width:540px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
@@ -659,6 +905,86 @@
         <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
             <button type="button" class="btn btn-secondary" onclick="closeGameModal('gameRelocateModal')">Cancel</button>
             <button type="submit" class="btn btn-accent">Apply Change</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+
+{% if can_file_dispute %}
+<!-- Modal: Dispute / Protest Completed Game -->
+<dialog id="disputeGameModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.65rem; max-width:620px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+        <h2 style="margin:0; color:#dc2626; font-size:1.15rem;">&#9888;&#65039; Dispute / Protest Game</h2>
+        <button type="button" onclick="closeGameModal('disputeGameModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 1rem;">
+        Flag a score discrepancy, forfeit challenge, rules protest, or eligibility concern for league commissioner review.
+    </p>
+    <form method="post" action="{% url 'dispute_game_score' game.id %}" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <div>
+            <label for="disputeCategorySelect" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Dispute Category *</label>
+            <select id="disputeCategorySelect" name="dispute_category" onchange="toggleDisputeScoreFields()">
+                {% for val, label in dispute_category_choices %}
+                    <option value="{{ val }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div id="disputeClaimedScoreFields" style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div>
+                <label for="disputeTeam1Score" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Claimed {{ game.team1.name }} Score</label>
+                <input id="disputeTeam1Score" type="number" name="team1_score" value="{{ game.team1_score }}" min="0">
+            </div>
+            <div>
+                <label for="disputeTeam2Score" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:0.25rem;">Claimed {{ game.team2.name }} Score</label>
+                <input id="disputeTeam2Score" type="number" name="team2_score" value="{{ game.team2_score }}" min="0">
+            </div>
+        </div>
+        <div>
+            <label for="disputeNotesInput" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Details &amp; Evidence *</label>
+            <textarea id="disputeNotesInput" name="dispute_notes" rows="3" required placeholder="Explain the scorebook discrepancy, rule citation, or challenged forfeit..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('disputeGameModal')">Cancel</button>
+            <button type="submit" class="btn" style="background:#dc2626; color:#fff; font-weight:700;">Submit Dispute to Commissioner</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+
+{% if can_note_protest %}
+<!-- Modal: Note Playing Under Protest -->
+<dialog id="noteProtestModal" class="game-modal" style="border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); padding:1.65rem; max-width:600px; width:94%; box-shadow:0 20px 45px rgba(0,0,0,0.28);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+        <h2 style="margin:0; color:#b45309; font-size:1.15rem;">&#128681; Note Playing Under Protest</h2>
+        <button type="button" onclick="closeGameModal('noteProtestModal')" aria-label="Close modal"
+                style="background:none; border:none; font-size:1.35rem; line-height:1; cursor:pointer; color:var(--text-muted);">&times;</button>
+    </div>
+    <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 1rem;">
+        Records an in-game protest with the current score and inning/period snapshot so play can continue and commissioners can review afterward.
+    </p>
+    <form method="post" action="{% url 'note_game_protest' game.id %}" style="display:grid; gap:0.85rem;">
+        {% csrf_token %}
+        <div>
+            <label for="protestTeamSelect" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Protesting Team *</label>
+            <select id="protestTeamSelect" name="protesting_team_id" required>
+                {% for t in protest_team_choices %}
+                    <option value="{{ t.id }}">{{ t.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="protestRuleInput" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Rule or Call Protested *</label>
+            <input id="protestRuleInput" type="text" name="rule_or_call" required maxlength="180" placeholder="e.g. Infield fly ruling with 1 out in 4th">
+        </div>
+        <div>
+            <label for="protestDescInput" style="font-size:0.84rem; font-weight:700; display:block; margin-bottom:0.25rem;">Additional Details</label>
+            <textarea id="protestDescInput" name="description" rows="2" placeholder="Optional game context or umpire explanation..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeGameModal('noteProtestModal')">Cancel</button>
+            <button type="submit" class="btn" style="background:#d97706; color:#fff; font-weight:700;">Record Protest Snapshot</button>
         </div>
     </form>
 </dialog>
@@ -831,6 +1157,48 @@ function switchLineupTab(key) {
     }
 }
 
+function switchBoxScoreTab(key) {
+    const p1 = document.getElementById('boxScorePanelTeam1');
+    const p2 = document.getElementById('boxScorePanelTeam2');
+    const b1 = document.getElementById('boxTabBtnTeam1');
+    const b2 = document.getElementById('boxTabBtnTeam2');
+    if (p1) p1.style.display = (key === 'team1') ? '' : 'none';
+    if (p2) p2.style.display = (key === 'team2') ? '' : 'none';
+    if (b1) {
+        b1.classList.toggle('btn-primary', key === 'team1');
+        b1.classList.toggle('btn-secondary', key !== 'team1');
+    }
+    if (b2) {
+        b2.classList.toggle('btn-primary', key === 'team2');
+        b2.classList.toggle('btn-secondary', key !== 'team2');
+    }
+}
+
+const EXISTING_SPORTSMANSHIP_RATINGS = {{ existing_user_ratings_json|default:"{}"|safe }};
+const SHOULD_PROMPT_SPORTSMANSHIP = {% if should_prompt_sportsmanship %}true{% else %}false{% endif %};
+
+function syncSportsmanshipForm() {
+    const sel = document.getElementById('sportsRatedTeamSelect');
+    if (!sel) return;
+    const data = EXISTING_SPORTSMANSHIP_RATINGS[String(sel.value)] || null;
+    const scoreEl = document.getElementById('sportsScoreSelect');
+    const respectEl = document.getElementById('sportsRespectSelect');
+    const benchEl = document.getElementById('sportsBenchSelect');
+    const notesEl = document.getElementById('sportsNotesInput');
+    if (scoreEl) scoreEl.value = data ? String(data.score) : '5';
+    if (respectEl) respectEl.value = data ? String(data.respect) : '5';
+    if (benchEl) benchEl.value = data ? String(data.bench) : '5';
+    if (notesEl) notesEl.value = data ? (data.notes || '') : '';
+}
+
+function dismissSportsmanshipPrompt() {
+    try {
+        sessionStorage.setItem('sportsmanship_dismissed_{{ game.id }}', '1');
+    } catch (e) {}
+    closeGameModal('sportsmanshipModal');
+}
+
+{% if not is_completed %}
 function toggleLineupEdit(panelKey) {
     const panel = document.getElementById(panelKey === 'team1' ? 'lineupPanelTeam1' : 'lineupPanelTeam2');
     const btn = document.getElementById('editLineupBtn_' + panelKey);
@@ -867,6 +1235,7 @@ function moveInlineLineupRow(btn, dir) {
     }
     renumberPanelRows(tbody);
 }
+{% endif %}
 
 document.addEventListener('DOMContentLoaded', function() {
     let draggedRow = null;
@@ -908,6 +1277,29 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!menu.contains(e.target)) menu.removeAttribute('open');
         });
     });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('open_protest') === '1') {
+        openGameModal('noteProtestModal');
+    } else if (params.get('open_sportsmanship') === '1') {
+        openGameModal('sportsmanshipModal');
+    } else if (SHOULD_PROMPT_SPORTSMANSHIP) {
+        let dismissed = false;
+        try {
+            dismissed = sessionStorage.getItem('sportsmanship_dismissed_{{ game.id }}') === '1';
+        } catch (e) {}
+        if (!dismissed) {
+            openGameModal('sportsmanshipModal');
+        }
+    }
 });
+
+function toggleDisputeScoreFields() {
+    const sel = document.getElementById('disputeCategorySelect');
+    const wrap = document.getElementById('disputeClaimedScoreFields');
+    if (sel && wrap) {
+        wrap.style.display = (sel.value === 'score') ? 'grid' : 'none';
+    }
+}
 </script>
 {% endblock %}

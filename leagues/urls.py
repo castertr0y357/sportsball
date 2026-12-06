@@ -78,6 +78,8 @@ from leagues.views import (
     # Disputes & Forfeits
     ConfirmGameScoreView,
     DisputeGameScoreView,
+    NoteGameProtestView,
+    AddOfficialStatementView,
     ResolveScoreDisputeView,
     BulkConfirmPendingScoresView,
     RecordGameForfeitView,
@@ -196,6 +198,8 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     path('games/<int:game_id>/score/confirm/', ConfirmGameScoreView.as_view(), name='confirm_game_score'),
     path('games/<int:game_id>/score/dispute/', DisputeGameScoreView.as_view(), name='dispute_game_score'),
+    path('games/<int:game_id>/protest/', NoteGameProtestView.as_view(), name='note_game_protest'),
+    path('games/<int:game_id>/official-statement/', AddOfficialStatementView.as_view(), name='add_official_statement'),
     path('games/<int:game_id>/score/resolve/', ResolveScoreDisputeView.as_view(), name='resolve_score_dispute'),
     path('scores/bulk-confirm/', BulkConfirmPendingScoresView.as_view(), name='bulk_confirm_pending_scores'),
     path('games/<int:game_id>/forfeit/', RecordGameForfeitView.as_view(), name='record_game_forfeit'),

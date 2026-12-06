@@ -12,6 +12,7 @@ services:
       - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,0.0.0.0,web
       - CSRF_TRUSTED_ORIGINS=http://localhost:${APP_PORT:-8000},http://127.0.0.1:${APP_PORT:-8000}
       - SEED_DEMO_DATA=${SEED_DEMO_DATA:-false}
+      - SHOW_DEV_TEST_ACCOUNTS=${SHOW_DEV_TEST_ACCOUNTS:-true}
       - DJANGO_SUPERUSER_USERNAME=admin
       - DJANGO_SUPERUSER_PASSWORD=adminpass
       - DJANGO_SUPERUSER_EMAIL=admin@sportsball.local

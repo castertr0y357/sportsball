@@ -5,10 +5,7 @@ from users.forms import EmailAuthenticationForm
 
 urlpatterns = [
     path('register/', views.UserRegisterView.as_view(), name='register'),
-    path('login/', auth_views.LoginView.as_view(
-        template_name='users/login.html',
-        authentication_form=EmailAuthenticationForm
-    ), name='login'),
+    path('login/', views.CustomLoginView.as_view(), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
 
     # Password Reset Flow (Gmail SMTP / Console)

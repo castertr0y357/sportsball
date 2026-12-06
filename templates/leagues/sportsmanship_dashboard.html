@@ -80,6 +80,13 @@
                         <td style="text-align: center; font-size: 0.88rem;">{{ item.avg_bench }} / 5</td>
                         <td style="text-align: center;">
                             <span class="badge" style="font-size: 0.75rem; background: var(--surface-alt);">{{ item.count }} review{{ item.count|pluralize }}</span>
+                            {% if item.split_review_count > 0 %}
+                                <div>
+                                    <span class="badge" title="Coach and Official ratings differed by 2+ stars" style="font-size: 0.72rem; background: rgba(245,158,11,0.16); color: #b45309; border: 1px solid #f59e0b; margin-top: 0.25rem;">
+                                        &#9888;&#65039; Split Review
+                                    </span>
+                                </div>
+                            {% endif %}
                         </td>
                         <td>
                             {% if item.status == 'good' %}
@@ -237,8 +244,15 @@ function openTeamReviewsModal(btn) {
             const card = document.createElement('div');
             card.style.cssText = 'background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:0.75rem;';
             const top = document.createElement('div');
-            top.style.cssText = 'display:flex; justify-content:space-between; gap:0.5rem; font-weight:700; font-size:0.88rem;';
+            top.style.cssText = 'display:flex; justify-content:space-between; gap:0.5rem; font-weight:700; font-size:0.88rem; align-items:center; flex-wrap:wrap;';
             top.textContent = rev.matchup + ' (' + rev.date + ')';
+            if (rev.split_flag) {
+                const flag = document.createElement('span');
+                flag.className = 'badge';
+                flag.style.cssText = 'font-size:0.72rem; background:rgba(245,158,11,0.16); color:#b45309; border:1px solid #f59e0b;';
+                flag.textContent = '⚠ Split Review';
+                top.appendChild(flag);
+            }
             const scores = document.createElement('div');
             scores.style.cssText = 'font-size:0.82rem; color:var(--text-muted); margin-top:0.2rem;';
             scores.textContent = 'Overall: ' + rev.score + '★ • Respect: ' + rev.respect + '/5 • Bench: ' + rev.bench + '/5 — ' + rev.evaluator + ' (' + rev.role + ')';

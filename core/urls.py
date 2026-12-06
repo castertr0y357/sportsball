@@ -40,8 +40,13 @@ urlpatterns = [
     path('system-admin/backups/<uuid:backup_uuid>/restore/', views.RestoreBackupView.as_view(), name='restore_backup_view'),
     path('system-admin/backups/<uuid:backup_uuid>/delete/', views.DeleteBackupView.as_view(), name='delete_backup'),
     path('system-admin/users/', views.SystemAdminUsersView.as_view(), name='system_admin_users'),
+    path('system-admin/users/create/', views.AdminCreateUserView.as_view(), name='admin_create_user'),
+    path('system-admin/users/<int:user_id>/edit/', views.AdminEditUserView.as_view(), name='admin_edit_user'),
+    path('system-admin/users/<int:user_id>/delete/', views.AdminDeleteUserView.as_view(), name='admin_delete_user'),
     path('system-admin/users/<int:user_id>/reset-password/', views.AdminResetUserPasswordView.as_view(), name='admin_reset_user_password'),
     path('system-admin/users/<int:user_id>/toggle-active/', views.AdminToggleUserActiveView.as_view(), name='admin_toggle_user_active'),
     path('system-admin/maintenance/toggle/', views.AdminToggleMaintenanceModeView.as_view(), name='admin_toggle_maintenance_mode'),
     path('system-admin/banner/update/', views.AdminUpdateEmergencyBannerView.as_view(), name='admin_update_emergency_banner'),
+    path('system-admin/settings/', views.SystemAdminSettingsView.as_view(), name='system_admin_settings'),
+    path('system-admin/settings/test-email/', views.AdminSendTestEmailView.as_view(), name='admin_send_test_email'),
 ]

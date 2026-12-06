@@ -6,10 +6,12 @@
 
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
     <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+        {% if user.is_authenticated %}
         <span class="badge badge-success" style="font-size:0.78rem;">&#10003; <span data-rsvp-count="yes">{{ panel.rsvp_summary.yes }}</span> Confirmed In</span>
         <span class="badge badge-danger" style="font-size:0.78rem;">&times; <span data-rsvp-count="no">{{ panel.rsvp_summary.no }}</span> Out</span>
         <span class="badge badge-warning" data-rsvp-pill="maybe" style="font-size:0.78rem;{% if not panel.rsvp_summary.maybe %} display:none;{% endif %}">? <span data-rsvp-count="maybe">{{ panel.rsvp_summary.maybe }}</span> Maybe</span>
         <span class="badge" data-rsvp-pill="pending" style="font-size:0.78rem; background:var(--surface-alt);{% if not panel.rsvp_summary.pending %} display:none;{% endif %}">&#9711; <span data-rsvp-count="pending">{{ panel.rsvp_summary.pending }}</span> Awaiting</span>
+        {% endif %}
     </div>
 
     <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
@@ -105,6 +107,7 @@
             </thead>
             <tbody class="inline-lineup-tbody">
                 {% for e in panel.entries %}
+                {% if user.is_authenticated or e.is_present and e.rsvp_response != 'no' %}
                 <tr class="lineup-draggable-row {% if not e.is_present or e.rsvp_response == 'no' %}lineup-absent-row{% endif %}"
                     draggable="false"
                     data-player-id="{{ e.player_id|default:'' }}"
@@ -144,6 +147,7 @@
                                     &#9940; Ineligible ({{ e.ineligibility_reason }})
                                 </span>
                             {% endif %}
+                            {% if user.is_authenticated %}
                             <span class="lineup-view-only">
                                 {% if e.rsvp_response == 'yes' %}
                                     <span class="badge badge-success lineup-rsvp-badge" style="font-size:0.72rem;">&#10003; In</span>
@@ -155,6 +159,7 @@
                                     <span class="badge lineup-rsvp-badge" style="font-size:0.7rem; opacity:0.7;">No RSVP</span>
                                 {% endif %}
                             </span>
+                            {% endif %}
                             {% if can_manage %}
                             <span class="lineup-edit-only" style="display:none;">
                                 <select name="rsvp_{{ e.id }}" class="lineup-rsvp-select" style="padding:0.18rem 0.35rem; font-size:0.76rem; width:auto;">
@@ -166,10 +171,12 @@
                             </span>
                             {% endif %}
                         </div>
+                        {% if user.is_authenticated and game.season.league.is_diamond_sport %}
                         {% if e.player.active_walkup_track %}
                             <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.12rem;">&#127925; {{ e.player.active_walkup_track.title }}</div>
                         {% elif e.player.walkup_song_title %}
                             <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.12rem;">&#127925; {{ e.player.walkup_song_title }}</div>
+                        {% endif %}
                         {% endif %}
                         {% else %}
                             <span class="badge badge-warning">Automatic Out (Short-Handed)</span>
@@ -210,6 +217,7 @@
                         {% endif %}
                     </td>
                 </tr>
+                {% endif %}
                 {% empty %}
                 <tr>
                     <td colspan="4" style="text-align:center; padding:1rem; color:var(--text-muted);">No players on roster for {{ panel.team.name }}.</td>

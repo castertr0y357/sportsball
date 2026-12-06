@@ -1,0 +1,206 @@
+{% extends 'base.html' %}
+
+{% block title %}Server Settings &bull; {{ setting.site_name|default:"SportsBall" }}{% endblock %}
+
+{% block content %}
+<div class="header-action-row" style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+    <div>
+        <h1 style="margin: 0; font-size: 1.85rem; font-weight: 800;">&#9881;&#65039; Server Settings</h1>
+        <p style="margin: 0.25rem 0 0 0; color: var(--text-muted);">
+            Configure server-wide branding, default timezone, access &amp; dispute policies, and outbound email (Google / Gmail or SMTP).
+        </p>
+    </div>
+</div>
+
+<form method="post" style="display: grid; gap: 1.25rem;">
+    {% csrf_token %}
+
+    <!-- Branding & Regional -->
+    <div class="admin-card">
+        <div class="admin-card-header">
+            <h2 class="admin-card-title">&#127760; Branding &amp; Regional Defaults</h2>
+        </div>
+        <div class="form-grid-2" style="gap: 1rem;">
+            <div>
+                <label for="site_name" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Site / Association Name</label>
+                <input type="text" id="site_name" name="site_name" class="form-control" value="{{ setting.site_name }}" placeholder="SportsBall" required style="width: 100%;">
+                <small style="color: var(--text-muted); font-size: 0.78rem;">Shown in the header brand and outbound email subjects.</small>
+            </div>
+            <div>
+                <label for="support_email" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Admin / Support Contact Email</label>
+                <input type="email" id="support_email" name="support_email" class="form-control" value="{{ setting.support_email }}" placeholder="admin@churchsports.org" style="width: 100%;">
+                <small style="color: var(--text-muted); font-size: 0.78rem;">Contact address for league members and test emails.</small>
+            </div>
+            <div>
+                <label for="default_timezone" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Default Server Timezone</label>
+                <select id="default_timezone" name="default_timezone" class="form-control" style="width: 100%;">
+                    {% for tz in timezone_choices %}
+                        <option value="{{ tz }}" {% if setting.default_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                    {% endfor %}
+                </select>
+                <small style="color: var(--text-muted); font-size: 0.78rem;">Fallback timezone when a visitor has no browser timezone preference.</small>
+            </div>
+            <div>
+                <label for="global_webhook_url" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Global Fallback Webhook URL</label>
+                <input type="url" id="global_webhook_url" name="global_webhook_url" class="form-control" value="{{ setting.global_webhook_url }}" placeholder="https://discord.com/api/webhooks/..." style="width: 100%;">
+                <small style="color: var(--text-muted); font-size: 0.78rem;">Optional Discord, Slack, or Gotify webhook for platform alerts.</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Access, League Policies & Maintenance Message -->
+    <div class="admin-card">
+        <div class="admin-card-header">
+            <h2 class="admin-card-title">&#128737;&#65039; Access, League Policies &amp; Maintenance</h2>
+        </div>
+        <div class="form-grid-2" style="gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; cursor: pointer; margin-top: 0.35rem;">
+                    <input type="checkbox" name="allow_public_registration" {% if setting.allow_public_registration %}checked{% endif %}>
+                    Allow Public Self-Registration
+                </label>
+                <small style="color: var(--text-muted); font-size: 0.78rem; display: block; margin-top: 0.25rem;">
+                    When disabled, only superusers can create accounts in User Account Controls.
+                </small>
+            </div>
+            <div>
+                <label for="dispute_window_hours" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Post-Game Dispute Window (Hours)</label>
+                <input type="number" id="dispute_window_hours" name="dispute_window_hours" class="form-control" value="{{ setting.dispute_window_hours }}" min="1" max="720" style="width: 100%;">
+                <small style="color: var(--text-muted); font-size: 0.78rem;">Hours coaches/officials have after completion to file a dispute (default: 48).</small>
+            </div>
+        </div>
+        <div>
+            <label for="maintenance_message" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Custom Maintenance Mode Message</label>
+            <textarea id="maintenance_message" name="maintenance_message" rows="2" class="form-control" style="width: 100%;">{{ setting.maintenance_message }}</textarea>
+            <small style="color: var(--text-muted); font-size: 0.78rem;">Displayed on the 503 screen when Maintenance Mode is enabled.</small>
+        </div>
+    </div>
+
+    <!-- Outbound Email (Google / Gmail & Custom SMTP) -->
+    <div class="admin-card">
+        <div class="admin-card-header">
+            <h2 class="admin-card-title">&#128231; Outbound Email (Google / Gmail &amp; SMTP)</h2>
+            <span class="badge" style="{% if setting.email_provider != 'disabled' %}background: #16a34a; color: #fff;{% else %}background: #64748b; color: #fff;{% endif %} padding: 0.25rem 0.65rem; font-weight: 700; border-radius: 9999px; font-size: 0.78rem;">
+                {{ setting.get_email_provider_display|upper }}
+            </span>
+        </div>
+
+        <div style="margin-bottom: 1rem; max-width: 380px;">
+            <label for="email_provider" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Email Delivery Provider</label>
+            <select id="email_provider" name="email_provider" class="form-control" style="width: 100%;" onchange="toggleEmailFields()">
+                {% for val, lbl in email_providers %}
+                    <option value="{{ val }}" {% if setting.email_provider == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div id="gmailHintBox" style="display: none; background: rgba(37,99,235,0.08); border: 1px solid rgba(37,99,235,0.28); border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1rem; font-size: 0.85rem;">
+            <strong>Google / Gmail Setup:</strong> Connects automatically via <code>smtp.gmail.com:587</code> (STARTTLS).
+            Turn on <strong>2-Step Verification</strong> in your Google Account security settings and generate a 16-character <strong>App Password</strong> to paste below.
+        </div>
+
+        <div id="emailCredentialsWrap" style="display: none;">
+            <div id="customSmtpServerRow" class="form-grid-2" style="gap: 1rem; margin-bottom: 1rem; display: none;">
+                <div>
+                    <label for="smtp_host" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">SMTP Host</label>
+                    <input type="text" id="smtp_host" name="smtp_host" class="form-control" value="{{ setting.smtp_host }}" placeholder="smtp.mailgun.org" style="width: 100%;">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr auto; gap: 0.75rem; align-items: end;">
+                    <div>
+                        <label for="smtp_port" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Port</label>
+                        <input type="number" id="smtp_port" name="smtp_port" class="form-control" value="{{ setting.smtp_port|default:587 }}" min="1" max="65535" style="width: 100%;">
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 0.45rem; font-weight: 600; cursor: pointer; padding-bottom: 0.5rem;">
+                        <input type="checkbox" name="smtp_use_tls" {% if setting.smtp_use_tls %}checked{% endif %}>
+                        Use STARTTLS
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-grid-2" style="gap: 1rem;">
+                <div>
+                    <label id="smtpUserLabel" for="smtp_username" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Username</label>
+                    <input type="text" id="smtp_username" name="smtp_username" class="form-control" value="{{ setting.smtp_username }}" placeholder="league@gmail.com" style="width: 100%;">
+                </div>
+                <div>
+                    <label id="smtpPassLabel" for="smtp_password" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">
+                        Password
+                        {% if setting.smtp_password %}
+                            <span style="color: #16a34a; font-weight: 600; font-size: 0.78rem;">(&#10003; Saved)</span>
+                        {% endif %}
+                    </label>
+                    <input type="password" id="smtp_password" name="smtp_password" class="form-control" value="" placeholder="{% if setting.smtp_password %}Leave blank to keep saved password{% else %}Enter password or Google App Password{% endif %}" autocomplete="new-password" style="width: 100%;">
+                    {% if setting.smtp_password %}
+                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem; cursor: pointer;">
+                            <input type="checkbox" name="clear_smtp_password">
+                            Clear saved password
+                        </label>
+                    {% endif %}
+                </div>
+                <div>
+                    <label for="default_from_email" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Default From Email (Optional)</label>
+                    <input type="email" id="default_from_email" name="default_from_email" class="form-control" value="{{ setting.default_from_email }}" placeholder="Defaults to Google/SMTP username" style="width: 100%;">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="submit" class="btn btn-primary" style="font-weight: 700;">Save Server Settings</button>
+    </div>
+</form>
+
+{% if setting.email_provider != 'disabled' %}
+<!-- Send Test Email Card -->
+<div class="admin-card" style="margin-top: 1.25rem;">
+    <div class="admin-card-header">
+        <h2 class="admin-card-title">&#9993;&#65039; Verify Outbound Email</h2>
+    </div>
+    <form method="post" action="{% url 'admin_send_test_email' %}" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end;">
+        {% csrf_token %}
+        <div style="flex: 1; min-width: 240px;">
+            <label for="test_recipient" style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem;">Test Recipient Email</label>
+            <input type="email" id="test_recipient" name="test_recipient" class="form-control" value="{{ request.user.email|default:setting.support_email }}" placeholder="you@example.com" required style="width: 100%;">
+        </div>
+        <button type="submit" class="btn btn-secondary" style="font-weight: 700;">&#128232; Send Test Email</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleEmailFields() {
+    const sel = document.getElementById('email_provider');
+    const wrap = document.getElementById('emailCredentialsWrap');
+    const gmailBox = document.getElementById('gmailHintBox');
+    const smtpRow = document.getElementById('customSmtpServerRow');
+    const userLbl = document.getElementById('smtpUserLabel');
+    const passLbl = document.getElementById('smtpPassLabel');
+    if (!sel || !wrap) return;
+
+    const val = sel.value;
+    if (val === 'disabled') {
+        wrap.style.display = 'none';
+        if (gmailBox) gmailBox.style.display = 'none';
+        if (smtpRow) smtpRow.style.display = 'none';
+        return;
+    }
+
+    wrap.style.display = '';
+    if (val === 'gmail') {
+        if (gmailBox) gmailBox.style.display = '';
+        if (smtpRow) smtpRow.style.display = 'none';
+        if (userLbl) userLbl.textContent = 'Google / Gmail Address';
+        if (passLbl && passLbl.firstChild) passLbl.firstChild.textContent = 'Google App Password (16 characters) ';
+    } else {
+        if (gmailBox) gmailBox.style.display = 'none';
+        if (smtpRow) smtpRow.style.display = 'grid';
+        if (userLbl) userLbl.textContent = 'SMTP Username';
+        if (passLbl && passLbl.firstChild) passLbl.firstChild.textContent = 'SMTP Password ';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', toggleEmailFields);
+</script>
+{% endblock %}

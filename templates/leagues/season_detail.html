@@ -228,10 +228,15 @@
                                     <span class="badge badge-success">Final: {{ g.team1_score }} - {{ g.team2_score }}</span>
                                 {% elif g.status == 'in_progress' %}
                                     <span class="badge badge-accent">Live</span>
+                                {% elif g.status == 'disputed' %}
+                                    <span class="badge badge-warning">&#9888;&#65039; Under Review</span>
                                 {% elif g.status == 'postponed' %}
                                     <span class="badge badge-danger">Rainout / Postponed</span>
                                 {% else %}
                                     <span class="badge">{{ g.get_status_display }}</span>
+                                {% endif %}
+                                {% if g.played_under_protest and not g.protest_resolved %}
+                                    <span class="badge badge-warning" style="margin-left:0.25rem;">&#128681; Under Protest</span>
                                 {% endif %}
                             </td>
                             <td style="text-align:right; white-space:nowrap;">

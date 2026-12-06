@@ -6,6 +6,27 @@ from django.conf import settings
 
 
 class SystemSetting(models.Model):
+    EMAIL_PROVIDER_CHOICES = [
+        ('disabled', 'Disabled'),
+        ('gmail', 'Google / Gmail Account'),
+        ('smtp', 'Custom SMTP Server'),
+    ]
+
+    site_name = models.CharField(max_length=120, default='SportsBall')
+    support_email = models.EmailField(blank=True, default='')
+    default_timezone = models.CharField(max_length=64, default='America/New_York')
+    allow_public_registration = models.BooleanField(default=True)
+    dispute_window_hours = models.PositiveIntegerField(default=48)
+    global_webhook_url = models.URLField(blank=True, default='')
+
+    email_provider = models.CharField(max_length=20, choices=EMAIL_PROVIDER_CHOICES, default='disabled')
+    smtp_host = models.CharField(max_length=255, blank=True, default='')
+    smtp_port = models.PositiveIntegerField(default=587)
+    smtp_use_tls = models.BooleanField(default=True)
+    smtp_username = models.CharField(max_length=255, blank=True, default='')
+    smtp_password = models.CharField(max_length=255, blank=True, default='')
+    default_from_email = models.EmailField(blank=True, default='')
+
     maintenance_mode = models.BooleanField(default=False, help_text="Put site in maintenance mode for non-admin visitors")
     maintenance_message = models.TextField(
         default="SportsBall is undergoing brief scheduled maintenance. We will be right back!",
@@ -15,6 +36,32 @@ class SystemSetting(models.Model):
     banner_link = models.CharField(max_length=255, blank=True, help_text="Optional link to view full announcement")
     banner_active = models.BooleanField(default=False, help_text="Display global emergency banner")
 
+    def get_email_connection(self):
+        """Return a configured Django SMTP backend for Gmail or custom SMTP."""
+        from django.core.mail import get_connection
+
+        if self.email_provider == 'disabled':
+            raise ValueError("Outbound email is disabled in Server Settings.")
+        if self.email_provider == 'gmail':
+            host = 'smtp.gmail.com'
+            port = 587
+            use_tls = True
+        else:
+            host = self.smtp_host
+            port = self.smtp_port or 587
+            use_tls = self.smtp_use_tls
+        if not host:
+            raise ValueError("SMTP host is not configured.")
+        return get_connection(
+            backend='django.core.mail.backends.smtp.EmailBackend',
+            host=host,
+            port=port,
+            username=self.smtp_username,
+            password=self.smtp_password,
+            use_tls=use_tls,
+            timeout=15,
+        )
+
     @classmethod
     def get_settings(cls):
         s = cls.objects.first()
@@ -23,7 +70,7 @@ class SystemSetting(models.Model):
         return s
 
     def __str__(self):
-        return f"System Settings (Maintenance: {'ON' if self.maintenance_mode else 'OFF'})"
+        return f"{self.site_name} Settings (Maintenance: {'ON' if self.maintenance_mode else 'OFF'})"
 
 
 class BackupConfiguration(models.Model):

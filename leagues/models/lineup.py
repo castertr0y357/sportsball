@@ -20,6 +20,14 @@ class GameLineupEntry(models.Model):
     position_rotations = models.JSONField(default=dict, blank=True, help_text="Inning or period rotations (e.g. {'1': 'SS', '2': 'P'})")
     is_emergency_sub = models.BooleanField(default=False, help_text="Emergency pickup player to avoid forfeit")
     sub_consented_by_opponent = models.BooleanField(default=False, help_text="Opposing coach consented to this emergency sub at game time")
+    courtesy_runner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        help_text="Designated courtesy/pinch runner for this player"
+    )
 
     # Softball Short-Handed 1-Out Differential Rule
     is_automatic_out = models.BooleanField(default=False, help_text="Short-handed vacant batting slot assessing 1 automatic out")

@@ -21,28 +21,29 @@ class ScoreDisputesE2ETest(BasePlaywrightTestCase):
         page.locator('#recordScoreModal button:has-text("Save Score")').click()
         page.wait_for_load_state("networkidle")
 
-        # Verify game is pending confirmation in database
+        # Verify game is immediately completed in database (no mandatory confirmation gate)
         self.game.refresh_from_db()
-        self.assertEqual(self.game.status, 'pending_confirmation')
+        self.assertEqual(self.game.status, 'completed')
         self.assertEqual(self.game.team1_score, 8)
         self.assertEqual(self.game.team2_score, 5)
-        self.assertFalse(self.game.score_confirmed)
+        self.assertTrue(self.game.score_confirmed)
 
-        # Step 2: Coach David (Calvary) logs in and disputes the score on Game Detail
+        # Step 2: Coach David (Calvary) logs in and opens Dispute / Protest Game from kebab modal
         self.login_as(page, self.coach_calvary)
         game_detail_url = f"{self.live_server_url}/leagues/games/{self.game.id}/"
         page.goto(game_detail_url)
         page.wait_for_load_state("networkidle")
 
-        # Verify dispute prompt is visible to opposing coach
-        self.assertIn("Pending Opponent Confirmation", page.content())
-        self.assertIn("Disagree / Dispute Score", page.content())
+        if page.locator('#sportsmanshipModal[open]').count():
+            page.locator('#sportsmanshipModal button:has-text("Remind Me Later")').click()
 
-        # Click dispute toggle button to reveal form
-        page.locator('button:has-text("Disagree / Dispute Score")').click()
+        page.locator('summary[aria-label="Game actions"]').click()
+        page.locator('button:has-text("Dispute / Protest Game")').click()
+        page.wait_for_selector('#disputeGameModal[open]')
 
         # Submit dispute
-        dispute_form = page.locator('#dispute-form-wrap')
+        dispute_form = page.locator('#disputeGameModal')
+        dispute_form.locator('select[name="dispute_category"]').select_option('score')
         dispute_form.locator('input[name="team1_score"]').fill('6')
         dispute_form.locator('input[name="team2_score"]').fill('7')
         dispute_form.locator('textarea[name="dispute_notes"]').fill('Calvary won 7-6 in 7th inning')
@@ -52,6 +53,7 @@ class ScoreDisputesE2ETest(BasePlaywrightTestCase):
         # Verify game is marked disputed in database
         self.game.refresh_from_db()
         self.assertEqual(self.game.status, 'disputed')
+        self.assertEqual(self.game.dispute_category, 'score')
         self.assertIn("Disputed Game Score Under Review", page.content())
 
         # Step 3: Overall Commissioner Paul resolves the dispute on Game Detail

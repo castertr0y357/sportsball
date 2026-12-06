@@ -12,7 +12,7 @@ async function requestScreenWakeLock() {
         try {
             wakeLock = await navigator.wakeLock.request('screen');
             const badge = document.getElementById('wake-lock-badge');
-            if (badge) badge.style.display = 'inline-block';
+            if (badge) badge.style.display = 'inline-flex';
             wakeLock.addEventListener('release', () => {
                 if (badge) badge.style.display = 'none';
             });
@@ -29,50 +29,218 @@ requestScreenWakeLock();
 // Console Mode (Simple vs Detailed)
 function setConsoleMode(mode) {
     localStorage.setItem(MODE_STORAGE_KEY, mode);
-    const simpleBtn = document.getElementById('btn-mode-simple');
-    const detailedBtn = document.getElementById('btn-mode-detailed');
     const simpleSec = document.getElementById('simple-mode-section');
     const detailedSec = document.getElementById('detailed-mode-section');
     const countWrap = document.getElementById('count-tracker-wrap');
+    const modeLabel = document.getElementById('mode-toggle-kebab-label');
 
     if (mode === 'simple') {
-        simpleBtn.classList.add('active');
-        detailedBtn.classList.remove('active');
-        simpleSec.style.display = 'block';
-        detailedSec.style.display = 'none';
-        countWrap.style.display = 'none';
+        if (simpleSec) simpleSec.style.display = 'block';
+        if (detailedSec) detailedSec.style.display = 'none';
+        if (countWrap) countWrap.style.display = 'none';
+        if (modeLabel) modeLabel.textContent = '🔬 Switch to Detailed Mode';
     } else {
-        detailedBtn.classList.add('active');
-        simpleBtn.classList.remove('active');
-        simpleSec.style.display = 'none';
-        detailedSec.style.display = 'block';
-        if (gameState.is_diamond_sport) countWrap.style.display = 'inline-block';
+        if (simpleSec) simpleSec.style.display = 'none';
+        if (detailedSec) detailedSec.style.display = 'block';
+        if (countWrap && gameState.is_diamond_sport) countWrap.style.display = 'inline-block';
+        if (modeLabel) modeLabel.textContent = '⚡ Switch to Simple Mode';
     }
 }
+
+function toggleConsoleMode() {
+    const current = localStorage.getItem(MODE_STORAGE_KEY) || 'detailed';
+    setConsoleMode(current === 'simple' ? 'detailed' : 'simple');
+}
+
+// Flyout Drawers & Kebabs
+function closeDugoutKebabs() {
+    document.querySelectorAll('details.dugout-kebab[open]').forEach(d => d.removeAttribute('open'));
+}
+
+function closeDugoutDrawers() {
+    document.querySelectorAll('.dugout-flyout-drawer.open').forEach(el => el.classList.remove('open'));
+    const backdrop = document.getElementById('drawerBackdrop');
+    if (backdrop) backdrop.classList.remove('open');
+}
+
+function openDugoutDrawer(drawerId) {
+    closeDugoutKebabs();
+    const target = document.getElementById(drawerId);
+    if (!target) return;
+    const wasOpen = target.classList.contains('open');
+    closeDugoutDrawers();
+    if (wasOpen) return;
+
+    target.classList.add('open');
+    const backdrop = document.getElementById('drawerBackdrop');
+    if (backdrop) backdrop.classList.add('open');
+    if (drawerId === 'soundboardDrawer' && window.DugoutSoundboard && window.DugoutSoundboard.syncDrawerState) {
+        window.DugoutSoundboard.syncDrawerState();
+    }
+}
+
+function switchRosterTab(side) {
+    const awayBtn = document.getElementById('tab-roster-away');
+    const homeBtn = document.getElementById('tab-roster-home');
+    const awayPanel = document.getElementById('roster-panel-away');
+    const homePanel = document.getElementById('roster-panel-home');
+    const showHome = side === 'home';
+
+    if (awayBtn) awayBtn.classList.toggle('active', !showHome);
+    if (homeBtn) homeBtn.classList.toggle('active', showHome);
+    if (awayPanel) awayPanel.style.display = showHome ? 'none' : 'block';
+    if (homePanel) homePanel.style.display = showHome ? 'block' : 'none';
+}
+
+function getDynamicPeriodActionLabel(state) {
+    if (state.is_diamond_sport !== false) return 'Next Half-Inning';
+    const sport = (state.sport || '').toLowerCase();
+    if (sport === 'basketball' || sport === 'flag_football') return 'Next Quarter';
+    if (sport === 'volleyball') return 'Next Set';
+    if (sport === 'soccer') return 'Next Half';
+    return `Next ${state.period_label || 'Period'}`;
+}
+
+async function shareGameLink() {
+    const isFinal = (gameState.status === 'completed' || gameState.status === 'disputed');
+    const path = isFinal ? BOX_SCORE_URL : GAMECAST_URL;
+    const fullUrl = new URL(path, window.location.origin).toString();
+    const shareTitle = `${document.getElementById('team2-name')?.textContent || 'Away'} vs ${document.getElementById('team1-name')?.textContent || 'Home'}`;
+    const labelEl = document.getElementById('btn-dynamic-share-label');
+    const originalText = isFinal ? 'Share Box Score' : 'Share Public GameCast';
+
+    if (navigator.share) {
+        try {
+            await navigator.share({ title: shareTitle, url: fullUrl });
+            return;
+        } catch (err) {}
+    }
+
+    try {
+        await navigator.clipboard.writeText(fullUrl);
+        if (labelEl) {
+            labelEl.textContent = '✓ Link Copied!';
+            setTimeout(() => { labelEl.textContent = originalText; }, 2200);
+        }
+    } catch (err) {
+        window.prompt('Copy shareable link:', fullUrl);
+    }
+}
+
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.dugout-kebab[open]').forEach(menu => {
+        if (!menu.contains(e.target)) menu.removeAttribute('open');
+    });
+});
 
 // Bleacher Sun Mode
 function toggleBleacherMode() {
     document.body.classList.toggle('bleacher-mode');
 }
 
+function getActiveBattingLineup() {
+    if (!gameState) return [];
+    if (gameState.inning_half) {
+        return gameState.inning_half === 'top' ? (gameState.team2_lineup || []) : (gameState.team1_lineup || []);
+    }
+    return gameState.batting_team_name === gameState.team2_name
+        ? (gameState.team2_lineup || [])
+        : (gameState.team1_lineup || []);
+}
+
+function formatRunnerTag(runner) {
+    if (!runner) return '';
+    if (runner.jersey !== null && runner.jersey !== undefined && runner.jersey !== '') {
+        return `#${runner.jersey}`;
+    }
+    return (runner.name || '').split(' ').slice(-1)[0] || '';
+}
+
+function formatRunnerFull(runner, fallbackLabel) {
+    if (!runner) return fallbackLabel;
+    const j = (runner.jersey !== null && runner.jersey !== undefined && runner.jersey !== '') ? `#${runner.jersey} ` : '';
+    return `${j}${runner.name}`;
+}
+
 // Runner Base Modal
 let selectedBase = null;
+let shortcutDesignatedRunnerId = null;
+let shortcutLastOutRunnerId = null;
+
 function handleBaseClick(base) {
     selectedBase = base;
+    shortcutDesignatedRunnerId = null;
+    shortcutLastOutRunnerId = null;
+
     const isOccupied = (base === '1B' && gameState.runner_on_first) ||
                        (base === '2B' && gameState.runner_on_second) ||
                        (base === '3B' && gameState.runner_on_third);
+    const runnerObj = (gameState.runners && gameState.runners[base]) ? gameState.runners[base] : null;
+    const labelEl = document.getElementById('runnerBaseLabel');
+    const occDiv = document.getElementById('runnerOccupiedActions');
+    const emptyDiv = document.getElementById('runnerEmptyActions');
+    const lineup = getActiveBattingLineup().filter(p => p.player_id && p.is_present);
+
     if (!isOccupied) {
-        // Direct toggle if empty
-        sendAction('toggle_base', {base: base});
+        if (labelEl) labelEl.textContent = `Empty Base (${base})`;
+        if (occDiv) occDiv.style.display = 'none';
+        if (emptyDiv) emptyDiv.style.display = 'grid';
+        const emptyName = document.getElementById('runnerEmptyBaseName');
+        if (emptyName) emptyName.textContent = base;
+        const placeSel = document.getElementById('runnerPlaceSelect');
+        if (placeSel) {
+            placeSel.innerHTML = '<option value="">-- Place Generic Runner --</option>' +
+                lineup.map(p => `<option value="${p.player_id}">${p.jersey !== null && p.jersey !== '-' ? '#' + p.jersey + ' ' : ''}${p.name}</option>`).join('');
+        }
     } else {
-        document.getElementById('runnerBaseLabel').textContent = base;
+        if (labelEl) labelEl.textContent = runnerObj ? `${base} — ${formatRunnerFull(runnerObj, '')}` : `Runner on ${base}`;
+        if (occDiv) occDiv.style.display = 'grid';
+        if (emptyDiv) emptyDiv.style.display = 'none';
+
         const advBtn = document.getElementById('btn-advance-base');
-        if (base === '1B') advBtn.textContent = 'Advance to 2nd Base &rarr;';
-        else if (base === '2B') advBtn.textContent = 'Advance to 3rd Base &rarr;';
-        else if (base === '3B') advBtn.textContent = 'Advance Home (+1 Run) &rarr;';
-        document.getElementById('runnerModal').style.display = 'flex';
+        if (advBtn) {
+            if (base === '1B') advBtn.textContent = 'Advance to 2nd Base →';
+            else if (base === '2B') advBtn.textContent = 'Advance to 3rd Base →';
+            else if (base === '3B') advBtn.textContent = 'Advance Home (+1 Run) →';
+        }
+        const btnThird = document.getElementById('btn-advance-third');
+        if (btnThird) {
+            btnThird.style.display = base === '1B' ? 'block' : 'none';
+        }
+
+        const btnDes = document.getElementById('btn-swap-designated');
+        if (btnDes) {
+            const entry = runnerObj ? lineup.find(p => p.player_id === runnerObj.id && p.courtesy_runner_id) : null;
+            if (entry) {
+                shortcutDesignatedRunnerId = entry.courtesy_runner_id;
+                const cj = (entry.courtesy_runner_jersey !== null && entry.courtesy_runner_jersey !== undefined) ? `#${entry.courtesy_runner_jersey} ` : '';
+                btnDes.textContent = `★ Designated Runner: ${cj}${entry.courtesy_runner_name}`;
+                btnDes.style.display = 'block';
+            } else {
+                btnDes.style.display = 'none';
+            }
+        }
+
+        const btnLastOut = document.getElementById('btn-swap-last-out');
+        if (btnLastOut) {
+            const lo = gameState.last_out;
+            if (lo && (!runnerObj || lo.id !== runnerObj.id)) {
+                shortcutLastOutRunnerId = lo.id;
+                btnLastOut.textContent = `↩ Use Last Out: ${formatRunnerFull(lo, '')}`;
+                btnLastOut.style.display = 'block';
+            } else {
+                btnLastOut.style.display = 'none';
+            }
+        }
+
+        const swapSel = document.getElementById('runnerSwapSelect');
+        if (swapSel) {
+            const candidates = lineup.filter(p => !runnerObj || p.player_id !== runnerObj.id);
+            swapSel.innerHTML = '<option value="">-- Choose Teammate --</option>' +
+                candidates.map(p => `<option value="${p.player_id}">${p.jersey !== null && p.jersey !== '-' ? '#' + p.jersey + ' ' : ''}${p.name}</option>`).join('');
+        }
     }
+    document.getElementById('runnerModal').style.display = 'flex';
 }
 function closeRunnerModal() {
     document.getElementById('runnerModal').style.display = 'none';
@@ -85,6 +253,8 @@ function executeRunnerAction(act) {
     if (act === 'advance') {
         const to = base === '1B' ? '2B' : (base === '2B' ? '3B' : 'home');
         sendAction('advance_runner', {from_base: base, to_base: to});
+    } else if (act === 'advance_third') {
+        sendAction('advance_runner', {from_base: '1B', to_base: '3B'});
     } else if (act === 'score') {
         sendAction('advance_runner', {from_base: base, to_base: 'home'});
     } else if (act === 'out') {
@@ -93,19 +263,144 @@ function executeRunnerAction(act) {
         sendAction('toggle_base', {base: base});
     }
 }
+function swapWithShortcut(kind) {
+    if (!selectedBase) return;
+    const runnerId = kind === 'designated' ? shortcutDesignatedRunnerId : shortcutLastOutRunnerId;
+    if (!runnerId) return;
+    const base = selectedBase;
+    closeRunnerModal();
+    sendAction('swap_runner', {base, runner_id: runnerId});
+}
+function executeSwapRunner() {
+    if (!selectedBase) return;
+    const sel = document.getElementById('runnerSwapSelect');
+    const runnerId = sel ? sel.value : '';
+    if (!runnerId) return;
+    const base = selectedBase;
+    closeRunnerModal();
+    sendAction('swap_runner', {base, runner_id: runnerId});
+}
+function executePlaceRunner() {
+    if (!selectedBase) return;
+    const sel = document.getElementById('runnerPlaceSelect');
+    const runnerId = sel ? (sel.value || null) : null;
+    const base = selectedBase;
+    closeRunnerModal();
+    sendAction('place_runner', {base, runner_id: runnerId});
+}
 
-// Dispute Modal
-function openDisputeModal() {
-    document.getElementById('disputeModal').style.display = 'flex';
+// Auto Courtesy Runner Prompt Modal
+let pendingCourtesyPrompt = null;
+function openCourtesyPromptModal(promptData) {
+    pendingCourtesyPrompt = promptData;
+    const textEl = document.getElementById('courtesyPromptText');
+    if (textEl) {
+        const bj = (promptData.batter_jersey !== null && promptData.batter_jersey !== undefined) ? `#${promptData.batter_jersey} ` : '';
+        const rj = (promptData.runner_jersey !== null && promptData.runner_jersey !== undefined) ? `#${promptData.runner_jersey} ` : '';
+        textEl.innerHTML = `<strong>${bj}${promptData.batter_name}</strong> reached <strong>${promptData.base}</strong>. Send in designated courtesy runner <strong>${rj}${promptData.runner_name}</strong>?`;
+    }
+    const modal = document.getElementById('courtesyPromptModal');
+    if (modal) modal.style.display = 'flex';
 }
-function closeDisputeModal() {
-    document.getElementById('disputeModal').style.display = 'none';
+function closeCourtesyPrompt() {
+    pendingCourtesyPrompt = null;
+    const modal = document.getElementById('courtesyPromptModal');
+    if (modal) modal.style.display = 'none';
 }
-function submitDispute() {
-    const notes = document.getElementById('disputeNotesInput').value.trim();
-    if (!notes) { alert('Please enter notes regarding the rule protest.'); return; }
-    closeDisputeModal();
-    sendAction('flag_dispute', {notes: notes});
+function confirmCourtesyPrompt() {
+    if (!pendingCourtesyPrompt) return;
+    const { base, runner_id } = pendingCourtesyPrompt;
+    closeCourtesyPrompt();
+    sendAction('swap_runner', { base, runner_id });
+}
+
+// Inline Protest Modal (stays at Dugout Console)
+function openProtestModal() {
+    const modal = document.getElementById('protestModal');
+    if (modal) modal.style.display = 'flex';
+}
+function closeProtestModal() {
+    const modal = document.getElementById('protestModal');
+    if (modal) modal.style.display = 'none';
+}
+function openDisputeModal() { openProtestModal(); }
+function closeDisputeModal() { closeProtestModal(); }
+
+// Multi-Out Modal (Double / Triple Play with Base Removal)
+function openMultiOutModal() {
+    const container = document.getElementById('multiOutChoices');
+    if (!container) return;
+
+    const batterLabel = (gameState.current_batter && gameState.current_batter.name)
+        ? `Batter: ${gameState.current_batter.name}`
+        : 'Current Batter';
+
+    const runners = gameState.runners || {};
+    const options = [{ key: 'batter', label: batterLabel, checked: true }];
+    let precheckedRunner = false;
+    [
+        ['1B', !!gameState.runner_on_first, runners['1B'] ? `1B: ${formatRunnerFull(runners['1B'], '')}` : 'Runner on 1B'],
+        ['2B', !!gameState.runner_on_second, runners['2B'] ? `2B: ${formatRunnerFull(runners['2B'], '')}` : 'Runner on 2B'],
+        ['3B', !!gameState.runner_on_third, runners['3B'] ? `3B: ${formatRunnerFull(runners['3B'], '')}` : 'Runner on 3B'],
+    ].forEach(([key, occupied, label]) => {
+        if (occupied) {
+            const shouldCheck = !precheckedRunner;
+            precheckedRunner = true;
+            options.push({ key, label, checked: shouldCheck });
+        }
+    });
+
+    container.innerHTML = options.map(opt => `
+        <label style="display:flex; align-items:center; gap:0.6rem; padding:0.6rem 0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-weight:600; font-size:0.92rem; margin:0;">
+            <input type="checkbox" class="multi-out-target" value="${opt.key}" ${opt.checked ? 'checked' : ''} onchange="updateMultiOutSummary()" style="width:auto;">
+            <span>${opt.label}</span>
+        </label>
+    `).join('');
+
+    const safeChk = document.getElementById('multiOutBatterSafe');
+    if (safeChk) safeChk.checked = true;
+    updateMultiOutSummary();
+
+    const modal = document.getElementById('multiOutModal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function closeMultiOutModal() {
+    const modal = document.getElementById('multiOutModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function updateMultiOutSummary() {
+    const checked = Array.from(document.querySelectorAll('#multiOutChoices .multi-out-target:checked')).map(el => el.value);
+    const batterOut = checked.includes('batter');
+    const safeWrap = document.getElementById('multiOutBatterSafeWrap');
+    if (safeWrap) safeWrap.style.display = batterOut ? 'none' : 'block';
+
+    const btn = document.getElementById('btnConfirmMultiOut');
+    if (!btn) return;
+    const count = checked.length;
+    if (count < 2) {
+        btn.disabled = true;
+        btn.textContent = 'Select at least 2 outs';
+    } else if (count >= 3) {
+        btn.disabled = false;
+        btn.textContent = `Record ${count} Outs (TP)`;
+    } else {
+        btn.disabled = false;
+        btn.textContent = 'Record 2 Outs (DP)';
+    }
+}
+
+function submitMultiOut() {
+    const outTargets = Array.from(document.querySelectorAll('#multiOutChoices .multi-out-target:checked')).map(el => el.value);
+    if (outTargets.length < 2) return;
+    const safeChk = document.getElementById('multiOutBatterSafe');
+    const batterSafe = !outTargets.includes('batter') && !!(safeChk && safeChk.checked);
+    closeMultiOutModal();
+    sendAction('multi_out', {
+        out_targets: outTargets,
+        batter_safe_at_first: batterSafe,
+    });
 }
 
 // Forfeit Modal
@@ -121,6 +416,40 @@ function submitForfeit() {
     if (!confirm('Confirm recording an official forfeit? This will mark the game completed.')) return;
     closeForfeitModal();
     sendAction('record_forfeit', {winner_id: winnerId, notes: reason});
+}
+
+function handleHomerunClick() {
+    const limit = gameState ? gameState.home_run_limit_per_game : null;
+    if (limit !== null && limit !== undefined) {
+        const isBottom = gameState.inning_half === 'bottom';
+        const used = isBottom ? (gameState.team1_over_fence_hrs || 0) : (gameState.team2_over_fence_hrs || 0);
+        const statusEl = document.getElementById('hrTypeLimitStatus');
+        const overBtn = document.getElementById('btn-hr-over-fence');
+        if (statusEl) {
+            statusEl.textContent = used >= limit
+                ? `Over-the-fence HR limit reached (${used}/${limit}). Another over-the-fence HR will be recorded as an automatic out.`
+                : `Over-the-fence HRs used by batting team: ${used} of ${limit}.`;
+        }
+        if (overBtn) {
+            overBtn.textContent = used >= limit
+                ? `Over-the-Fence HR (${used}/${limit} — Automatic Out)`
+                : `Over-the-Fence HR (${used}/${limit} used)`;
+        }
+        const modal = document.getElementById('hrTypeModal');
+        if (modal) {
+            modal.style.display = 'flex';
+            return;
+        }
+    }
+    sendAction('homerun');
+}
+function closeHrTypeModal() {
+    const modal = document.getElementById('hrTypeModal');
+    if (modal) modal.style.display = 'none';
+}
+function submitHomerunType(insideThePark) {
+    closeHrTypeModal();
+    sendAction('homerun', {inside_the_park: !!insideThePark});
 }
 
 // Offline Queue Management
@@ -149,27 +478,33 @@ function clearOfflineQueue() {
 
 function updateQueueIndicator() {
     const queue = getOfflineQueue();
+    const banner = document.getElementById('offline-sync-banner');
     const qInd = document.getElementById('queue-indicator');
     const syncBtn = document.getElementById('btn-sync-now');
     if (queue.length > 0) {
-        qInd.style.display = 'inline-block';
-        qInd.textContent = `${queue.length} action${queue.length === 1 ? '' : 's'} pending sync`;
-        syncBtn.style.display = 'inline-block';
+        if (banner) banner.style.display = 'flex';
+        if (qInd) {
+            qInd.style.display = 'inline-block';
+            qInd.textContent = `${queue.length} action${queue.length === 1 ? '' : 's'} pending sync`;
+        }
+        if (syncBtn) syncBtn.style.display = 'inline-block';
     } else {
-        qInd.style.display = 'none';
-        syncBtn.style.display = 'none';
+        if (banner) banner.style.display = 'none';
+        if (qInd) qInd.style.display = 'none';
+        if (syncBtn) syncBtn.style.display = 'none';
     }
 }
 
 function updateConnectionBadge() {
     const connInd = document.getElementById('conn-indicator');
+    if (!connInd) return;
     if (navigator.onLine) {
-        connInd.className = 'badge badge-success';
-        connInd.textContent = '● Online (Connected)';
+        connInd.className = 'dugout-status-pill dugout-pill-online badge-success';
+        connInd.textContent = '● Online';
         flushOfflineQueue();
     } else {
-        connInd.className = 'badge badge-warning';
-        connInd.textContent = '○ Offline (Dugout Local Mode)';
+        connInd.className = 'dugout-status-pill dugout-pill-offline badge-warning';
+        connInd.textContent = '○ Offline';
     }
 }
 
@@ -325,6 +660,7 @@ function renderLineup(containerId, lineup, currentBatterId) {
         container.innerHTML = '<p style="color:var(--text-muted);">No players on roster.</p>';
         return;
     }
+    const presentPool = lineup.filter(p => p.player_id && p.is_present);
     container.innerHTML = lineup.map((item, idx) => {
         const isAtBat = currentBatterId && item.player_id === currentBatterId;
         const rowClass = `lineup-row ${!item.is_present ? 'absent' : ''} ${isAtBat ? 'at-bat' : ''}`;
@@ -332,16 +668,24 @@ function renderLineup(containerId, lineup, currentBatterId) {
         const songBadge = item.walkup_title
             ? `<span class="badge badge-primary" title="${item.walkup_title}">&#9835; ${item.walkup_title}</span>`
             : '';
+        const crOptions = presentPool
+            .filter(p => p.player_id !== item.player_id)
+            .map(p => `<option value="${p.player_id}" ${item.courtesy_runner_id === p.player_id ? 'selected' : ''}>CR: ${p.jersey !== null && p.jersey !== '-' ? '#' + p.jersey + ' ' : ''}${p.name}</option>`)
+            .join('');
+        const crSelect = item.player_id
+            ? `<select onchange="sendAction('set_courtesy_runner', {entry_id: ${item.entry_id}, runner_id: this.value || null})" title="Designated Courtesy Runner" style="font-size:0.72rem; padding:0.15rem 0.3rem; max-width:110px; border-radius:4px; border:1px solid var(--border); background:var(--surface); color:var(--text); margin:0;"><option value="">No CR</option>${crOptions}</select>`
+            : '';
         return `
             <div class="${rowClass}">
-                <div style="display:flex; align-items:center; gap:0.5rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                     <input type="checkbox" ${item.is_present ? 'checked' : ''}
                            onchange="sendAction('toggle_attendance', {entry_id: ${item.entry_id}})"
                            title="Toggle Game-Day Attendance" style="width:auto;">
                     <span><strong>${idx + 1}.</strong> ${item.name} ${jersey}</span>
                     ${songBadge}
                 </div>
-                <div style="display:flex; gap:0.25rem; align-items:center;">
+                <div style="display:flex; gap:0.25rem; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+                    ${crSelect}
                     <button type="button" class="btn btn-sm btn-secondary" style="font-size:0.75rem; padding:0.2rem 0.45rem;" onclick="openSubModal(${item.entry_id}, '${item.name.replace(/'/g, "\\'")}', '${containerId}')" title="Substitute Player">Sub</button>
                     <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('move_lineup', {entry_id: ${item.entry_id}, direction: 'up'})">&uarr;</button>
                     <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('move_lineup', {entry_id: ${item.entry_id}, direction: 'down'})">&darr;</button>
@@ -349,6 +693,38 @@ function renderLineup(containerId, lineup, currentBatterId) {
             </div>
         `;
     }).join('');
+}
+
+let atBatResolved = false;
+let errorEligibleOnCurrentPlay = false;
+
+function resolveOutcomeTracking(action, prevState, nextState) {
+    const halfChanged = prevState && (
+        prevState.inning_half !== nextState.inning_half ||
+        prevState.current_inning !== nextState.current_inning
+    );
+    if (halfChanged || action === 'next_batter' || action === 'flip_half' || action === 'undo') {
+        atBatResolved = false;
+        errorEligibleOnCurrentPlay = false;
+        return;
+    }
+    if (['single', 'double', 'triple', 'homerun', 'walk', 'out', 'double_play', 'multi_out', 'reached_on_error'].includes(action)) {
+        atBatResolved = true;
+        if (['single', 'double', 'triple'].includes(action)) {
+            errorEligibleOnCurrentPlay = true;
+        } else if (action !== 'reached_on_error') {
+            errorEligibleOnCurrentPlay = false;
+        }
+        return;
+    }
+    errorEligibleOnCurrentPlay = false;
+    if (action === 'count_ball' && prevState && (prevState.balls || 0) >= 3 && (nextState.balls || 0) < (prevState.balls || 0)) {
+        atBatResolved = true;
+        return;
+    }
+    if ((action === 'count_strike' || action === 'count_foul') && prevState && (nextState.outs || 0) > (prevState.outs || 0)) {
+        atBatResolved = true;
+    }
 }
 
 function renderState(state) {
@@ -363,35 +739,104 @@ function renderState(state) {
     document.getElementById('team2-hits').textContent = state.team2_hits;
 
     const isDiamond = state.is_diamond_sport !== undefined ? state.is_diamond_sport : true;
-    const scoreLabel = state.score_label || 'Pts';
+    const scoreLabel = state.score_label || 'Points';
     const periodLabel = state.period_label || 'Period';
     const isBasketball = (state.sport === 'basketball');
     const isVolleyball = (state.sport === 'volleyball');
 
+    const lblAway = document.getElementById('score-lbl-away');
+    const lblHome = document.getElementById('score-lbl-home');
+    if (lblAway) lblAway.textContent = scoreLabel.toUpperCase();
+    if (lblHome) lblHome.textContent = scoreLabel.toUpperCase();
+
+    const hitsRow1 = document.getElementById('team1-hits-row');
+    const hitsRow2 = document.getElementById('team2-hits-row');
+    if (hitsRow1) hitsRow1.style.display = isDiamond ? '' : 'none';
+    if (hitsRow2) hitsRow2.style.display = isDiamond ? '' : 'none';
+
+    const nowBattingCard = document.getElementById('now-batting-card');
+    const lowerGrid = document.getElementById('scoreboard-lower-grid');
+    if (nowBattingCard) nowBattingCard.style.display = isDiamond ? 'block' : 'none';
+    if (lowerGrid) lowerGrid.style.gridTemplateColumns = isDiamond ? '' : '1fr';
+
+    const courtRotBtn = document.getElementById('btn-court-next-rotation');
+    if (courtRotBtn) courtRotBtn.style.display = isVolleyball ? '' : 'none';
+
+    // Active At-Bat Team Highlight on Top Scoreboard
+    const awayBatting = isDiamond ? (state.inning_half === 'top') : (state.batting_team_name === state.team2_name);
+    const awayBox = document.getElementById('score-box-away');
+    const homeBox = document.getElementById('score-box-home');
+    const awayPill = document.getElementById('away-at-bat-pill');
+    const homePill = document.getElementById('home-at-bat-pill');
+    if (awayBox) {
+        awayBox.classList.toggle('batting-active', isDiamond && awayBatting);
+        awayBox.classList.toggle('batting-inactive', isDiamond && !awayBatting);
+    }
+    if (homeBox) {
+        homeBox.classList.toggle('batting-active', isDiamond && !awayBatting);
+        homeBox.classList.toggle('batting-inactive', isDiamond && awayBatting);
+    }
+    if (awayPill) awayPill.style.display = (isDiamond && awayBatting) ? 'inline-block' : 'none';
+    if (homePill) homePill.style.display = (isDiamond && !awayBatting) ? 'inline-block' : 'none';
+
     // Adapt UI for Diamond Sports vs Court/Field Sports
-    document.getElementById('diamond-section').style.display = isDiamond ? 'block' : 'none';
-    document.getElementById('non-diamond-quick-score').style.display = isDiamond ? 'none' : 'block';
-    document.getElementById('outs-container').style.display = isDiamond ? 'inline' : 'none';
-    document.getElementById('diamond-action-grid').style.display = isDiamond ? 'grid' : 'none';
-    document.getElementById('court-action-grid').style.display = isDiamond ? 'none' : 'grid';
-    document.getElementById('count-buttons-strip').style.display = isDiamond ? 'block' : 'none';
+    const diamondSection = document.getElementById('diamond-section');
+    const nonDiamondQuick = document.getElementById('non-diamond-quick-score');
+    const outsContainer = document.getElementById('outs-container');
+    const diamondGrid = document.getElementById('diamond-action-grid');
+    const courtGrid = document.getElementById('court-action-grid');
+    if (diamondSection) diamondSection.style.display = isDiamond ? 'block' : 'none';
+    if (nonDiamondQuick) nonDiamondQuick.style.display = (!isDiamond && !isBasketball) ? 'block' : 'none';
+    if (outsContainer) outsContainer.style.display = isDiamond ? 'inline' : 'none';
+    if (diamondGrid) diamondGrid.style.display = isDiamond ? 'block' : 'none';
+    if (courtGrid) courtGrid.style.display = (!isDiamond && !isBasketball) ? 'grid' : 'none';
 
     // Basketball specifics
-    document.getElementById('basketball-court-controls').style.display = isBasketball ? 'block' : 'none';
+    const bballGrid = document.getElementById('basketball-action-grid');
+    if (bballGrid) bballGrid.style.display = isBasketball ? 'block' : 'none';
+    const possWrap = document.getElementById('possession-arrow-wrap');
+    if (possWrap) possWrap.style.display = isBasketball ? 'block' : 'none';
+    const possBtn = document.getElementById('btn-possession-arrow');
+    if (possBtn && isBasketball) {
+        possBtn.textContent = state.possession_side === 'home' ? 'Home Possession ►' : '◄ Away Possession';
+    }
     document.getElementById('team1-bonus-wrap').style.display = isBasketball ? 'block' : 'none';
     document.getElementById('team2-bonus-wrap').style.display = isBasketball ? 'block' : 'none';
     if (isBasketball) {
+        const toHome = state.team1_timeouts_remaining !== undefined ? state.team1_timeouts_remaining : 3;
+        const toAway = state.team2_timeouts_remaining !== undefined ? state.team2_timeouts_remaining : 3;
         document.getElementById('team1-fouls-val').textContent = state.team1_fouls || 0;
         document.getElementById('team2-fouls-val').textContent = state.team2_fouls || 0;
+        const toHomeEl = document.getElementById('team1-to-val');
+        const toAwayEl = document.getElementById('team2-to-val');
+        if (toHomeEl) toHomeEl.textContent = toHome;
+        if (toAwayEl) toAwayEl.textContent = toAway;
+        const btnToHomeVal = document.getElementById('btn-to-home-val');
+        const btnToAwayVal = document.getElementById('btn-to-away-val');
+        if (btnToHomeVal) btnToHomeVal.textContent = toHome;
+        if (btnToAwayVal) btnToAwayVal.textContent = toAway;
+        const btnToHome = document.getElementById('btn-timeout-home');
+        const btnToAway = document.getElementById('btn-timeout-away');
+        if (btnToHome) btnToHome.disabled = toHome <= 0;
+        if (btnToAway) btnToAway.disabled = toAway <= 0;
+
         const b1 = document.getElementById('team1-bonus-badge');
-        if (state.team1_double_bonus) { b1.textContent = 'DOUBLE BONUS'; b1.className = 'bonus-badge double-bonus-active'; }
-        else if (state.team1_bonus) { b1.textContent = 'BONUS (1-and-1)'; b1.className = 'bonus-badge bonus-active'; }
-        else { b1.textContent = ''; b1.className = 'bonus-badge'; }
+        if (state.team1_double_bonus) { b1.textContent = 'DOUBLE BONUS'; b1.className = 'bonus-badge double-bonus-active'; b1.style.display = 'inline-block'; }
+        else if (state.team1_bonus) { b1.textContent = 'BONUS (1-and-1)'; b1.className = 'bonus-badge bonus-active'; b1.style.display = 'inline-block'; }
+        else { b1.textContent = ''; b1.className = 'bonus-badge'; b1.style.display = 'none'; }
 
         const b2 = document.getElementById('team2-bonus-badge');
-        if (state.team2_double_bonus) { b2.textContent = 'DOUBLE BONUS'; b2.className = 'bonus-badge double-bonus-active'; }
-        else if (state.team2_bonus) { b2.textContent = 'BONUS (1-and-1)'; b2.className = 'bonus-badge bonus-active'; }
-        else { b2.textContent = ''; b2.className = 'bonus-badge'; }
+        if (state.team2_double_bonus) { b2.textContent = 'DOUBLE BONUS'; b2.className = 'bonus-badge double-bonus-active'; b2.style.display = 'inline-block'; }
+        else if (state.team2_bonus) { b2.textContent = 'BONUS (1-and-1)'; b2.className = 'bonus-badge bonus-active'; b2.style.display = 'inline-block'; }
+        else { b2.textContent = ''; b2.className = 'bonus-badge'; b2.style.display = 'none'; }
+
+        const advQBtn = document.getElementById('btn-advance-quarter');
+        if (advQBtn) {
+            const curQ = state.current_inning || 1;
+            advQBtn.textContent = curQ < 4
+                ? `▶ Advance to Quarter ${curQ + 1}${curQ === 2 ? ' (Halftime Foul Reset)' : ''}`
+                : `▶ Advance to OT ${curQ - 3}`;
+        }
     }
 
     // Volleyball specifics
@@ -401,18 +846,29 @@ function renderState(state) {
         document.getElementById('volleyball-sets-summary').innerHTML = `<strong>Sets Completed:</strong> ${setLines}`;
     }
 
-    // Inning Run Limit Banner
-    const runLimitBadge = document.getElementById('run-limit-badge');
-    const runLimitBanner = document.getElementById('inning-run-limit-banner');
-    if (isDiamond && state.inning_run_limit) {
-        runLimitBadge.style.display = 'inline-block';
-        runLimitBadge.textContent = `${state.inning_run_limit}-Run Max Inning`;
-        runLimitBanner.style.display = 'block';
-        document.getElementById('inning-run-count').textContent = state.current_half_runs || 0;
-        document.getElementById('inning-run-max').textContent = state.inning_run_limit;
-    } else {
-        runLimitBadge.style.display = 'none';
-        runLimitBanner.style.display = 'none';
+    // Inning Run Limit Inline on Scoreboard
+    const sbRunLimit = document.getElementById('scoreboard-run-limit');
+    if (sbRunLimit) {
+        if (isDiamond && state.inning_run_limit) {
+            sbRunLimit.style.display = 'inline';
+            const rc = document.getElementById('inning-run-count');
+            const rm = document.getElementById('inning-run-max');
+            if (rc) rc.textContent = state.current_half_runs || 0;
+            if (rm) rm.textContent = state.inning_run_limit;
+        } else {
+            sbRunLimit.style.display = 'none';
+        }
+    }
+
+    // Dynamic sport labels & Share button label
+    const flipText = document.getElementById('flip-half-btn-text');
+    if (flipText) flipText.textContent = getDynamicPeriodActionLabel(state);
+    const tieBtn = document.getElementById('btn-tiebreaker-kebab');
+    if (tieBtn) tieBtn.style.display = isDiamond ? 'block' : 'none';
+    const shareLbl = document.getElementById('btn-dynamic-share-label');
+    if (shareLbl && shareLbl.textContent !== '✓ Link Copied!') {
+        const isDone = (state.status === 'completed' || state.status === 'disputed');
+        shareLbl.textContent = isDone ? 'Share Box Score' : 'Share Public GameCast';
     }
 
     // Mercy Rule Banner
@@ -424,73 +880,183 @@ function renderState(state) {
         mercyBanner.style.display = 'none';
     }
 
-    // Count dots update
+    // Walk-Off Banner
+    const walkOffBanner = document.getElementById('walk-off-banner');
+    if (walkOffBanner) {
+        if (state.walk_off_alert && state.walk_off_alert.triggered) {
+            walkOffBanner.style.display = 'flex';
+            const woMsg = document.getElementById('walk-off-msg');
+            if (woMsg) woMsg.textContent = state.walk_off_alert.message;
+        } else {
+            walkOffBanner.style.display = 'none';
+        }
+    }
+
+    // Count & Out dots update
     if (isDiamond) {
         const balls = state.balls || 0;
         const strikes = state.strikes || 0;
+        const outs = state.outs || 0;
         document.getElementById('ball-dot-1').className = 'count-dot' + (balls >= 1 ? ' filled-ball' : '');
         document.getElementById('ball-dot-2').className = 'count-dot' + (balls >= 2 ? ' filled-ball' : '');
         document.getElementById('ball-dot-3').className = 'count-dot' + (balls >= 3 ? ' filled-ball' : '');
         document.getElementById('strike-dot-1').className = 'count-dot' + (strikes >= 1 ? ' filled-strike' : '');
         document.getElementById('strike-dot-2').className = 'count-dot' + (strikes >= 2 ? ' filled-strike' : '');
+        const out1 = document.getElementById('out-dot-1');
+        const out2 = document.getElementById('out-dot-2');
+        if (out1) out1.className = 'count-dot' + (outs >= 1 ? ' filled-out' : '');
+        if (out2) out2.className = 'count-dot' + (outs >= 2 ? ' filled-out' : '');
         const cfBadge = document.getElementById('courtesy-foul-badge');
         if (state.courtesy_foul_used) {
             cfBadge.style.display = 'inline-block';
         } else {
             cfBadge.style.display = 'none';
         }
+
+        // Smart Context-Aware Button Labels & States
+        const hasBatter = !!state.current_batter;
+        document.querySelectorAll('#diamond-action-grid .control-group-grid button').forEach(btn => {
+            btn.disabled = !hasBatter;
+        });
+        const dpBtn = document.getElementById('btn-double-play');
+        const hasRunner = !!(state.runner_on_first || state.runner_on_second || state.runner_on_third);
+        if (dpBtn) {
+            dpBtn.disabled = (!hasBatter || !hasRunner || (state.outs || 0) >= 2);
+        }
+        const errBtn = document.getElementById('btn-error-advance');
+        if (errBtn) {
+            errBtn.disabled = (!hasBatter || !(errorEligibleOnCurrentPlay && hasRunner));
+        }
+        const ballBtn = document.getElementById('btn-count-ball');
+        if (ballBtn) {
+            ballBtn.textContent = balls >= 3 ? '+ Ball (Walk)' : '+ Ball';
+        }
+        const strikeBtn = document.getElementById('btn-count-strike');
+        if (strikeBtn) {
+            strikeBtn.textContent = strikes >= 2 ? '+ Strike (K)' : '+ Strike';
+        }
+        const foulBtn = document.getElementById('btn-count-foul');
+        if (foulBtn) {
+            const courtesyAllowed = state.allow_courtesy_foul !== false;
+            const willRetireOnFoul = strikes >= 2 && (!courtesyAllowed || !!state.courtesy_foul_used);
+            foulBtn.textContent = willRetireOnFoul ? 'Foul (Out)' : 'Foul Ball';
+        }
     }
 
+    const battingBadge = document.getElementById('batting-team-badge');
     if (isDiamond) {
         document.getElementById('inning-half-label').textContent = state.inning_half_display;
         document.getElementById('inning-number').textContent = state.current_inning;
         document.getElementById('outs-display').textContent = `${state.outs} Out${state.outs === 1 ? '' : 's'}`;
-        document.getElementById('batting-team-badge').textContent = `At Bat: ${state.batting_team_name}`;
+        if (battingBadge) battingBadge.textContent = `At Bat: ${state.batting_team_name}`;
+    } else if (isBasketball && (state.current_inning || 1) > 4) {
+        document.getElementById('inning-half-label').textContent = 'OT';
+        document.getElementById('inning-number').textContent = (state.current_inning - 4);
+        if (battingBadge) battingBadge.textContent = `Possession / Serve: ${state.batting_team_name}`;
     } else {
         document.getElementById('inning-half-label').textContent = periodLabel;
         document.getElementById('inning-number').textContent = state.current_inning;
-        document.getElementById('batting-team-badge').textContent = `Possession / Serve: ${state.batting_team_name}`;
+        if (battingBadge) battingBadge.textContent = `Possession / Serve: ${state.batting_team_name}`;
     }
 
     document.getElementById('base-1B').classList.toggle('occupied', !!state.runner_on_first);
     document.getElementById('base-2B').classList.toggle('occupied', !!state.runner_on_second);
     document.getElementById('base-3B').classList.toggle('occupied', !!state.runner_on_third);
 
+    const runnersMap = state.runners || {};
+    [
+        ['1B', state.runner_on_first, runnersMap['1B'], 'runner-tag-1B'],
+        ['2B', state.runner_on_second, runnersMap['2B'], 'runner-tag-2B'],
+        ['3B', state.runner_on_third, runnersMap['3B'], 'runner-tag-3B'],
+    ].forEach(([base, occ, runnerObj, tagId]) => {
+        const tag = document.getElementById(tagId);
+        if (!tag) return;
+        const lbl = occ ? formatRunnerTag(runnerObj) : '';
+        if (occ && lbl) {
+            tag.textContent = lbl;
+            tag.style.display = 'inline-block';
+        } else {
+            tag.style.display = 'none';
+        }
+    });
+
+    const walkupBtnRow = document.getElementById('walkup-btn-row');
     if (state.current_batter) {
         const j = state.current_batter.jersey_number !== null ? `#${state.current_batter.jersey_number} ` : '';
         document.getElementById('current-batter-name').textContent = `${j}${state.current_batter.name}`;
         document.getElementById('current-batter-song').textContent = state.current_batter.walkup_song_title
             ? `Walk-Up: ${state.current_batter.walkup_song_title} (${state.current_batter.walkup_duration_seconds}s clip)`
             : 'No walk-up song uploaded';
+        if (walkupBtnRow) {
+            walkupBtnRow.style.display = state.current_batter.walkup_song_url ? 'inline-flex' : 'none';
+        }
     } else {
-        document.getElementById('current-batter-name').textContent = 'No Active Batter';
-        document.getElementById('current-batter-song').textContent = '';
+        document.getElementById('current-batter-name').textContent = 'Ready for Next Batter';
+        document.getElementById('current-batter-song').textContent = 'Tap Next Batter when the hitter steps up to cue walk-up audio.';
+        if (walkupBtnRow) walkupBtnRow.style.display = 'none';
     }
 
     document.getElementById('on-deck-batter-name').textContent = state.on_deck_batter
         ? state.on_deck_batter.name
         : '--';
+    const holeEl = document.getElementById('in-the-hole-batter-name');
+    if (holeEl) {
+        holeEl.textContent = state.in_the_hole_batter ? state.in_the_hole_batter.name : '--';
+    }
+    const loRow = document.getElementById('last-out-row');
+    const loName = document.getElementById('last-out-name');
+    if (loRow && loName) {
+        if (state.last_out) {
+            loName.textContent = formatRunnerFull(state.last_out, '--');
+            loRow.style.display = 'block';
+        } else {
+            loRow.style.display = 'none';
+        }
+    }
+
+    // Full-Width Smart Next Batter Bar
+    const nextBatterBar = document.getElementById('btn-next-batter-bar');
+    const nextBatterLbl = document.getElementById('next-batter-bar-label');
+    const isReadyForNext = !!atBatResolved || !state.current_batter;
+    if (nextBatterBar) {
+        nextBatterBar.classList.toggle('ready', isReadyForNext);
+    }
+    if (nextBatterLbl) {
+        if (state.on_deck_batter && state.on_deck_batter.name) {
+            nextBatterLbl.textContent = isReadyForNext
+                ? `▶ Bring Up Next Batter: ${state.on_deck_batter.name}`
+                : `▶ Next Batter: ${state.on_deck_batter.name}`;
+        } else {
+            nextBatterLbl.textContent = '▶ Next Batter / Rotation';
+        }
+    }
 
     const logEl = document.getElementById('play-by-play-list');
+    const tickerEl = document.getElementById('last-play-ticker-text');
     if (state.play_by_play && state.play_by_play.length) {
-        logEl.innerHTML = state.play_by_play.map(item => `<li style="margin-bottom:0.35rem;">${item}</li>`).join('');
+        if (logEl) {
+            logEl.innerHTML = state.play_by_play.map(item => `<li style="margin-bottom:0.35rem;">${item}</li>`).join('');
+        }
+        if (tickerEl) {
+            tickerEl.textContent = state.play_by_play[0];
+            tickerEl.style.color = 'var(--text)';
+        }
     } else {
-        logEl.innerHTML = '<li style="color:var(--text-muted);">No plays logged yet.</li>';
+        if (logEl) logEl.innerHTML = '<li style="color:var(--text-muted);">No plays logged yet.</li>';
+        if (tickerEl) {
+            tickerEl.textContent = 'No plays logged yet.';
+            tickerEl.style.color = 'var(--text-muted)';
+        }
     }
 
     const currentBatterId = state.current_batter ? state.current_batter.id : null;
     renderLineup('team2-lineup-container', state.team2_lineup, currentBatterId);
     renderLineup('team1-lineup-container', state.team1_lineup, currentBatterId);
 
-    // Undo buttons state
-    const undoTop = document.getElementById('btn-undo-top');
+    // Undo button state
     const undoPad = document.getElementById('btn-undo-pad');
-    if (state.can_undo) {
-        if (undoTop) undoTop.style.opacity = '1';
-        if (undoPad) undoPad.style.opacity = '1';
-    } else {
-        if (undoTop) undoTop.style.opacity = '0.5';
-        if (undoPad) undoPad.style.opacity = '0.5';
+    if (undoPad) {
+        undoPad.style.opacity = state.can_undo ? '1' : '0.5';
     }
 
     // Handle situational play announcement commentary (Uecker / Madden / NBA Jam)
@@ -499,7 +1065,7 @@ function renderState(state) {
     }
 
     // Handle batter introduction PA announcement chained into walk-up track
-    if (state.trigger_walkup && document.getElementById('auto-walkup-toggle').checked) {
+    if (state.trigger_walkup === true && document.getElementById('auto-walkup-toggle').checked) {
         if (window.DugoutSoundboard && state.batter_intro) {
             window.DugoutSoundboard.handleBatterSequence(state.batter_intro, () => {
                 playCurrentWalkup();
@@ -508,19 +1074,27 @@ function renderState(state) {
             playCurrentWalkup();
         }
     }
+
+    // Prompt if a designated courtesy runner is configured for the batter who just reached base
+    if (state.courtesy_runner_prompt) {
+        openCourtesyPromptModal(state.courtesy_runner_prompt);
+    }
 }
 
 // Client-Side Action Dispatcher
 async function sendAction(action, extraPayload = {}) {
     const payload = { action, ...extraPayload };
+    const prevSnapshot = gameState ? { ...gameState } : null;
 
     if (!navigator.onLine) {
         pushOfflineQueue(payload);
         return;
     }
 
+    let res;
+    let data;
     try {
-        const res = await fetch(ACTION_URL, {
+        res = await fetch(ACTION_URL, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -530,21 +1104,28 @@ async function sendAction(action, extraPayload = {}) {
         });
 
         if (res.status === 423) {
-            const data = await res.json();
+            data = await res.json();
             document.getElementById('scorer-lock-banner').style.display = 'flex';
             document.getElementById('active-scorer-msg').innerHTML =
                 `Scores are currently being recorded by <strong>${data.active_scorer}</strong>. You are in view-only spectator mode.`;
             return;
         }
 
-        if (res.ok) {
-            const data = await res.json();
-            renderState(data);
-        } else {
+        if (!res.ok) {
             pushOfflineQueue(payload);
+            return;
         }
+        data = await res.json();
     } catch (e) {
         pushOfflineQueue(payload);
+        return;
+    }
+
+    try {
+        resolveOutcomeTracking(action, prevSnapshot, data);
+        renderState(data);
+    } catch (err) {
+        console.error('Failed to render dugout state:', err);
     }
 }
 

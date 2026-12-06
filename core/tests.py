@@ -1,10 +1,11 @@
 import os
 import gzip
 from datetime import datetime
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from users.models import CustomUser
+from users.models.roles import UserRoleAssignment
 from core.models import SystemSetting, BackupConfiguration, BackupRecord, Announcement, Church
 from core.services.backup_service import (
     execute_backup,
@@ -136,6 +137,10 @@ class SystemAdminAndGFSTestCase(TestCase):
         resp = self.client.get(reverse('system_admin_dashboard'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Platform Telemetry &amp; Diagnostics")
+        self.assertContains(resp, "Environment &amp; Runtime")
+        self.assertContains(resp, "Platform Activity Snapshot")
+        self.assertContains(resp, 'id="emergencyBannerModal"')
+        self.assertIn('.', str(resp.context['db_size_mb']))
 
         resp = self.client.get(reverse('system_admin_backups'))
         self.assertEqual(resp.status_code, 200)
@@ -144,6 +149,7 @@ class SystemAdminAndGFSTestCase(TestCase):
         resp = self.client.get(reverse('system_admin_users'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "User Account Controls")
+        self.assertContains(resp, "Account Roles Breakdown")
 
     def test_maintenance_mode_middleware(self):
         setting = SystemSetting.get_settings()
@@ -198,6 +204,200 @@ class SystemAdminAndGFSTestCase(TestCase):
         # Password reset
         resp = self.client.post(reverse('admin_reset_user_password', args=[self.player_user.id]))
         self.assertEqual(resp.status_code, 302)
+
+    def test_admin_create_edit_delete_user_and_manual_backup_download(self):
+        self.client.force_login(self.superuser)
+
+        # Create user with auto-generated username & password (role always defaults to player)
+        resp_c = self.client.post(reverse('admin_create_user'), {
+            'first_name': 'Caleb',
+            'last_name': 'Vance',
+            'role': 'coach',
+            'email': '',
+        })
+        self.assertEqual(resp_c.status_code, 302)
+        created = CustomUser.objects.get(username='caleb_vance')
+        self.assertEqual(created.role, 'player')
+
+        # Edit user (updates info without overwriting underlying role)
+        resp_e = self.client.post(reverse('admin_edit_user', args=[created.id]), {
+            'first_name': 'Caleb',
+            'last_name': 'Vance-Updated',
+            'role': 'referee',
+            'email': 'caleb@sportsball.local',
+            'is_active': 'on',
+        })
+        self.assertEqual(resp_e.status_code, 302)
+        created.refresh_from_db()
+        self.assertEqual(created.last_name, 'Vance-Updated')
+        self.assertEqual(created.role, 'player')
+
+        # User Account Controls modal hides Role selectors and renders multi-role badges/filters
+        church = Church.objects.create(name='Grace Fellowship')
+        UserRoleAssignment.objects.create(user=created, role='church_admin', church=church)
+        UserRoleAssignment.objects.create(user=created, role='referee')
+        resp_list = self.client.get(reverse('system_admin_users'))
+        self.assertEqual(resp_list.status_code, 200)
+        self.assertNotContains(resp_list, 'id="cuRole"')
+        self.assertNotContains(resp_list, 'id="euRole"')
+        self.assertContains(resp_list, 'Church Commissioner')
+        self.assertContains(resp_list, 'Official')
+        self.assertContains(resp_list, '@caleb_vance')
+
+        resp_comm = self.client.get(reverse('system_admin_users'), {'role': 'church_commissioner'})
+        self.assertContains(resp_comm, '@caleb_vance')
+        resp_off = self.client.get(reverse('system_admin_users'), {'role': 'official'})
+        self.assertContains(resp_off, '@caleb_vance')
+        resp_play = self.client.get(reverse('system_admin_users'), {'role': 'player'})
+        self.assertContains(resp_play, '@caleb_vance')
+
+        # Cannot delete self
+        self.client.post(reverse('admin_delete_user', args=[self.superuser.id]))
+        self.assertTrue(CustomUser.objects.filter(id=self.superuser.id).exists())
+
+        # Delete created user
+        resp_d = self.client.post(reverse('admin_delete_user', args=[created.id]))
+        self.assertEqual(resp_d.status_code, 302)
+        self.assertFalse(CustomUser.objects.filter(id=created.id).exists())
+
+        # Manual backup direct download returns attachment stream
+        resp_dl = self.client.post(reverse('backup_manual_trigger'), {'destination': 'download'})
+        self.assertEqual(resp_dl.status_code, 200)
+        self.assertIn('attachment; filename="sportsball_manual_', resp_dl['Content-Disposition'])
+
+    def test_server_settings_gmail_and_registration_toggle(self):
+        # Non-superuser is blocked from Server Settings
+        self.client.force_login(self.player_user)
+        self.assertEqual(self.client.get(reverse('system_admin_settings')).status_code, 302)
+
+        # Superuser saves Server Settings with Google / Gmail email provider and closed registration
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(reverse('system_admin_settings')).status_code, 200)
+
+        resp_save = self.client.post(reverse('system_admin_settings'), {
+            'site_name': 'Grace Church Athletics',
+            'support_email': 'support@gracechurch.org',
+            'default_timezone': 'America/Chicago',
+            'dispute_window_hours': '72',
+            'maintenance_message': 'Down for Sunday maintenance',
+            'global_webhook_url': 'https://discord.com/api/webhooks/example/123',
+            'email_provider': 'gmail',
+            'smtp_username': 'league@gmail.com',
+            'smtp_password': 'abcd efgh ijkl mnop',
+            'default_from_email': 'noreply@gracechurch.org',
+        })
+        self.assertEqual(resp_save.status_code, 302)
+
+        setting = SystemSetting.get_settings()
+        self.assertEqual(setting.site_name, 'Grace Church Athletics')
+        self.assertEqual(setting.default_timezone, 'America/Chicago')
+        self.assertFalse(setting.allow_public_registration)
+        self.assertEqual(setting.dispute_window_hours, 72)
+        self.assertEqual(setting.email_provider, 'gmail')
+        self.assertEqual(setting.smtp_host, 'smtp.gmail.com')
+        self.assertEqual(setting.smtp_port, 587)
+        self.assertTrue(setting.smtp_use_tls)
+
+        conn = setting.get_email_connection()
+        self.assertEqual(conn.host, 'smtp.gmail.com')
+        self.assertEqual(conn.port, 587)
+        self.assertTrue(conn.use_tls)
+        self.assertEqual(conn.username, 'league@gmail.com')
+
+        # Public registration blocked when allow_public_registration is False
+        self.client.logout()
+        reg_resp = self.client.get(reverse('register'))
+        self.assertEqual(reg_resp.status_code, 302)
+        self.assertIn('/login/', reg_resp.url)
+
+        # Site brand name renders updated site_name on login page
+        login_resp = self.client.get(reverse('login'))
+        self.assertContains(login_resp, 'Grace Church Athletics')
+
+    def test_auth_modals_ajax_and_profile_preferences(self):
+        # Logged-out topbar shows Sign In & Register modals, hides Theme/Timezone
+        self.client.logout()
+        home_resp = self.client.get(reverse('home'))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, 'id="topbarSignInBtn"')
+        self.assertContains(home_resp, 'id="topbarRegisterBtn"')
+        self.assertContains(home_resp, 'id="authLoginModal"')
+        self.assertContains(home_resp, 'id="authRegisterModal"')
+        self.assertContains(home_resp, 'id="mobilePwaBanner"')
+        self.assertContains(home_resp, 'id="pwaInstallBtn"')
+        self.assertNotContains(home_resp, 'id="themeBtnGroup"')
+        self.assertNotContains(home_resp, 'id="userTimezoneSelect"')
+
+        # Closing public registration hides Register button & modal
+        setting = SystemSetting.get_settings()
+        setting.allow_public_registration = False
+        setting.save()
+        closed_resp = self.client.get(reverse('home'))
+        self.assertNotContains(closed_resp, 'id="topbarRegisterBtn"')
+        self.assertNotContains(closed_resp, 'id="authRegisterModal"')
+        setting.allow_public_registration = True
+        setting.save()
+
+        # AJAX login failure stays inline with JSON errors
+        bad_login = self.client.post(
+            reverse('login'),
+            {'username': 'player1@sportsball.local', 'password': 'WrongPassword!', 'next': '/leagues/'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(bad_login.status_code, 400)
+        bad_data = bad_login.json()
+        self.assertFalse(bad_data['ok'])
+        self.assertTrue(len(bad_data['errors']) > 0)
+
+        # AJAX login success preserves `next` URL
+        ok_login = self.client.post(
+            reverse('login'),
+            {'username': 'player1@sportsball.local', 'password': 'PlayerPassword123!', 'next': '/leagues/'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(ok_login.status_code, 200)
+        self.assertEqual(ok_login.json(), {'ok': True, 'redirect_url': '/leagues/'})
+
+        # Profile page now hosts Theme & Timezone preferences
+        profile_resp = self.client.get(reverse('profile'))
+        self.assertEqual(profile_resp.status_code, 200)
+        self.assertContains(profile_resp, 'id="themeBtnGroup"')
+        self.assertContains(profile_resp, 'id="userTimezoneSelect"')
+
+        # AJAX registration success preserves `next` URL
+        self.client.logout()
+        ok_reg = self.client.post(
+            reverse('register'),
+            {
+                'first_name': 'Noah',
+                'last_name': 'Brooks',
+                'email': 'noah.brooks@sportsball.local',
+                'password1': 'StrongPass123!',
+                'password2': 'StrongPass123!',
+                'agree_waiver': 'on',
+                'next': '/leagues/',
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(ok_reg.status_code, 200)
+        self.assertEqual(ok_reg.json(), {'ok': True, 'redirect_url': '/leagues/'})
+
+    def test_dev_test_accounts_env_flag(self):
+        self.client.logout()
+
+        with override_settings(SHOW_DEV_TEST_ACCOUNTS=False):
+            home_off = self.client.get(reverse('home'))
+            login_off = self.client.get(reverse('login'))
+            self.assertNotContains(home_off, 'id="devTestAccountsBox"')
+            self.assertNotContains(home_off, 'Quick Test Accounts')
+            self.assertNotContains(login_off, 'Quick Test Accounts')
+
+        with override_settings(SHOW_DEV_TEST_ACCOUNTS=True):
+            home_on = self.client.get(reverse('home'))
+            login_on = self.client.get(reverse('login'))
+            self.assertContains(home_on, 'id="devTestAccountsBox"')
+            self.assertContains(home_on, 'Quick Test Accounts')
+            self.assertContains(login_on, 'Quick Test Accounts')
 
 
 class OrganizationFormAndCommissionerTests(TestCase):

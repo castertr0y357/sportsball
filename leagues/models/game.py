@@ -31,6 +31,14 @@ class Game(models.Model):
         ('bottom', 'Bottom (Home Batting)'),
     ]
 
+    DISPUTE_CATEGORY_CHOICES = [
+        ('score', 'Score Discrepancy'),
+        ('forfeit', 'Forfeit / No-Show Challenge'),
+        ('rule_protest', 'Rule / Official Ruling Protest'),
+        ('eligibility', 'Player Eligibility / Roster Violation'),
+        ('other', 'Other / General Ruling'),
+    ]
+
     season = models.ForeignKey('Season', on_delete=models.CASCADE, related_name='games', null=True, blank=True)
     voice_pack = models.ForeignKey(
         'leagues.VoicePack',
@@ -54,6 +62,8 @@ class Game(models.Model):
     team2_score = models.PositiveIntegerField(default=0)
     team1_hits = models.PositiveIntegerField(default=0)
     team2_hits = models.PositiveIntegerField(default=0)
+    team1_over_fence_hrs = models.PositiveIntegerField(default=0)
+    team2_over_fence_hrs = models.PositiveIntegerField(default=0)
 
     # Live Dugout / Diamond State (Simplified GameChanger replacement)
     current_inning = models.PositiveIntegerField(default=1)
@@ -62,6 +72,21 @@ class Game(models.Model):
     runner_on_first = models.BooleanField(default=False)
     runner_on_second = models.BooleanField(default=False)
     runner_on_third = models.BooleanField(default=False)
+    runner_first = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    runner_second = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    runner_third = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    last_out_team1 = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    last_out_team2 = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
     team1_batter_index = models.PositiveIntegerField(default=0)
     team2_batter_index = models.PositiveIntegerField(default=0)
     current_batter = models.ForeignKey(
@@ -113,6 +138,11 @@ class Game(models.Model):
     score_submitted_at = models.DateTimeField(null=True, blank=True)
     score_confirmed = models.BooleanField(default=False, help_text="Has score been confirmed or certified by official?")
     score_dispute_notes = models.TextField(blank=True, help_text="Notes from coach or commissioner if score was disputed")
+    dispute_category = models.CharField(max_length=25, choices=DISPUTE_CATEGORY_CHOICES, blank=True, default='')
+    played_under_protest = models.BooleanField(default=False)
+    protest_resolved = models.BooleanField(default=False)
+    protest_details = models.JSONField(default=dict, blank=True)
+    official_dispute_statement = models.TextField(blank=True)
     score_audit_log = models.JSONField(default=list, blank=True, help_text="Audit log of score changes, submissions, and confirmations")
 
     
@@ -300,10 +330,17 @@ class Game(models.Model):
             'team2_score': self.team2_score,
             'team1_hits': self.team1_hits,
             'team2_hits': self.team2_hits,
+            'team1_over_fence_hrs': self.team1_over_fence_hrs,
+            'team2_over_fence_hrs': self.team2_over_fence_hrs,
             'outs': self.outs,
             'runner_on_first': self.runner_on_first,
             'runner_on_second': self.runner_on_second,
             'runner_on_third': self.runner_on_third,
+            'runner_first_id': self.runner_first_id,
+            'runner_second_id': self.runner_second_id,
+            'runner_third_id': self.runner_third_id,
+            'last_out_team1_id': self.last_out_team1_id,
+            'last_out_team2_id': self.last_out_team2_id,
             'current_half_runs': self.current_half_runs,
 
             'balls': self.balls,
@@ -323,6 +360,7 @@ class Game(models.Model):
             'current_set': self.current_set,
             'volleyball_sets': list(self.volleyball_sets or []),
             'status': self.status,
+            'play_by_play': list(self.play_by_play or []),
             'play_log_count': len(self.play_by_play or []),
         }
         snapshots = list(self.play_by_play_snapshots or [])
@@ -341,10 +379,17 @@ class Game(models.Model):
         self.team2_score = snap.get('team2_score', self.team2_score)
         self.team1_hits = snap.get('team1_hits', self.team1_hits)
         self.team2_hits = snap.get('team2_hits', self.team2_hits)
+        self.team1_over_fence_hrs = snap.get('team1_over_fence_hrs', self.team1_over_fence_hrs)
+        self.team2_over_fence_hrs = snap.get('team2_over_fence_hrs', self.team2_over_fence_hrs)
         self.outs = snap.get('outs', self.outs)
         self.runner_on_first = snap.get('runner_on_first', self.runner_on_first)
         self.runner_on_second = snap.get('runner_on_second', self.runner_on_second)
         self.runner_on_third = snap.get('runner_on_third', self.runner_on_third)
+        self.runner_first_id = snap.get('runner_first_id', self.runner_first_id)
+        self.runner_second_id = snap.get('runner_second_id', self.runner_second_id)
+        self.runner_third_id = snap.get('runner_third_id', self.runner_third_id)
+        self.last_out_team1_id = snap.get('last_out_team1_id', self.last_out_team1_id)
+        self.last_out_team2_id = snap.get('last_out_team2_id', self.last_out_team2_id)
         self.current_half_runs = snap.get('current_half_runs', self.current_half_runs)
 
         self.balls = snap.get('balls', self.balls)
@@ -365,10 +410,25 @@ class Game(models.Model):
         self.volleyball_sets = snap.get('volleyball_sets', self.volleyball_sets)
         self.status = snap.get('status', self.status)
 
-        prev_log_count = snap.get('play_log_count', len(self.play_by_play or []))
-        current_logs = list(self.play_by_play or [])
-        if len(current_logs) > prev_log_count:
-            self.play_by_play = current_logs[:prev_log_count]
+        if 'play_by_play' in snap:
+            self.play_by_play = list(snap['play_by_play'])
+        else:
+            prev_log_count = snap.get('play_log_count', len(self.play_by_play or []))
+            current_logs = list(self.play_by_play or [])
+            if len(current_logs) > prev_log_count:
+                self.play_by_play = current_logs[len(current_logs) - prev_log_count:]
+
+        for item in snap.get('stat_deltas', []):
+            from stats.models import PlayerGameStat
+            stat = PlayerGameStat.objects.filter(
+                player_id=item['player_id'],
+                game=self,
+                team_id=item['team_id'],
+                category=item['category'],
+            ).first()
+            if stat:
+                stat.value = max(0, stat.value - item['delta'])
+                stat.save(update_fields=['value'])
 
         self.play_by_play_snapshots = snapshots
         return True
@@ -567,9 +627,8 @@ class Game(models.Model):
 
     def submit_score(self, user, t1_score=None, t2_score=None):
         """
-        Handles score submission:
-        - If user is certified referee, assigned official, or commissioner: immediately marks 'completed' & 'score_confirmed=True'.
-        - If user is coach without assigned official: marks 'pending_confirmation'.
+        Handles score submission: marks game 'completed' and 'score_confirmed=True' immediately
+        so standings stay current; coaches or officials can file a post-game dispute if needed.
         """
         if t1_score is not None:
             self.team1_score = int(t1_score)
@@ -579,6 +638,9 @@ class Game(models.Model):
         now = timezone.now()
         self.score_submitted_by = user
         self.score_submitted_at = now
+        self.status = 'completed'
+        self.score_confirmed = True
+        self.score_confirmed_by = user
 
         assigned_ids = self.get_assigned_official_user_ids()
         is_official = (
@@ -589,20 +651,14 @@ class Game(models.Model):
         )
 
         if is_official:
-            self.status = 'completed'
-            self.score_confirmed = True
-            self.score_confirmed_by = user
             self.log_score_event(
                 user, 'official_finalized',
                 f"Official score verified by {user.display_name}: {self.team1.name} {self.team1_score} - {self.team2_score} {self.team2.name}"
             )
         else:
-            self.status = 'pending_confirmation'
-            self.score_confirmed = False
-            self.score_confirmed_by = None
             self.log_score_event(
                 user, 'coach_submitted',
-                f"Reported by {user.display_name}: {self.team1.name} {self.team1_score} - {self.team2_score} {self.team2.name} (Awaiting opponent confirmation)"
+                f"Finalized by {user.display_name}: {self.team1.name} {self.team1_score} - {self.team2_score} {self.team2.name}"
             )
 
     def confirm_score(self, user):
@@ -616,16 +672,56 @@ class Game(models.Model):
         )
         self.save(update_fields=['status', 'score_confirmed', 'score_confirmed_by', 'score_audit_log'])
 
-    def dispute_score(self, user, dispute_notes: str = None, opposing_t1_score=None, opposing_t2_score=None, notes: str = None):
-        """Opposing coach disputes the reported score."""
-        final_notes = dispute_notes or notes or "Opposing coach contested the submitted score."
+    def dispute_score(
+        self,
+        user,
+        dispute_notes: str = None,
+        opposing_t1_score=None,
+        opposing_t2_score=None,
+        notes: str = None,
+        category: str = 'score',
+    ):
+        """Coach or official files a dispute or protest for commissioner review."""
+        valid_categories = {c[0] for c in self.DISPUTE_CATEGORY_CHOICES}
+        clean_category = category if category in valid_categories else 'score'
+        cat_label = dict(self.DISPUTE_CATEGORY_CHOICES).get(clean_category, clean_category)
+        final_notes = dispute_notes or notes or "Contested match result."
         self.status = 'disputed'
+        self.dispute_category = clean_category
         self.score_dispute_notes = final_notes
-        details = f"Disputed by {user.display_name}. Reason: {final_notes}"
+        details = f"Disputed ({cat_label}) by {user.display_name}. Reason: {final_notes}"
         if opposing_t1_score is not None and opposing_t2_score is not None:
-            details += f" (Claims score was {opposing_t1_score} - {opposing_t2_score})"
+            details += f" (Claimed score: {opposing_t1_score} - {opposing_t2_score})"
         self.log_score_event(user, 'score_disputed', details)
-        self.save(update_fields=['status', 'score_dispute_notes', 'score_audit_log'])
+        self.save(update_fields=['status', 'dispute_category', 'score_dispute_notes', 'score_audit_log'])
+
+    def note_under_protest(self, user, protesting_team, rule_or_call: str, description: str = ''):
+        """Marks an active/scheduled game as playing under protest and captures live state snapshot."""
+        snapshot = {
+            'team1_score': self.team1_score,
+            'team2_score': self.team2_score,
+            'current_inning': self.current_inning,
+            'outs': self.outs,
+            'current_set': self.current_set,
+        }
+        self.played_under_protest = True
+        self.protest_resolved = False
+        self.protest_details = {
+            'protesting_team_id': protesting_team.id,
+            'protesting_team_name': protesting_team.name,
+            'noted_by': user.display_name,
+            'noted_at': timezone.now().isoformat(),
+            'rule_or_call': rule_or_call.strip(),
+            'description': description.strip(),
+            'snapshot': snapshot,
+        }
+        self.log_score_event(
+            user,
+            'under_protest',
+            f"Playing Under Protest noted by {protesting_team.name} ({user.display_name}): {rule_or_call.strip()} "
+            f"[Snapshot: {self.team1_score}-{self.team2_score}, Inn/Pd {self.current_inning}, Outs {self.outs}]"
+        )
+        self.save(update_fields=['played_under_protest', 'protest_resolved', 'protest_details', 'score_audit_log'])
 
     @classmethod
     def auto_finalize_stale_pending_games(cls, hours=48):
@@ -742,8 +838,16 @@ class Game(models.Model):
 
     def log_play(self, message: str):
         log = list(self.play_by_play or [])
-        half_label = "Top" if self.inning_half == 'top' else "Bot"
-        entry = f"[{half_label} {self.current_inning}] {message}"
+        league = self.season.league if (self.season and self.season.league) else None
+        if not league or league.is_diamond_sport:
+            period_tag = f"{'Top' if self.inning_half == 'top' else 'Bot'} {self.current_inning}"
+        elif league.sport in ('basketball', 'flag_football'):
+            period_tag = f"OT {self.current_inning - 4}" if self.current_inning > 4 else f"Q{self.current_inning}"
+        elif league.sport in ('volleyball', 'pickleball'):
+            period_tag = f"Set {self.current_inning}"
+        else:
+            period_tag = f"{league.period_label} {self.current_inning}"
+        entry = f"[{period_tag}] {message}"
         log.insert(0, entry)
         self.play_by_play = log[:25]
 

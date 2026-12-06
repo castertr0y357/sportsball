@@ -86,13 +86,14 @@ class DisciplineVenuesAndConductE2ETest(BasePlaywrightTestCase):
         self.assertIn("Sportsmanship Scorecard", page.content())
         self.assertIn("Christian Fellowship", page.content())
 
-        # Submit sportsmanship evaluation for Grace Sluggers
-        page.select_option('select[name="rated_team_id"]', str(self.team_sluggers.id))
-        page.select_option('select[name="score"]', '5')
-        page.select_option('select[name="respect_for_officials"]', '5')
-        page.select_option('select[name="bench_conduct"]', '5')
-        page.fill('textarea[name="notes"]', 'Exemplary fellowship and encouragement')
-        page.locator('form button:has-text("Submit Sportsmanship Rating")').click()
+        # Submit sportsmanship evaluation for Grace Sluggers (modal auto-opens on completed game)
+        page.wait_for_selector('#sportsmanshipModal[open]')
+        page.select_option('#sportsmanshipModal select[name="rated_team_id"]', str(self.team_sluggers.id))
+        page.select_option('#sportsmanshipModal select[name="score"]', '5')
+        page.select_option('#sportsmanshipModal select[name="respect_for_officials"]', '5')
+        page.select_option('#sportsmanshipModal select[name="bench_conduct"]', '5')
+        page.fill('#sportsmanshipModal textarea[name="notes"]', 'Exemplary fellowship and encouragement')
+        page.locator('#sportsmanshipModal button:has-text("Submit Sportsmanship Rating")').click()
         page.wait_for_load_state("networkidle")
 
         # Verify rating appears on game detail

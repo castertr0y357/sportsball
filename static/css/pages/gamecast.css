@@ -1,57 +1,95 @@
-  .gamecast-board {
-    background: #0f172a;
-    color: #fff;
-    border-radius: var(--radius);
-    padding: 1.5rem;
-    margin-bottom: 1.5rem;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 1.25rem;
-    align-items: center;
+  /* GameCast Spectator Enhancements (builds on dugout.css broadcast scoreboard) */
+  .gc-pill-live {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
   }
-  .gc-team {
+  .gc-pill-scheduled {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #075985;
+  }
+  .gc-pill-final {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+    color: #334155;
+  }
+
+  .gc-runner-callout {
+    display: inline-block;
+    margin-top: 0.45rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .gc-play-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+  }
+  .gc-play-item {
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    background: var(--surface-alt);
+    border-left: 3px solid var(--border);
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+  .gc-play-hr {
+    background: rgba(245, 158, 11, 0.14);
+    border-left-color: #d97706;
+    font-weight: 700;
+  }
+  .gc-play-score {
+    background: rgba(22, 163, 74, 0.11);
+    border-left-color: #16a34a;
+    font-weight: 600;
+  }
+  .gc-play-retired {
+    background: rgba(37, 99, 235, 0.08);
+    border-left-color: #2563eb;
+    font-weight: 600;
+  }
+
+  .gc-roster-card {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: #1e293b;
-    padding: 0.9rem 1.1rem;
-    border-radius: 0.5rem;
-    margin-bottom: 0.65rem;
+    gap: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    margin-bottom: 0.45rem;
   }
-  .gc-score {
-    font-size: 2.4rem;
-    font-weight: 800;
-    color: #fbbf24;
+  .gc-roster-card.is-batting-now {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.09);
   }
-  .gc-diamond {
-    position: relative;
-    width: 150px;
-    height: 150px;
-    margin: 0.5rem auto;
+  .gc-stat-chips {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
-  .gc-base {
-    position: absolute;
-    width: 40px;
-    height: 40px;
-    transform: rotate(45deg);
-    border: 2px solid #64748b;
-    background: #1e293b;
-    border-radius: 4px;
+  .gc-stat-chip {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.15rem 0.42rem;
+    border-radius: 5px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    white-space: nowrap;
   }
-  .gc-base.occupied {
-    background: #f59e0b;
-    border-color: #fde68a;
-    box-shadow: 0 0 12px rgba(245, 158, 11, 0.85);
-  }
-  .gc-2b { top: 8px; left: 55px; }
-  .gc-3b { top: 55px; left: 8px; }
-  .gc-1b { top: 55px; right: 8px; }
-  .gc-home {
-    position: absolute;
-    bottom: 8px;
-    left: 57px;
-    width: 36px;
-    height: 36px;
-    background: #e2e8f0;
-    clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+  .gc-stat-chip.has-val {
+    color: var(--text);
+    border-color: #94a3b8;
   }

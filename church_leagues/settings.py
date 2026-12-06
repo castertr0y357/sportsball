@@ -9,6 +9,7 @@ SECRET_KEY = os.environ.get(
 )
 
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
+SHOW_DEV_TEST_ACCOUNTS = os.environ.get('SHOW_DEV_TEST_ACCOUNTS', 'false').lower() in ('1', 'true', 'yes', 'on')
 
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',')
 
@@ -69,6 +70,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'core.context_processors.announcement_alerts',
                 'core.context_processors.emergency_banner',
+                'core.context_processors.action_center',
             ],
         },
     },
