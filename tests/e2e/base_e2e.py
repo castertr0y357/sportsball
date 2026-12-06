@@ -22,13 +22,27 @@ class BasePlaywrightTestCase(StaticLiveServerTestCase):
         os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
         super().setUpClass()
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(headless=True)
+        cls.browser = cls.playwright.chromium.launch(
+            headless=True,
+            args=[
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--mute-audio",
+                "--autoplay-policy=no-user-gesture-required",
+            ],
+        )
 
     @classmethod
     def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
-        super().tearDownClass()
+        try:
+            if getattr(cls, "browser", None):
+                cls.browser.close()
+        finally:
+            try:
+                if getattr(cls, "playwright", None):
+                    cls.playwright.stop()
+            finally:
+                super().tearDownClass()
 
     def setUp(self):
         super().setUp()

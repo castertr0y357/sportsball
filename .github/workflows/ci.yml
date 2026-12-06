@@ -56,11 +56,13 @@ jobs:
           python manage.py test leagues users core --noinput
 
       - name: Run Playwright End-to-End Browser Tests
+        timeout-minutes: 10
         env:
           DJANGO_SECRET_KEY: 'ci-secret-key-for-testing'
           DJANGO_DEBUG: 'True'
+          PYTHONUNBUFFERED: '1'
         run: |
-          python manage.py test tests.e2e --noinput
+          python manage.py test tests.e2e --noinput -v 2
 
   build-container:
     name: Build & Push Docker Image
