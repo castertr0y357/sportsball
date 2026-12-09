@@ -73,6 +73,9 @@
                     <span id="gc-team2-bonus-badge" class="bonus-badge" style="display:none;"></span>
                     <small style="color:#94a3b8;">Fouls: <strong id="gc-team2-fouls" style="color:#e2e8f0;">0</strong> &bull; TO: <strong id="gc-team2-to" style="color:#e2e8f0;">3</strong></small>
                 </div>
+                <div id="gc-team2-flag-meta" style="display:none; margin-top:0.2rem;">
+                    <small style="color:#94a3b8;">TO: <strong id="gc-team2-flag-to" style="color:#e2e8f0;">3</strong></small>
+                </div>
             </div>
             <div style="text-align:right;">
                 <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.06em; color:#94a3b8; font-weight:700; margin-bottom:-0.15rem;" id="gc-score-lbl-away">{{ game.season.league.score_label|default:"Points" }}</div>
@@ -92,6 +95,9 @@
                     <span id="gc-team1-bonus-badge" class="bonus-badge" style="display:none;"></span>
                     <small style="color:#94a3b8;">Fouls: <strong id="gc-team1-fouls" style="color:#e2e8f0;">0</strong> &bull; TO: <strong id="gc-team1-to" style="color:#e2e8f0;">3</strong></small>
                 </div>
+                <div id="gc-team1-flag-meta" style="display:none; margin-top:0.2rem;">
+                    <small style="color:#94a3b8;">TO: <strong id="gc-team1-flag-to" style="color:#e2e8f0;">3</strong></small>
+                </div>
             </div>
             <div style="text-align:right;">
                 <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.06em; color:#94a3b8; font-weight:700; margin-bottom:-0.15rem;" id="gc-score-lbl-home">{{ game.season.league.score_label|default:"Points" }}</div>
@@ -107,6 +113,7 @@
                 <span id="gc-period-wrap">
                     <span id="gc-inning-half">Top</span> <span id="gc-inning">1</span>
                 </span>
+                <span id="gc-flag-clock-pill" class="dugout-status-pill" style="display:none; background:#1e293b; border-color:#475569; color:#fde68a; font-variant-numeric:tabular-nums; vertical-align:middle; margin-left:0.3rem;">&#9201;&#65039; 20:00</span>
                 <span id="gc-outs-wrap">&bull; <span style="color:#fde68a;" id="gc-outs">0 Outs</span></span>
                 <span id="gc-scoreboard-run-limit" style="display:none; font-size:0.88rem; color:#93c5fd;">&bull; <span id="gc-inning-run-count">0</span>/<span id="gc-inning-run-max">5</span> Runs</span>
             </div>
@@ -142,6 +149,25 @@
                     <div class="base-home" title="Home Plate"></div>
                 </div>
                 <div id="gc-runner-callout" class="gc-runner-callout" style="display:none;"></div>
+            </div>
+
+            <!-- Flag Football Field Strip (Spectator View) -->
+            <div id="gc-flag-field-wrap" class="flag-field-wrap" style="display:none;">
+                <div class="flag-field-readout">
+                    <span id="gc-flag-down-readout">1st Down &bull; Own 10</span>
+                    <span id="gc-flag-pat-badge" class="flag-pat-badge" style="display:none;">PAT Attempt Pending</span>
+                </div>
+                <div class="flag-field-strip">
+                    <div class="flag-endzone">AWAY</div>
+                    <div class="flag-playfield">
+                        <div id="gc-flag-yard-markers"></div>
+                        <div id="gc-flag-ball-marker" class="flag-ball-marker" style="left:16.7%;">&#127944; 10 &#9654;</div>
+                    </div>
+                    <div class="flag-endzone flag-endzone-opp">HOME</div>
+                </div>
+                <small style="display:block; color:#94a3b8; margin-top:0.3rem; font-size:0.74rem;">
+                    <span id="gc-flag-field-len-label">60</span>-yd field
+                </small>
             </div>
         </div>
 
@@ -360,8 +386,37 @@ function renderPlayLog(state) {
     }
 }
 
+let gcClockBaseSec = 1200;
+let gcClockBaseTs = Date.now();
+let gcClockRunning = false;
+
+function formatGcClockMmSs(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${mins}:${rem < 10 ? '0' : ''}${rem}`;
+}
+
+function updateGcClockPillUI() {
+    const pill = document.getElementById('gc-flag-clock-pill');
+    if (!pill || !gcState) return;
+    if (gcState.sport !== 'flag_football') {
+        pill.style.display = 'none';
+        return;
+    }
+    pill.style.display = 'inline-flex';
+    const elapsed = gcClockRunning ? Math.floor((Date.now() - gcClockBaseTs) / 1000) : 0;
+    const rem = Math.max(0, gcClockBaseSec - elapsed);
+    pill.textContent = `⏱️ ${formatGcClockMmSs(rem)}`;
+    pill.style.color = rem <= 120 ? '#fca5a5' : '#fde68a';
+}
+
 function updateGameCast(state) {
     gcState = state;
+    gcClockBaseSec = Number(state.clock_seconds_remaining !== undefined ? state.clock_seconds_remaining : 1200);
+    gcClockBaseTs = Date.now();
+    gcClockRunning = !!state.clock_running;
+    updateGcClockPillUI();
     document.getElementById('gc-team1-score').textContent = state.team1_score;
     document.getElementById('gc-team2-score').textContent = state.team2_score;
     document.getElementById('gc-team1-hits').textContent = state.team1_hits;
@@ -369,15 +424,63 @@ function updateGameCast(state) {
 
     const isDiamond = state.is_diamond_sport !== undefined ? state.is_diamond_sport : true;
     const isBasketball = (state.sport === 'basketball');
+    const isFlag = (state.sport === 'flag_football');
     const periodLabel = state.period_label || 'Period';
     const scoreLabel = state.score_label || 'Points';
 
     const gcBballMeta1 = document.getElementById('gc-team1-bball-meta');
     const gcBballMeta2 = document.getElementById('gc-team2-bball-meta');
+    const gcFlagMeta1 = document.getElementById('gc-team1-flag-meta');
+    const gcFlagMeta2 = document.getElementById('gc-team2-flag-meta');
     const gcPossWrap = document.getElementById('gc-possession-wrap');
     if (gcBballMeta1) gcBballMeta1.style.display = isBasketball ? 'block' : 'none';
     if (gcBballMeta2) gcBballMeta2.style.display = isBasketball ? 'block' : 'none';
+    if (gcFlagMeta1) gcFlagMeta1.style.display = isFlag ? 'block' : 'none';
+    if (gcFlagMeta2) gcFlagMeta2.style.display = isFlag ? 'block' : 'none';
     if (gcPossWrap) gcPossWrap.style.display = isBasketball ? 'block' : 'none';
+    if (isFlag) {
+        const f1To = document.getElementById('gc-team1-flag-to');
+        const f2To = document.getElementById('gc-team2-flag-to');
+        if (f1To) f1To.textContent = state.team1_timeouts_remaining !== undefined ? state.team1_timeouts_remaining : 3;
+        if (f2To) f2To.textContent = state.team2_timeouts_remaining !== undefined ? state.team2_timeouts_remaining : 3;
+
+        const fieldLen = Number(state.flag_field_length || 60);
+        const yardline = Math.max(1, Math.min(fieldLen - 1, Number(state.flag_yardline || (fieldLen <= 50 ? 5 : 10))));
+        const downNum = Number(state.flag_down || 1);
+        const downStr = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' }[downNum] || `${downNum}th`;
+        const ydText = state.flag_yardline_label || (yardline === Math.floor(fieldLen / 2) ? `Midfield (${yardline})` : (yardline < fieldLen / 2 ? `Own ${yardline}` : `Opp ${fieldLen - yardline}`));
+        const gcReadout = document.getElementById('gc-flag-down-readout');
+        if (gcReadout) gcReadout.textContent = `${downStr} Down • ${ydText}`;
+        const gcPat = document.getElementById('gc-flag-pat-badge');
+        if (gcPat) gcPat.style.display = state.flag_pat_pending ? 'inline-block' : 'none';
+        const gcLen = document.getElementById('gc-flag-field-len-label');
+        if (gcLen) gcLen.textContent = fieldLen;
+
+        const isAwayPoss = (state.inning_half !== 'bottom');
+        const physicalYard = isAwayPoss ? yardline : (fieldLen - yardline);
+        const pct = Math.max(4, Math.min(96, (physicalYard / fieldLen) * 100));
+        const gcBall = document.getElementById('gc-flag-ball-marker');
+        if (gcBall) {
+            gcBall.style.left = `${pct.toFixed(1)}%`;
+            const shortYd = yardline <= Math.floor(fieldLen / 2) ? yardline : (fieldLen - yardline);
+            gcBall.textContent = isAwayPoss ? `🏈 ${shortYd} ▶` : `◀ 🏈 ${shortYd}`;
+        }
+        const gcMarkers = document.getElementById('gc-flag-yard-markers');
+        if (gcMarkers) {
+            const q1 = Math.floor(fieldLen / 4);
+            const mid = Math.floor(fieldLen / 2);
+            const q3 = Math.floor((3 * fieldLen) / 4);
+            const ticks = [
+                { y: q1, lbl: `${q1}`, isMid: false },
+                { y: mid, lbl: `MID (${mid})`, isMid: true },
+                { y: q3, lbl: `${fieldLen - q3}`, isMid: false },
+            ];
+            gcMarkers.innerHTML = ticks.map(t => {
+                const leftPct = ((t.y / fieldLen) * 100).toFixed(2);
+                return `<div class="flag-yard-line${t.isMid ? ' is-midfield' : ''}" style="left:${leftPct}%;"><span class="flag-yard-label">${t.lbl}</span></div>`;
+            }).join('');
+        }
+    }
     if (isBasketball) {
         const possPill = document.getElementById('gc-possession-pill');
         if (possPill) possPill.textContent = state.possession_side === 'home' ? 'Home Possession ►' : '◄ Away Possession';
@@ -425,18 +528,27 @@ function updateGameCast(state) {
         }
     }
 
-    // Broadcast batting highlight + At-Bat pill
+    // Broadcast batting / possession highlight + badge
     const isBottom = state.inning_half === 'bottom';
+    const showGcPoss = isDiamond || isFlag;
     const boxAway = document.getElementById('gc-score-box-away');
     const boxHome = document.getElementById('gc-score-box-home');
     const pillAway = document.getElementById('gc-away-at-bat-pill');
     const pillHome = document.getElementById('gc-home-at-bat-pill');
-    if (boxAway) boxAway.classList.toggle('is-batting', isDiamond && !isBottom);
-    if (boxHome) boxHome.classList.toggle('is-batting', isDiamond && isBottom);
-    if (pillAway) pillAway.style.display = (isDiamond && !isBottom) ? 'inline-flex' : 'none';
-    if (pillHome) pillHome.style.display = (isDiamond && isBottom) ? 'inline-flex' : 'none';
+    if (boxAway) boxAway.classList.toggle('is-batting', showGcPoss && !isBottom);
+    if (boxHome) boxHome.classList.toggle('is-batting', showGcPoss && isBottom);
+    if (pillAway) {
+        pillAway.textContent = isFlag ? '🏈 POSSESSION' : '⚾ AT BAT';
+        pillAway.style.display = (showGcPoss && !isBottom) ? 'inline-flex' : 'none';
+    }
+    if (pillHome) {
+        pillHome.textContent = isFlag ? '🏈 POSSESSION' : '⚾ AT BAT';
+        pillHome.style.display = (showGcPoss && isBottom) ? 'inline-flex' : 'none';
+    }
 
     document.getElementById('gc-diamond-wrap').style.display = isDiamond ? 'block' : 'none';
+    const gcFlagWrap = document.getElementById('gc-flag-field-wrap');
+    if (gcFlagWrap) gcFlagWrap.style.display = isFlag ? 'block' : 'none';
     document.getElementById('gc-outs-wrap').style.display = isDiamond ? 'inline' : 'none';
     const countWrap = document.getElementById('gc-count-tracker-wrap');
     if (countWrap) countWrap.style.display = isDiamond ? 'block' : 'none';
@@ -472,6 +584,12 @@ function updateGameCast(state) {
     } else if (isBasketball && (state.current_inning || 1) > 4) {
         document.getElementById('gc-inning-half').textContent = 'OT';
         document.getElementById('gc-inning').textContent = (state.current_inning - 4);
+    } else if (isFlag && (state.current_inning || 1) > 2) {
+        document.getElementById('gc-inning-half').textContent = 'OT';
+        document.getElementById('gc-inning').textContent = (state.current_inning - 2);
+    } else if (isFlag) {
+        document.getElementById('gc-inning-half').textContent = 'Half';
+        document.getElementById('gc-inning').textContent = state.current_inning || 1;
     } else {
         document.getElementById('gc-inning-half').textContent = periodLabel;
         document.getElementById('gc-inning').textContent = state.current_inning;
@@ -539,6 +657,7 @@ function updateGameCast(state) {
 }
 
 updateGameCast(initialData);
+setInterval(updateGcClockPillUI, 1000);
 if (!initialData || initialData.status !== 'completed') {
     gcPollTimer = setInterval(async () => {
         try {

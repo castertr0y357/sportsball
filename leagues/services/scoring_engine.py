@@ -31,6 +31,31 @@ def _ser_player(player) -> Optional[dict[str, Any]]:
     }
 
 
+def _flag_field_length(game: Game) -> int:
+    """Return configured Flag Football field length in yards (default 60)."""
+    league = game.season.league if (game.season and game.season.league) else None
+    val = getattr(league, 'flag_field_length', None) if league else None
+    return int(val or 60)
+
+
+def _flag_start_yardline(field_len: int) -> int:
+    """Return standard drive starting yardline for a given field length."""
+    return 5 if field_len <= 50 else 10
+
+
+def _format_flag_yardline(yardline: int, field_len: int) -> str:
+    """Format offensive ball spot relative to Own/Midfield/Opp territory."""
+    mid = field_len // 2
+    y = int(yardline or 0)
+    if y <= 0:
+        return "Goal Line"
+    if y == mid:
+        return f"Midfield ({mid})"
+    if y < mid:
+        return f"Own {y}"
+    return f"Opp {max(1, field_len - y)}"
+
+
 def _peek_upcoming_batters(game: Game):
     """Returns (on_deck_player, in_the_hole_player) for the current batting team."""
     team = game.batting_team
@@ -141,6 +166,12 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         bucket = player_stats.setdefault(pid, {'H': 0, 'HR': 0, 'R': 0, 'RBI': 0})
         bucket[stat_cat_map[row['category']]] = row['value']
 
+    live_clock_remaining = game.clock_seconds_remaining if game.clock_seconds_remaining is not None else 1200
+    if game.clock_running and game.clock_last_started_at:
+        elapsed_secs = int((timezone.now() - game.clock_last_started_at).total_seconds())
+        if elapsed_secs > 0:
+            live_clock_remaining = max(0, live_clock_remaining - elapsed_secs)
+
     return {
         'game_id': game.id,
         'player_stats': player_stats,
@@ -192,8 +223,9 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         'enable_flag_football_clocks': game.season.league.enable_flag_football_clocks if game.season and game.season.league else False,
         'enable_time_limit_clock': game.season.league.enable_time_limit_clock if game.season and game.season.league else False,
         'enable_timeout_clock': game.season.league.enable_timeout_clock if game.season and game.season.league else True,
-        'clock_seconds_remaining': game.clock_seconds_remaining,
+        'clock_seconds_remaining': live_clock_remaining,
         'clock_running': game.clock_running,
+        'clock_last_started_at': game.clock_last_started_at.isoformat() if game.clock_last_started_at else None,
         'balls': game.balls,
         'strikes': game.strikes,
         'courtesy_foul_used': game.courtesy_foul_used,
@@ -206,6 +238,16 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         'team2_double_bonus': bool(game.team1_fouls >= 10),
         'team1_timeouts_remaining': game.team1_timeouts_remaining,
         'team2_timeouts_remaining': game.team2_timeouts_remaining,
+        'flag_field_length': _flag_field_length(game),
+        'flag_down': game.flag_down or 1,
+        'flag_yardline': game.flag_yardline if game.flag_yardline is not None else _flag_start_yardline(_flag_field_length(game)),
+        'flag_yardline_label': _format_flag_yardline(
+            game.flag_yardline if game.flag_yardline is not None else _flag_start_yardline(_flag_field_length(game)),
+            _flag_field_length(game),
+        ),
+        'flag_pat_pending': bool(game.flag_pat_pending),
+        'flag_pat_team': game.flag_pat_team or '',
+        'flag_possession_team': 'team2' if game.inning_half == 'top' else 'team1',
         'current_set': game.current_set,
         'volleyball_sets': game.volleyball_sets or [],
         'volleyball_serving_team_id': game.volleyball_serving_team_id,
@@ -1031,10 +1073,188 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
             game.team1_fouls = 0
             game.team2_fouls = 0
             game.log_play("Halftime complete — Quarter 3 underway (Team fouls reset).")
-        elif sport in ('basketball', 'flag_football') and game.current_inning > 4:
+        elif sport == 'basketball' and game.current_inning > 4:
             game.log_play(f"Overtime {game.current_inning - 4} (OT {game.current_inning - 4}) underway.")
+        elif sport == 'flag_football':
+            if game.current_inning == 2:
+                game.team1_timeouts_remaining = 3
+                game.team2_timeouts_remaining = 3
+                game.clock_seconds_remaining = 1200
+                game.clock_running = False
+                game.clock_last_started_at = None
+                game.log_play("Halftime complete — Half 2 underway (Timeouts & 20:00 clock reset).")
+            elif game.current_inning > 2:
+                game.log_play(f"Overtime {game.current_inning - 2} (OT {game.current_inning - 2}) underway.")
+            else:
+                game.log_play(f"Half {game.current_inning} underway.")
         else:
             game.log_play(f"{period_lbl} {game.current_inning} underway.")
+
+    elif action == 'flag_set_yardline':
+        field_len = _flag_field_length(game)
+        old_yard = max(1, min(field_len - 1, int(game.flag_yardline or _flag_start_yardline(field_len))))
+        if 'yardline' in payload:
+            target = int(payload['yardline'])
+        else:
+            target = old_yard + int(payload.get('delta', 0))
+        new_yard = max(1, min(field_len - 1, target))
+        game.flag_yardline = new_yard
+        markers = (field_len // 4, field_len // 2, (3 * field_len) // 4)
+        crossed_first = new_yard > old_yard and any(old_yard < m <= new_yard for m in markers)
+        yd_label = _format_flag_yardline(new_yard, field_len)
+        if crossed_first:
+            game.flag_down = 1
+            game.log_play(f"1st Down! Ball spotted at {yd_label}.")
+        else:
+            game.log_play(f"Ball spotted at {yd_label} (Down {game.flag_down}).")
+
+    elif action == 'flag_next_down':
+        field_len = _flag_field_length(game)
+        off_code = 'team2' if game.inning_half == 'top' else 'team1'
+        off_name = game.team2.name if off_code == 'team2' else game.team1.name
+        def_name = game.team1.name if off_code == 'team2' else game.team2.name
+        if (game.flag_down or 1) >= 4:
+            game.inning_half = 'bottom' if game.inning_half == 'top' else 'top'
+            game.flag_down = 1
+            game.flag_yardline = max(1, min(field_len - 1, field_len - (game.flag_yardline or _flag_start_yardline(field_len))))
+            yd_label = _format_flag_yardline(game.flag_yardline, field_len)
+            game.log_play(f"Turnover on Downs! {def_name} takes over at {yd_label}.")
+        else:
+            game.flag_down = (game.flag_down or 1) + 1
+            down_str = {1: '1st', 2: '2nd', 3: '3rd', 4: '4th'}.get(game.flag_down, f"{game.flag_down}th")
+            yd_label = _format_flag_yardline(game.flag_yardline, field_len)
+            game.log_play(f"{down_str} Down for {off_name} at {yd_label}.")
+
+    elif action == 'flag_first_down':
+        field_len = _flag_field_length(game)
+        game.flag_down = 1
+        off_name = game.team2.name if game.inning_half == 'top' else game.team1.name
+        yd_label = _format_flag_yardline(game.flag_yardline, field_len)
+        game.log_play(f"1st Down for {off_name} at {yd_label}.")
+
+    elif action == 'flag_touchdown':
+        off_code = 'team2' if game.inning_half == 'top' else 'team1'
+        if off_code == 'team1':
+            game.team1_score += 6
+            off_name = game.team1.name
+        else:
+            game.team2_score += 6
+            off_name = game.team2.name
+        game.flag_pat_pending = True
+        game.flag_pat_team = off_code
+        game.log_play(f"TOUCHDOWN {off_name}! (+6 pts — PAT attempt pending)")
+
+    elif action == 'flag_pat':
+        field_len = _flag_field_length(game)
+        pat_code = game.flag_pat_team or ('team2' if game.inning_half == 'top' else 'team1')
+        def_code = 'team1' if pat_code == 'team2' else 'team2'
+        pat_name = game.team1.name if pat_code == 'team1' else game.team2.name
+        def_name = game.team2.name if pat_code == 'team1' else game.team1.name
+        res = payload.get('result', 'fail')
+        if res == '1pt':
+            if pat_code == 'team1':
+                game.team1_score += 1
+            else:
+                game.team2_score += 1
+            game.log_play(f"PAT GOOD (+1 pt) by {pat_name}!")
+        elif res == '2pt':
+            if pat_code == 'team1':
+                game.team1_score += 2
+            else:
+                game.team2_score += 2
+            game.log_play(f"2-PT CONVERSION GOOD (+2 pts) by {pat_name}!")
+        elif res == 'def_return':
+            if def_code == 'team1':
+                game.team1_score += 2
+            else:
+                game.team2_score += 2
+            game.log_play(f"DEFENSIVE PAT RETURN (+2 pts) by {def_name}!")
+        else:
+            game.log_play(f"PAT failed (no good) by {pat_name}.")
+        game.flag_pat_pending = False
+        game.flag_pat_team = ''
+        game.inning_half = 'top' if def_code == 'team2' else 'bottom'
+        game.flag_down = 1
+        game.flag_yardline = _flag_start_yardline(field_len)
+
+    elif action == 'flag_turnover':
+        field_len = _flag_field_length(game)
+        kind = payload.get('kind', 'manual')
+        game.inning_half = 'bottom' if game.inning_half == 'top' else 'top'
+        new_off_name = game.team1.name if game.inning_half == 'bottom' else game.team2.name
+        game.flag_down = 1
+        if kind == 'punt':
+            game.flag_yardline = _flag_start_yardline(field_len)
+        else:
+            game.flag_yardline = max(1, min(field_len - 1, field_len - (game.flag_yardline or _flag_start_yardline(field_len))))
+        yd_label = _format_flag_yardline(game.flag_yardline, field_len)
+        msg_map = {
+            'interception': f"INTERCEPTION! {new_off_name} takes over at {yd_label}.",
+            'fumble': f"FUMBLE RECOVERY! {new_off_name} takes over at {yd_label}.",
+            'punt': f"Punt — {new_off_name} takes over at {yd_label}.",
+            'downs': f"Turnover on Downs! {new_off_name} takes over at {yd_label}.",
+        }
+        game.log_play(msg_map.get(kind, f"Possession switched to {new_off_name} at {yd_label}."))
+
+    elif action == 'flag_pick_six':
+        off_code = 'team2' if game.inning_half == 'top' else 'team1'
+        def_code = 'team1' if off_code == 'team2' else 'team2'
+        if def_code == 'team1':
+            game.team1_score += 6
+            def_name = game.team1.name
+        else:
+            game.team2_score += 6
+            def_name = game.team2.name
+        game.inning_half = 'top' if def_code == 'team2' else 'bottom'
+        game.flag_pat_pending = True
+        game.flag_pat_team = def_code
+        game.log_play(f"PICK-SIX! Defensive Touchdown by {def_name}! (+6 pts — PAT pending)")
+
+    elif action == 'flag_safety':
+        field_len = _flag_field_length(game)
+        off_code = 'team2' if game.inning_half == 'top' else 'team1'
+        def_code = 'team1' if off_code == 'team2' else 'team2'
+        if def_code == 'team1':
+            game.team1_score += 2
+            def_name = game.team1.name
+        else:
+            game.team2_score += 2
+            def_name = game.team2.name
+        game.inning_half = 'top' if def_code == 'team2' else 'bottom'
+        game.flag_down = 1
+        game.flag_yardline = _flag_start_yardline(field_len)
+        game.log_play(f"SAFETY! +2 pts to {def_name} — {def_name} takes possession at Own {game.flag_yardline}.")
+
+    elif action == 'flag_ref_event':
+        field_len = _flag_field_length(game)
+        off_name = game.team2.name if game.inning_half == 'top' else game.team1.name
+        def_name = game.team1.name if game.inning_half == 'top' else game.team2.name
+        ev = payload.get('event', '')
+        yard_delta = int(payload.get('yard_delta', 0) or 0)
+        if yard_delta != 0:
+            cur_yd = int(game.flag_yardline or _flag_start_yardline(field_len))
+            game.flag_yardline = max(1, min(field_len - 1, cur_yd + yard_delta))
+        if ev == 'pass_interference':
+            game.flag_down = 1
+        elif payload.get('advance_down'):
+            if (game.flag_down or 1) >= 4:
+                game.inning_half = 'bottom' if game.inning_half == 'top' else 'top'
+                game.flag_down = 1
+                game.flag_yardline = max(1, min(field_len - 1, field_len - (game.flag_yardline or _flag_start_yardline(field_len))))
+            else:
+                game.flag_down = (game.flag_down or 1) + 1
+        yd_label = _format_flag_yardline(game.flag_yardline, field_len)
+        labels = {
+            'pass_complete': f"Pass Complete — {off_name} ({yd_label}).",
+            'run': f"Run Play — {off_name} ({yd_label}).",
+            'incomplete': f"Incomplete Pass — {off_name} ({yd_label}).",
+            'out_of_bounds': f"Out of Bounds — {off_name} ({yd_label}).",
+            'delay_of_game': f"PENALTY: Delay of Game (-5 yds) on {off_name} -> {yd_label}.",
+            'false_start': f"PENALTY: False Start (-5 yds) on {off_name} -> {yd_label}.",
+            'flag_guarding': f"PENALTY: Flag Guarding (-10 yds) on {off_name} -> {yd_label}.",
+            'pass_interference': f"PENALTY: Pass Interference on {def_name} — Automatic 1st Down for {off_name}.",
+        }
+        game.log_play(labels.get(ev, f"Official event ({ev}) — {off_name} at {yd_label}."))
 
     elif action == 'toggle_possession':
         game.inning_half = 'bottom' if game.inning_half == 'top' else 'top'
@@ -1262,7 +1482,11 @@ def apply_scoring_action(game: Game, action: str, payload: dict[str, Any]) -> tu
         game.play_by_play_snapshots[-1]['stat_deltas'] = list(game._stat_deltas)
 
     # Automated Tiered Mercy Rule Check
-    if action in ('single', 'double', 'triple', 'homerun', 'walk', 'run_plus', 'reached_on_error', 'sacrifice_fly'):
+    if action in (
+        'single', 'double', 'triple', 'homerun', 'walk', 'run_plus',
+        'reached_on_error', 'sacrifice_fly', 'flag_touchdown', 'flag_pat',
+        'flag_pick_six', 'flag_safety',
+    ):
         game.check_mercy_rule()
 
     game.save()

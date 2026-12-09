@@ -48,6 +48,18 @@ class DugoutConsoleView(ScorekeeperAccessMixin, View):
         })
 
 
+class RefTimerView(ScorekeeperAccessMixin, View):
+    """Mobile-first Field Official timer & play-loop console synced with Live Console and GameCast."""
+
+    def get(self, request, game_id: int):
+        game = self.get_game()
+        state = scoring_engine.serialize_game_state(game)
+        return render(request, 'leagues/ref_timer.html', {
+            'game': game,
+            'initial_state_json': json.dumps(state),
+        })
+
+
 class DugoutActionView(LoginRequiredMixin, JsonResponseMixin, View):
     """AJAX endpoint for 1-tap Dugout Console actions with 10-state undo stack."""
 

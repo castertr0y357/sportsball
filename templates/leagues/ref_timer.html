@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Ref Timers | {{ game.team2.name }} at {{ game.team1.name }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/pages/dugout.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/ref_timer.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="ref-shell">
+    <!-- Top Navigation & Audio/Wake Status -->
+    <div class="ref-topbar">
+        <a href="{% url 'dugout_console' game.id %}" class="btn btn-sm btn-secondary">
+            &larr; Scorekeeper Console
+        </a>
+        <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+            <span id="ref-wake-badge" class="dugout-status-pill dugout-pill-awake" style="display:none;">&#128274; Awake</span>
+            <button type="button" id="btn-ref-sound" class="dugout-status-pill dugout-pill-commentary is-on" onclick="toggleRefSound()">
+                &#128266; Sound: ON
+            </button>
+        </div>
+    </div>
+
+    <!-- Master Half Clock + Compact Score & Down Strip at Top -->
+    <div class="ref-clock-card">
+        <div class="ref-compact-score">
+            <span id="ref-box-away" class="ref-compact-team">
+                <span id="ref-poss-away" style="display:none;">&#127944; </span>{{ game.team2.name }} <strong id="ref-score-away" style="color:#f59e0b;">{{ game.team2_score }}</strong>
+            </span>
+            <span style="color:#64748b;">vs</span>
+            <span id="ref-box-home" class="ref-compact-team">
+                <span id="ref-poss-home" style="display:none;">&#127944; </span>{{ game.team1.name }} <strong id="ref-score-home" style="color:#f59e0b;">{{ game.team1_score }}</strong>
+            </span>
+        </div>
+
+        <div class="ref-clock-label">Master Half Clock (Tap Time to Edit)</div>
+        <div id="ref-game-clock" class="ref-clock-digits ref-clickable-digits" onclick="promptSetGameClock()" title="Tap to enter exact MM:SS time">20:00</div>
+        <div id="ref-two-min-badge" class="ref-two-min-badge">2-MIN STOP-CLOCK ACTIVE (INC / OOB STOPS CLOCK)</div>
+        <div class="ref-clock-actions">
+            <button type="button" id="btn-ref-clock-toggle" class="btn btn-sm" style="background:#16a34a; color:#fff; font-weight:800; min-width:110px;" onclick="toggleGameClock()">
+                &#9654; Start Clock
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="adjustGameClock(-60)">-1m</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="adjustGameClock(60)">+1m</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="resetGameClock()">Reset 20:00</button>
+        </div>
+
+        <div class="ref-situation-line" id="ref-situation-line">
+            Half {{ game.current_inning }} &bull; {{ game.flag_down }} Down &bull; Spot {{ game.flag_yardline }}
+        </div>
+    </div>
+
+    <!-- Timeout Countdown Banner -->
+    <div id="ref-timeout-banner" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; background:#fffbeb; border:2px solid #f59e0b; border-radius:12px; padding:0.65rem 0.85rem; color:#92400e;">
+        <div>
+            <strong id="ref-timeout-label">Team Timeout</strong>:
+            <span id="ref-timeout-countdown" style="font-size:1.25rem; font-weight:800; font-variant-numeric:tabular-nums; color:#b45309; margin-left:0.25rem;">60s</span>
+        </div>
+        <div style="display:flex; gap:0.35rem;">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="setTimeoutDuration(30)">30s</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="setTimeoutDuration(60)">60s</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="dismissTimeoutBanner()">End TO</button>
+        </div>
+    </div>
+
+    <!-- End of Game / Overtime Prompt Banner -->
+    <div id="ref-game-over-banner" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.55rem; background:#ecfdf5; border:2px solid #16a34a; border-radius:12px; padding:0.75rem 0.9rem; color:#14532d;">
+        <div>
+            <strong id="ref-game-over-title">&#127937; 0:00 &mdash; End of Regulation</strong>
+            <div id="ref-game-over-score" style="font-size:0.86rem; font-weight:700; margin-top:0.15rem;"></div>
+        </div>
+        <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" style="background:#16a34a; color:#fff; font-weight:700;" onclick="refMarkGameFinal()">&#9989; Mark Game Final</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="refStartOvertime()">&#9654; Start Overtime</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="dismissGameOverBanner()">Dismiss</button>
+        </div>
+    </div>
+
+    <!-- Dual Timers: 25s Play Clock & 7s Pass Clock -->
+    <div class="ref-dual-timers">
+        <div class="ref-subtimer-card" id="ref-play-clock-card">
+            <div class="ref-clock-label">Play Clock (Tap to Edit)</div>
+            <div class="ref-subtimer-digits ref-clickable-digits" id="ref-play-clock" onclick="promptSetPlayClock()" title="Tap to set exact seconds">25s</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.3rem;">
+                <button type="button" class="btn btn-sm btn-primary" style="font-weight:700;" onclick="startPlayClock()">Start 25s</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="resetPlayClock()">Reset</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="adjustPlayClock(-5)">-5s</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="adjustPlayClock(5)">+5s</button>
+            </div>
+        </div>
+
+        <div class="ref-subtimer-card" id="ref-pass-clock-card">
+            <div class="ref-clock-label">Pass / Throw Clock</div>
+            <div class="ref-subtimer-digits" id="ref-pass-clock">7.0s</div>
+            <div>
+                <button type="button" id="btn-ref-cancel-pass" class="btn btn-sm btn-secondary" style="width:100%; font-weight:700;" onclick="markRunHandoff()">
+                    Run / Cancel 7s
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1-Thumb Primary Play Loop -->
+    <div id="ref-pre-snap-panel" style="display:grid; gap:0.6rem;">
+        <button type="button" id="btn-ref-snap" class="ref-action-btn ref-btn-snap" onclick="handleSnap()">
+            &#127944; SNAP (PLAY LIVE)
+        </button>
+        <button type="button" class="ref-action-btn ref-btn-spot" onclick="startPlayClock()">
+            &#9201;&#65039; Ball Spotted (Start 25s Play Clock)
+        </button>
+    </div>
+
+    <div id="ref-live-play-panel" style="display:none; gap:0.6rem;">
+        <button type="button" id="btn-ref-run-play" class="ref-action-btn ref-btn-run" onclick="markRunHandoff()">
+            &#127939; Run / Hand-Off (Cancels 7s Pass Clock)
+        </button>
+        <div class="ref-end-grid">
+            <button type="button" class="ref-action-btn ref-btn-inbounds" onclick="endPlayInBounds()">
+                &#9989; In-Bounds / Flag Pulled
+                <div style="font-size:0.74rem; font-weight:600; opacity:0.9;">Clock Runs &bull; Ready for Spot</div>
+            </button>
+            <button type="button" class="ref-action-btn ref-btn-stop" onclick="endPlayStopped()">
+                &#128721; Incomplete / OOB
+                <div style="font-size:0.74rem; font-weight:600; opacity:0.9;" id="ref-stop-hint">Stops Clock &le;2:00</div>
+            </button>
+            <button type="button" class="ref-action-btn ref-btn-penalty" onclick="openPenaltyPanel()">
+                &#128681; Penalty / Whistle (Stop Clocks)
+            </button>
+        </div>
+    </div>
+
+    <!-- Quick Penalty Panel -->
+    <div id="ref-penalty-panel" class="ref-penalty-panel" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#dc2626;">&#128681; Quick Flag Enforcement</strong>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closePenaltyPanel()">Close</button>
+        </div>
+        <div class="ref-penalty-grid">
+            <button type="button" class="action-btn btn-out" style="min-height:54px; font-size:0.88rem;" onclick="applyPenalty('delay_of_game', -5)">Delay of Game (-5)</button>
+            <button type="button" class="action-btn btn-out" style="min-height:54px; font-size:0.88rem;" onclick="applyPenalty('false_start', -5)">False Start (-5)</button>
+            <button type="button" class="action-btn btn-dp" style="min-height:54px; font-size:0.88rem;" onclick="applyPenalty('flag_guarding', -10)">Flag Guarding (-10)</button>
+            <button type="button" class="action-btn btn-hit" style="min-height:54px; font-size:0.88rem;" onclick="applyPenalty('pass_interference', 0)">Pass Interf. (1st Dn)</button>
+        </div>
+    </div>
+
+    <!-- Collapsible Bare-Minimum Scorekeeper Quick Actions Dropdown -->
+    <details id="ref-quick-actions" class="ref-quick-dropdown">
+        <summary>
+            <span>&#9889; Quick Score &amp; Drive Controls</span>
+            <small style="color:var(--text-muted); font-weight:600;">TD &bull; 1st Down &bull; TO</small>
+        </summary>
+        <div id="ref-quick-drive" class="ref-quick-grid">
+            <button type="button" class="action-btn btn-hr ref-quick-btn" style="grid-column:span 2;" onclick="refQuickAction('flag_touchdown', {})">&#127944; Touchdown (+6)</button>
+            <button type="button" class="action-btn btn-hit ref-quick-btn" onclick="refQuickAction('flag_first_down', {})">1st Down (Reset)</button>
+            <button type="button" class="action-btn btn-count-muted ref-quick-btn" onclick="refQuickAction('flag_turnover', {kind:'manual'})">Switch Possession</button>
+            <button type="button" class="action-btn btn-out ref-quick-btn" onclick="refQuickAction('flag_turnover', {kind:'interception'})">Interception</button>
+            <button type="button" class="action-btn btn-out ref-quick-btn" onclick="refQuickAction('flag_turnover', {kind:'fumble'})">Fumble</button>
+            <button type="button" id="btn-ref-to-away" class="btn btn-secondary ref-quick-btn" onclick="refCallTimeout('team2')"><span id="ref-to-away-name">Away</span> TO (<span id="ref-to-away-val">3</span>)</button>
+            <button type="button" id="btn-ref-to-home" class="btn btn-secondary ref-quick-btn" onclick="refCallTimeout('team1')"><span id="ref-to-home-name">Home</span> TO (<span id="ref-to-home-val">3</span>)</button>
+            <button type="button" class="btn btn-sm ref-quick-btn" style="grid-column:span 2; background:#334155; color:#fff;" onclick="refQuickAction('undo', {})">&#8617;&#65039; Undo Last Play</button>
+        </div>
+        <div id="ref-quick-pat" class="ref-quick-grid" style="display:none;">
+            <div style="grid-column:span 2; font-size:0.82rem; font-weight:700; color:#b45309;">PAT Attempt Pending:</div>
+            <button type="button" class="action-btn btn-hit ref-quick-btn" onclick="refQuickAction('flag_pat', {result:'1pt'})">+1 Extra Point</button>
+            <button type="button" class="action-btn btn-double ref-quick-btn" onclick="refQuickAction('flag_pat', {result:'2pt'})">+2 Conversion</button>
+            <button type="button" class="action-btn btn-count-muted ref-quick-btn" onclick="refQuickAction('flag_pat', {result:'fail'})">No Good / Failed</button>
+            <button type="button" class="action-btn btn-dp ref-quick-btn" onclick="refQuickAction('flag_pat', {result:'def_return'})">Def Return (+2)</button>
+        </div>
+    </details>
+
+    <!-- Last Event Confirmation -->
+    <div class="ref-status-feed">
+        <strong>Last Event:</strong> <span id="ref-last-event">Ready — Tap Ball Spotted for 25s, or SNAP on play start.</span>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const REF_ACTION_URL = "{% url 'dugout_action' game.id %}";
+const REF_LIVE_URL = "{% url 'game_live_state' game.id %}";
+const REF_CSRF_TOKEN = "{{ csrf_token }}";
+window.REF_INITIAL_STATE = {{ initial_state_json|safe }};
+</script>
+<script src="{% static 'js/pages/ref_timer.js' %}"></script>
+{% endblock %}

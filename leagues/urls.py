@@ -69,6 +69,7 @@ from leagues.views import (
     UserCalendarIcsView,
     # Dugout Console & Live GameCast
     DugoutConsoleView,
+    RefTimerView,
     DugoutActionView,
     DugoutBatchSyncView,
     GameLiveStateView,
@@ -186,6 +187,7 @@ urlpatterns = [
     # 8. Live Dugout Console, GameCast & Practice Sandbox
     # -------------------------------------------------------------------------
     path('games/<int:game_id>/console/', DugoutConsoleView.as_view(), name='dugout_console'),
+    path('games/<int:game_id>/ref/', RefTimerView.as_view(), name='ref_timer'),
     path('games/<int:game_id>/console/action/', DugoutActionView.as_view(), name='dugout_action'),
     path('games/<int:game_id>/console/sync/', DugoutBatchSyncView.as_view(), name='dugout_batch_sync'),
     path('games/<int:game_id>/console/takeover/', TakeOverDugoutScoringView.as_view(), name='take_over_dugout_scoring'),

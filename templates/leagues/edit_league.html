@@ -89,6 +89,11 @@
                                 {{ form.home_run_limit_per_game }}
                                 <small style="color:var(--text-muted); display:block; margin-top:0.2rem;">Over-the-fence HRs past this cap are automatic outs (inside-the-park exempt; leave blank for unlimited).</small>
                             </div>
+                            <div>
+                                <label for="{{ form.flag_field_length.id_for_label }}" style="font-weight:600; display:block; margin-bottom:0.25rem;">Flag Football Field Length (Yards)</label>
+                                {{ form.flag_field_length }}
+                                <small style="color:var(--text-muted); display:block; margin-top:0.2rem;">Field yardage between goal lines (default 60 yds for 7v7, or 50/80 yds).</small>
+                            </div>
                         </div>
 
                         <!-- 3-Tier Mercy Rules -->

@@ -69,6 +69,9 @@ source venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 
+# One-time setup for Playwright browser tests
+python -m playwright install chromium
+
 # Run migrations & seed demo league data
 python manage.py migrate
 python manage.py seed_demo_data
@@ -77,6 +80,33 @@ python manage.py seed_demo_data
 python manage.py runserver
 ```
 Visit `http://localhost:8000/` in your browser.
+
+---
+
+## 🧪 Running Tests & Playwright E2E Locally
+
+Run the same checks that GitHub Actions runs before pushing:
+
+```bash
+# Run full CI checks locally (system check, unit tests, and Playwright E2E)
+python scripts/run_ci_checks.py
+
+# Run only Playwright E2E browser tests
+python scripts/run_ci_checks.py --e2e-only
+
+# Run a single E2E test module or case
+python scripts/run_ci_checks.py --target tests.e2e.test_scorekeeper_suite
+
+# Run only Django checks and unit tests
+python scripts/run_ci_checks.py --unit-only
+```
+
+### Optional Pre-Push Hook
+To automatically run Playwright E2E tests before every `git push`:
+```bash
+git config core.hooksPath .githooks
+```
+*(You can bypass it on an individual push with `git push --no-verify`.)*
 
 ---
 

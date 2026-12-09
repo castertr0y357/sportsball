@@ -509,3 +509,123 @@
     border-color: #6d28d9;
     color: #ffffff;
   }
+
+  /* Flag Football Field Diagram Strip (Shared by Console & GameCast) */
+  .flag-field-wrap {
+    margin-top: 0.6rem;
+    text-align: center;
+  }
+  .flag-field-readout {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 0.55rem;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #fde68a;
+  }
+  .flag-pat-badge {
+    background: #d97706;
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .flag-field-strip {
+    display: grid;
+    grid-template-columns: 38px 1fr 38px;
+    max-width: 620px;
+    height: 68px;
+    margin: 0 auto;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid #475569;
+    background: #14532d;
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
+    user-select: none;
+  }
+  .flag-endzone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #e2e8f0;
+    background: #1e3a8a;
+    border-right: 2px solid #ffffff;
+  }
+  .flag-endzone.flag-endzone-opp {
+    background: #991b1b;
+    border-right: none;
+    border-left: 2px solid #ffffff;
+  }
+  .flag-playfield {
+    position: relative;
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.04) 25%,
+      transparent 25%,
+      transparent 50%
+    );
+  }
+  .flag-playfield.is-clickable {
+    cursor: pointer;
+  }
+  .flag-yard-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.32);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .flag-yard-line.is-midfield {
+    width: 2px;
+    background: rgba(253, 224, 71, 0.85);
+  }
+  .flag-yard-label {
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.64rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.86);
+    white-space: nowrap;
+  }
+  .flag-ball-marker {
+    position: absolute;
+    top: 38%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    background: #f59e0b;
+    color: #0f172a;
+    border: 2px solid #ffffff;
+    border-radius: 999px;
+    padding: 0.14rem 0.42rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    transition: left 0.2s ease;
+    white-space: nowrap;
+  }
+  .flag-pat-banner {
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-left: 4px solid #d97706;
+    color: #92400e;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+    font-size: 0.94rem;
+  }

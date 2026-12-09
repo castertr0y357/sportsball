@@ -162,6 +162,12 @@ class Game(models.Model):
     team1_timeouts_remaining = models.PositiveIntegerField(default=3)
     team2_timeouts_remaining = models.PositiveIntegerField(default=3)
 
+    # Flag Football Live Drive & PAT State
+    flag_down = models.PositiveIntegerField(default=1)
+    flag_yardline = models.PositiveIntegerField(default=10)
+    flag_pat_pending = models.BooleanField(default=False)
+    flag_pat_team = models.CharField(max_length=10, blank=True, default='')
+
     # Court Sports: Volleyball Sets & Serving
     volleyball_sets = models.JSONField(default=list, blank=True)
     current_set = models.PositiveIntegerField(default=1)
@@ -357,6 +363,10 @@ class Game(models.Model):
             'team2_fouls': self.team2_fouls,
             'team1_timeouts_remaining': self.team1_timeouts_remaining,
             'team2_timeouts_remaining': self.team2_timeouts_remaining,
+            'flag_down': self.flag_down,
+            'flag_yardline': self.flag_yardline,
+            'flag_pat_pending': self.flag_pat_pending,
+            'flag_pat_team': self.flag_pat_team,
             'current_set': self.current_set,
             'volleyball_sets': list(self.volleyball_sets or []),
             'status': self.status,
@@ -406,6 +416,10 @@ class Game(models.Model):
         self.team2_fouls = snap.get('team2_fouls', self.team2_fouls)
         self.team1_timeouts_remaining = snap.get('team1_timeouts_remaining', self.team1_timeouts_remaining)
         self.team2_timeouts_remaining = snap.get('team2_timeouts_remaining', self.team2_timeouts_remaining)
+        self.flag_down = snap.get('flag_down', self.flag_down)
+        self.flag_yardline = snap.get('flag_yardline', self.flag_yardline)
+        self.flag_pat_pending = snap.get('flag_pat_pending', self.flag_pat_pending)
+        self.flag_pat_team = snap.get('flag_pat_team', self.flag_pat_team)
         self.current_set = snap.get('current_set', self.current_set)
         self.volleyball_sets = snap.get('volleyball_sets', self.volleyball_sets)
         self.status = snap.get('status', self.status)
@@ -841,8 +855,10 @@ class Game(models.Model):
         league = self.season.league if (self.season and self.season.league) else None
         if not league or league.is_diamond_sport:
             period_tag = f"{'Top' if self.inning_half == 'top' else 'Bot'} {self.current_inning}"
-        elif league.sport in ('basketball', 'flag_football'):
+        elif league.sport == 'basketball':
             period_tag = f"OT {self.current_inning - 4}" if self.current_inning > 4 else f"Q{self.current_inning}"
+        elif league.sport == 'flag_football':
+            period_tag = f"OT {self.current_inning - 2}" if self.current_inning > 2 else f"H{self.current_inning}"
         elif league.sport in ('volleyball', 'pickleball'):
             period_tag = f"Set {self.current_inning}"
         else:

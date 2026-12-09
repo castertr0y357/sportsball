@@ -34,6 +34,11 @@
         <button type="button" class="btn btn-sm btn-secondary" onclick="openDugoutDrawer('historyDrawer')" title="View Full Play-by-Play History">
             &#128220; History
         </button>
+        {% if game.season.league.sport == 'flag_football' %}
+        <a href="{% url 'ref_timer' game.id %}" class="btn btn-sm" style="background:#0f766e; color:#fff; font-weight:700;" title="Open Mobile-First Flag Football Ref Timers">
+            &#9201;&#65039; Ref Timers
+        </a>
+        {% endif %}
 
         <details class="org-kebab-menu dugout-kebab" style="position:relative; display:inline-block; text-align:left;">
             <summary aria-label="Console utilities" title="More console tools"
@@ -144,9 +149,12 @@
                     <span id="team2-bonus-badge" class="bonus-badge" style="display:none;"></span>
                     <small style="color:#94a3b8;">Fouls: <strong id="team2-fouls-val" style="color:#e2e8f0;">0</strong> &bull; TO: <strong id="team2-to-val" style="color:#e2e8f0;">3</strong></small>
                 </div>
+                <div id="team2-flag-meta" style="display:none; margin-top:0.25rem;">
+                    <small style="color:#94a3b8;">TO: <strong id="team2-flag-to-val" style="color:#e2e8f0;">3</strong></small>
+                </div>
             </div>
             <div style="display:flex; align-items:center; gap:0.65rem;">
-                <div style="display:flex; gap:0.25rem;">
+                <div id="score-nudge-away" style="display:flex; gap:0.25rem;">
                     <button type="button" class="btn-score-nudge" onclick="sendAction('run_minus', {team:'team2'})" title="Manual score adjustment -1">-</button>
                     <button type="button" class="btn-score-nudge" onclick="sendAction('run_plus', {team:'team2'})" title="Manual score adjustment +1">+</button>
                 </div>
@@ -169,9 +177,12 @@
                     <span id="team1-bonus-badge" class="bonus-badge" style="display:none;"></span>
                     <small style="color:#94a3b8;">Fouls: <strong id="team1-fouls-val" style="color:#e2e8f0;">0</strong> &bull; TO: <strong id="team1-to-val" style="color:#e2e8f0;">3</strong></small>
                 </div>
+                <div id="team1-flag-meta" style="display:none; margin-top:0.25rem;">
+                    <small style="color:#94a3b8;">TO: <strong id="team1-flag-to-val" style="color:#e2e8f0;">3</strong></small>
+                </div>
             </div>
             <div style="display:flex; align-items:center; gap:0.65rem;">
-                <div style="display:flex; gap:0.25rem;">
+                <div id="score-nudge-home" style="display:flex; gap:0.25rem;">
                     <button type="button" class="btn-score-nudge" onclick="sendAction('run_minus', {team:'team1'})" title="Manual score adjustment -1">-</button>
                     <button type="button" class="btn-score-nudge" onclick="sendAction('run_plus', {team:'team1'})" title="Manual score adjustment +1">+</button>
                 </div>
@@ -191,6 +202,7 @@
                 <span id="period-display">
                     <span id="inning-half-label">Top</span> <span id="inning-number">1</span>
                 </span>
+                <span id="flag-game-clock-pill" class="dugout-status-pill" style="display:none; background:#1e293b; border-color:#475569; color:#fde68a; font-variant-numeric:tabular-nums; vertical-align:middle; margin-left:0.3rem;">&#9201;&#65039; 20:00</span>
                 <span id="outs-container">&bull; <span style="color:#fde68a;" id="outs-display">0 Outs</span></span>
                 <span id="scoreboard-run-limit" style="display:none; font-size:0.88rem; color:#93c5fd;">&bull; <span id="inning-run-count">0</span>/<span id="inning-run-max">5</span> Runs</span>
             </div>
@@ -230,6 +242,25 @@
                     <button type="button" id="base-1B" class="base-btn base-1b" onclick="handleBaseClick('1B')"><span>1B</span></button>
                     <div class="base-home" title="Home Plate"></div>
                 </div>
+            </div>
+
+            <!-- Flag Football Field Strip & Down/Yardline Readout -->
+            <div id="flag-field-wrap" class="flag-field-wrap" style="display:none;">
+                <div class="flag-field-readout">
+                    <span id="flag-down-readout">1st Down &bull; Own 10</span>
+                    <span id="flag-pat-badge" class="flag-pat-badge" style="display:none;">PAT Attempt Pending</span>
+                </div>
+                <div class="flag-field-strip">
+                    <div class="flag-endzone">AWAY</div>
+                    <div id="flag-playfield" class="flag-playfield is-clickable" onclick="handleFlagFieldClick(event)" title="Tap field to spot approximate ball yardline">
+                        <div id="flag-yard-markers"></div>
+                        <div id="flag-ball-marker" class="flag-ball-marker" style="left:16.7%;">&#127944; 10 &#9654;</div>
+                    </div>
+                    <div class="flag-endzone flag-endzone-opp">HOME</div>
+                </div>
+                <small style="display:block; color:#94a3b8; margin-top:0.3rem; font-size:0.74rem;">
+                    Tap field to spot ball &bull; <span id="flag-field-len-label">60</span>-yd field
+                </small>
             </div>
 
             <!-- Court / Field Non-Diamond Scoring Shortcuts -->
@@ -462,6 +493,73 @@
                 <button type="button" class="btn btn-secondary" style="min-height:52px; font-weight:700;" onclick="sendAction('reset_fouls_half')" title="Manually clear both teams' foul counts">
                     Reset Fouls
                 </button>
+            </div>
+        </div>
+
+        <!-- Flag Football Drive, PAT & Turnover Controls -->
+        <div id="flag-football-action-grid" style="display:none;">
+            <!-- Normal Drive Mode (3-Column Grouped Grid matching Softball) -->
+            <div id="flag-drive-controls">
+                <div class="dugout-control-deck">
+                    <!-- Group 1: Drive & Scoring -->
+                    <div class="control-group-box">
+                        <div class="control-group-title">Drive &amp; Scoring</div>
+                        <div class="control-group-grid">
+                            <button type="button" class="action-btn btn-hr" style="grid-column:span 2;" onclick="sendAction('flag_touchdown')">&#127944; Touchdown (+6)</button>
+                            <button type="button" id="btn-flag-next-down" class="action-btn" style="background:#2563eb; color:#fff;" onclick="sendAction('flag_next_down')">Next Down</button>
+                            <button type="button" class="action-btn btn-hit" onclick="sendAction('flag_first_down')">1st Down (Reset)</button>
+                        </div>
+                    </div>
+
+                    <!-- Group 2: Spot Yardline (2x2) -->
+                    <div class="control-group-box">
+                        <div class="control-group-title">Spot Yardline</div>
+                        <div class="control-group-grid">
+                            <button type="button" class="action-btn btn-count" onclick="sendAction('flag_set_yardline', {delta:-5})">-5 yd</button>
+                            <button type="button" class="action-btn btn-count" onclick="sendAction('flag_set_yardline', {delta:5})">+5 yd</button>
+                            <button type="button" class="action-btn btn-count" onclick="sendAction('flag_set_yardline', {delta:10})">+10 yd</button>
+                            <button type="button" class="action-btn btn-double" onclick="sendAction('flag_set_yardline', {yardline: Math.floor((gameState.flag_field_length || 60) / 2)})">Midfield</button>
+                        </div>
+                    </div>
+
+                    <!-- Group 3: Turnovers & Defense (2x3) -->
+                    <div class="control-group-box">
+                        <div class="control-group-title">Turnovers &amp; Defense</div>
+                        <div class="control-group-grid">
+                            <button type="button" class="action-btn btn-out" onclick="sendAction('flag_turnover', {kind:'interception'})">Interception</button>
+                            <button type="button" class="action-btn btn-out" onclick="sendAction('flag_turnover', {kind:'fumble'})">Fumble</button>
+                            <button type="button" class="action-btn btn-walk" onclick="sendAction('flag_turnover', {kind:'punt'})">Punt / Flip Field</button>
+                            <button type="button" class="action-btn btn-count-muted" onclick="sendAction('flag_turnover', {kind:'manual'})">Switch Possession</button>
+                            <button type="button" class="action-btn btn-dp" onclick="sendAction('flag_pick_six')">Pick-6 (+6 Def)</button>
+                            <button type="button" class="action-btn btn-err" onclick="sendAction('flag_safety')">Safety (+2 Def)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:stretch; margin-top:0.85rem;">
+                    <button type="button" id="btn-flag-to-away" class="btn btn-secondary" style="min-height:50px; font-weight:700;" onclick="sendAction('use_timeout', {team:'team2'})">
+                        <span id="btn-flag-to-away-name">Away</span> TO (<span id="btn-flag-to-away-val">3</span>)
+                    </button>
+                    <button type="button" id="btn-flag-to-home" class="btn btn-secondary" style="min-height:50px; font-weight:700;" onclick="sendAction('use_timeout', {team:'team1'})">
+                        <span id="btn-flag-to-home-name">Home</span> TO (<span id="btn-flag-to-home-val">3</span>)
+                    </button>
+                    <button type="button" id="btn-flag-advance-period" class="btn-next-batter-bar ready" style="flex:1; margin-top:0; min-height:50px;" onclick="sendAction('advance_period')">
+                        &#9654; Advance to Half 2
+                    </button>
+                </div>
+            </div>
+
+            <!-- PAT Mode (Replaces Drive Controls After Touchdown) -->
+            <div id="flag-pat-controls" style="display:none;">
+                <div class="flag-pat-banner" id="flag-pat-banner-text">
+                    &#127944; Touchdown! Record Extra Point (PAT) Attempt:
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; max-width:460px; margin:0 auto;">
+                    <button type="button" class="action-btn btn-hit" style="min-height:78px;" onclick="sendAction('flag_pat', {result:'1pt'})">+1 Extra Point (5 yd)</button>
+                    <button type="button" class="action-btn btn-double" style="min-height:78px;" onclick="sendAction('flag_pat', {result:'2pt'})">+2 Conversion (10 yd)</button>
+                    <button type="button" class="action-btn btn-count-muted" style="min-height:78px;" onclick="sendAction('flag_pat', {result:'fail'})">No Good / Failed</button>
+                    <button type="button" class="action-btn btn-dp" style="min-height:78px;" onclick="sendAction('flag_pat', {result:'def_return'})">Def Return (+2)</button>
+                </div>
             </div>
         </div>
 
@@ -751,6 +849,7 @@
 const GAME_ID = {{ game.id }};
 const ACTION_URL = "{% url 'dugout_action' game.id %}";
 const SYNC_URL = "{% url 'dugout_batch_sync' game.id %}";
+const LIVE_STATE_URL = "{% url 'game_live_state' game.id %}";
 const GAMECAST_URL = "{% url 'gamecast' game.id %}";
 const BOX_SCORE_URL = "{% url 'game_detail' game.id %}";
 const CSRF_TOKEN = "{{ csrf_token }}";
@@ -782,6 +881,15 @@ let gameState = {
     team1_over_fence_hrs: {{ game.team1_over_fence_hrs|default:0 }},
     team2_over_fence_hrs: {{ game.team2_over_fence_hrs|default:0 }},
     current_half_runs: {{ game.current_half_runs|default:0 }},
+    flag_field_length: {{ game.season.league.flag_field_length|default:60 }},
+    flag_down: {{ game.flag_down|default:1 }},
+    flag_yardline: {{ game.flag_yardline|default:10 }},
+    flag_pat_pending: {{ game.flag_pat_pending|yesno:"true,false" }},
+    flag_pat_team: '{{ game.flag_pat_team|default:""|escapejs }}',
+    team1_timeouts_remaining: {{ game.team1_timeouts_remaining|default:3 }},
+    team2_timeouts_remaining: {{ game.team2_timeouts_remaining|default:3 }},
+    clock_seconds_remaining: {{ game.clock_seconds_remaining|default:1200 }},
+    clock_running: {{ game.clock_running|yesno:"true,false" }},
     can_undo: false,
     play_by_play: []
 };

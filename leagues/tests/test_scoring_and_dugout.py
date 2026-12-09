@@ -1852,3 +1852,205 @@ class TestScoringAndDugoutCase(BaseLeagueTestCase):
         self.assertContains(ac_dispute, "Forfeit / No-Show Challenge:")
 
 
+
+
+class FlagFootballConsoleTests(BaseLeagueTestCase):
+    """Verify Flag Football field length, drive/down/yardline mechanics, PATs, turnovers, and halves."""
+
+    def _create_flag_game(self, field_length=60):
+        flag_league = League.objects.create(
+            name=f"Church Flag {field_length}",
+            sport="flag_football",
+            flag_field_length=field_length,
+            admin=self.admin_user,
+            description="7v7 church flag football",
+        )
+        flag_season = Season.objects.create(
+            league=flag_league,
+            name="Fall Flag 2026",
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=60),
+            current=True,
+        )
+        t_home = Team.objects.create(
+            name="Hope Warriors",
+            league=flag_league,
+            season=flag_season,
+            church=self.church,
+            captain=self.coach_user,
+        )
+        t_away = Team.objects.create(
+            name="Hope Ironmen",
+            league=flag_league,
+            season=flag_season,
+            church=self.church,
+            captain=self.admin_user,
+        )
+        game = Game.objects.create(
+            season=flag_season,
+            team1=t_home,
+            team2=t_away,
+            date=timezone.now(),
+            location="Riverfront Field A",
+            status="in_progress",
+            inning_half="top",  # Away (team2) starts with possession
+        )
+        return flag_league, game
+
+    def test_flag_touchdown_pat_variants_and_undo(self):
+        from leagues.services.scoring_engine import apply_scoring_action, serialize_game_state
+
+        _, game = self._create_flag_game(field_length=60)
+        init_state = serialize_game_state(game)
+        self.assertEqual(init_state["flag_field_length"], 60)
+        self.assertEqual(init_state["flag_possession_team"], "team2")
+        self.assertEqual(init_state["flag_yardline_label"], "Own 10")
+
+        # Touchdown (+6) sets PAT pending for Away (team2)
+        _, state = apply_scoring_action(game, "flag_touchdown", {})
+        self.assertEqual(state["team2_score"], 6)
+        self.assertTrue(state["flag_pat_pending"])
+        self.assertEqual(state["flag_pat_team"], "team2")
+        self.assertTrue(state["play_by_play"][0].startswith("[H1] "))
+
+        # Undo restores score and clears PAT pending
+        _, state = apply_scoring_action(game, "undo", {})
+        self.assertEqual(state["team2_score"], 0)
+        self.assertFalse(state["flag_pat_pending"])
+        self.assertEqual(state["flag_pat_team"], "")
+
+        # Re-score TD and convert +2 PAT -> flips possession to Home (team1) at Own 10
+        apply_scoring_action(game, "flag_touchdown", {})
+        _, state = apply_scoring_action(game, "flag_pat", {"result": "2pt"})
+        self.assertEqual(state["team2_score"], 8)
+        self.assertFalse(state["flag_pat_pending"])
+        self.assertEqual(state["inning_half"], "bottom")
+        self.assertEqual(state["flag_possession_team"], "team1")
+        self.assertEqual(state["flag_down"], 1)
+        self.assertEqual(state["flag_yardline"], 10)
+
+        # Home TD + 1pt PAT
+        apply_scoring_action(game, "flag_touchdown", {})
+        _, state = apply_scoring_action(game, "flag_pat", {"result": "1pt"})
+        self.assertEqual(state["team1_score"], 7)
+        self.assertEqual(state["inning_half"], "top")
+
+        # Away TD + Defensive PAT Return (+2 for team1)
+        apply_scoring_action(game, "flag_touchdown", {})
+        _, state = apply_scoring_action(game, "flag_pat", {"result": "def_return"})
+        self.assertEqual(state["team2_score"], 14)
+        self.assertEqual(state["team1_score"], 9)
+        self.assertEqual(state["inning_half"], "bottom")
+
+    def test_flag_downs_turnover_midfield_pick_six_safety_and_halves(self):
+        from leagues.services.scoring_engine import apply_scoring_action
+
+        _, game = self._create_flag_game(field_length=80)
+
+        # Crossing midfield (40 yds) on 3rd down auto-resets to 1st down
+        apply_scoring_action(game, "flag_next_down", {})
+        apply_scoring_action(game, "flag_next_down", {})
+        self.assertEqual(game.flag_down, 3)
+        _, state = apply_scoring_action(game, "flag_set_yardline", {"yardline": 42})
+        self.assertEqual(state["flag_down"], 1)
+        self.assertEqual(state["flag_yardline_label"], "Opp 38")
+
+        # Advancing past 4th down auto-triggers Turnover on Downs with mirrored yardline (80 - 42 = 38)
+        apply_scoring_action(game, "flag_next_down", {})  # 2nd
+        apply_scoring_action(game, "flag_next_down", {})  # 3rd
+        apply_scoring_action(game, "flag_next_down", {})  # 4th
+        _, state = apply_scoring_action(game, "flag_next_down", {})  # Turnover on Downs
+        self.assertEqual(state["inning_half"], "bottom")
+        self.assertEqual(state["flag_down"], 1)
+        self.assertEqual(state["flag_yardline"], 38)
+        self.assertIn("Turnover on Downs", state["play_by_play"][0])
+
+        # Punt resets opponent to Own 10
+        _, state = apply_scoring_action(game, "flag_turnover", {"kind": "punt"})
+        self.assertEqual(state["inning_half"], "top")
+        self.assertEqual(state["flag_yardline"], 10)
+
+        # Interception flips possession and yardline
+        apply_scoring_action(game, "flag_set_yardline", {"yardline": 50})
+        _, state = apply_scoring_action(game, "flag_turnover", {"kind": "interception"})
+        self.assertEqual(state["inning_half"], "bottom")
+        self.assertEqual(state["flag_yardline"], 30)
+
+        # Pick-Six gives defense (+6 to team2) and PAT pending for team2
+        _, state = apply_scoring_action(game, "flag_pick_six", {})
+        self.assertEqual(state["team2_score"], 6)
+        self.assertTrue(state["flag_pat_pending"])
+        self.assertEqual(state["flag_pat_team"], "team2")
+        apply_scoring_action(game, "flag_pat", {"result": "fail"})
+
+        # Safety gives defense (+2 to team2) and flips possession to team2 at Own 10
+        _, state = apply_scoring_action(game, "flag_safety", {})
+        self.assertEqual(state["team2_score"], 8)
+        self.assertEqual(state["inning_half"], "top")
+        self.assertEqual(state["flag_yardline"], 10)
+
+        # Halves, timeout reset at halftime, and OT tag
+        apply_scoring_action(game, "use_timeout", {"team": "team1"})
+        self.assertEqual(game.team1_timeouts_remaining, 2)
+        _, state = apply_scoring_action(game, "advance_period", {})
+        self.assertEqual(state["current_inning"], 2)
+        self.assertEqual(state["team1_timeouts_remaining"], 3)
+        self.assertTrue(state["play_by_play"][0].startswith("[H2] "))
+
+        _, state = apply_scoring_action(game, "advance_period", {})
+        self.assertEqual(state["current_inning"], 3)
+        self.assertTrue(state["play_by_play"][0].startswith("[OT 1] "))
+
+    def test_flag_50_yard_field_start_and_league_setting_persistence(self):
+        from leagues.services.scoring_engine import apply_scoring_action
+
+        flag_league, game = self._create_flag_game(field_length=50)
+        self.assertEqual(flag_league.period_label, "Half")
+        apply_scoring_action(game, "flag_touchdown", {})
+        _, state = apply_scoring_action(game, "flag_pat", {"result": "fail"})
+        self.assertEqual(state["flag_yardline"], 5)
+
+    def test_ref_timer_view_and_flag_ref_events(self):
+        from leagues.services.scoring_engine import apply_scoring_action, serialize_game_state
+
+        _, game = self._create_flag_game(field_length=60)
+
+        # Unauthorized player is blocked/redirected from RefTimerView
+        self.client.force_login(self.player_user)
+        unauth_resp = self.client.get(reverse("ref_timer", args=[game.id]))
+        self.assertIn(unauth_resp.status_code, (302, 403))
+
+        # Authorized coach/commissioner renders RefTimerView (200 OK)
+        self.client.force_login(self.admin_user)
+        ok_resp = self.client.get(reverse("ref_timer", args=[game.id]))
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertContains(ok_resp, "SNAP (PLAY LIVE)")
+        self.assertContains(ok_resp, "Pass / Throw Clock")
+
+        # Clock update serializes elapsed time accurately
+        _, state = apply_scoring_action(game, "clock_update", {"remaining": 600, "running": True})
+        self.assertTrue(state["clock_running"])
+        self.assertLessEqual(state["clock_seconds_remaining"], 600)
+        self.assertIsNotNone(state["clock_last_started_at"])
+
+        game.clock_last_started_at = timezone.now() - timedelta(seconds=12)
+        game.save(update_fields=["clock_last_started_at"])
+        live_state = serialize_game_state(game)
+        self.assertLessEqual(live_state["clock_seconds_remaining"], 588)
+
+        # Play type + down advance event
+        _, state = apply_scoring_action(game, "flag_ref_event", {"event": "pass_complete", "advance_down": True})
+        self.assertEqual(state["flag_down"], 2)
+        self.assertIn("Pass Complete", state["play_by_play"][0])
+
+        # Delay of Game (-5 yds) penalty clamps safely & logs penalty
+        apply_scoring_action(game, "flag_set_yardline", {"yardline": 20})
+        _, state = apply_scoring_action(game, "flag_ref_event", {"event": "delay_of_game", "yard_delta": -5})
+        self.assertEqual(state["flag_yardline"], 15)
+        self.assertIn("Delay of Game (-5 yds)", state["play_by_play"][0])
+
+        # Pass Interference grants automatic 1st down
+        apply_scoring_action(game, "flag_next_down", {})
+        _, state = apply_scoring_action(game, "flag_ref_event", {"event": "pass_interference"})
+        self.assertEqual(state["flag_down"], 1)
+        self.assertIn("Pass Interference", state["play_by_play"][0])

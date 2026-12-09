@@ -1,0 +1,314 @@
+/* Mobile-First Flag Football Ref Timer Console */
+.ref-shell {
+  max-width: 520px;
+  margin: 0 auto;
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 1.5rem;
+}
+
+.ref-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ref-score-strip {
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #1e293b;
+}
+
+.ref-teams-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.ref-team-chip {
+  background: #1e293b;
+  border: 2px solid #334155;
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ref-team-chip.has-ball {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.ref-team-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ref-team-pts {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #f59e0b;
+  line-height: 1;
+}
+
+.ref-situation-line {
+  text-align: center;
+  margin-top: 0.35rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.ref-compact-score {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.45rem;
+  margin-bottom: 0.45rem;
+  border-bottom: 1px solid #334155;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.ref-compact-team {
+  padding: 0.16rem 0.5rem;
+  border-radius: 6px;
+  background: #1e293b;
+  border: 1px solid #334155;
+}
+
+.ref-compact-team.has-ball {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+
+.ref-clickable-digits {
+  cursor: pointer;
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.ref-clickable-digits:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ref-quick-dropdown {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.55rem 0.75rem;
+}
+
+.ref-quick-dropdown summary {
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--text);
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  user-select: none;
+}
+
+.ref-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.ref-quick-btn {
+  min-height: 46px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: 8px;
+}
+
+.ref-clock-card {
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 12px;
+  padding: 0.85rem;
+  border: 1px solid #334155;
+  text-align: center;
+}
+
+.ref-clock-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.ref-clock-digits {
+  font-size: 2.65rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  margin: 0.2rem 0 0.55rem;
+  color: #ffffff;
+}
+
+.ref-clock-digits.is-two-min {
+  color: #fbbf24;
+}
+
+.ref-two-min-badge {
+  display: none;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  margin-bottom: 0.45rem;
+  letter-spacing: 0.04em;
+}
+
+.ref-clock-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.ref-dual-timers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.ref-subtimer-card {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 2px solid #334155;
+  border-radius: 12px;
+  padding: 0.75rem 0.65rem;
+  text-align: center;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ref-subtimer-card.is-warning {
+  border-color: #f59e0b;
+  background: rgba(217, 119, 6, 0.22);
+}
+
+.ref-subtimer-card.is-expired {
+  border-color: #ef4444;
+  background: rgba(220, 38, 38, 0.35);
+  animation: refPulse 0.7s infinite alternate;
+}
+
+@keyframes refPulse {
+  from { box-shadow: 0 0 0 rgba(239, 68, 68, 0.2); }
+  to { box-shadow: 0 0 18px rgba(239, 68, 68, 0.65); }
+}
+
+.ref-subtimer-digits {
+  font-size: 2.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.ref-action-btn {
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  color: #ffffff;
+  padding: 0.85rem 0.75rem;
+  font-size: 1.02rem;
+  line-height: 1.2;
+  touch-action: manipulation;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+
+.ref-action-btn:active {
+  transform: scale(0.98);
+}
+
+.ref-btn-snap {
+  width: 100%;
+  min-height: 88px;
+  font-size: 1.32rem;
+  background: #16a34a;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.35);
+}
+
+.ref-btn-spot {
+  width: 100%;
+  min-height: 54px;
+  background: #2563eb;
+}
+
+.ref-btn-run {
+  width: 100%;
+  min-height: 60px;
+  background: #d97706;
+}
+
+.ref-end-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.ref-btn-inbounds {
+  min-height: 76px;
+  background: #16a34a;
+}
+
+.ref-btn-stop {
+  min-height: 76px;
+  background: #0284c7;
+}
+
+.ref-btn-penalty {
+  grid-column: span 2;
+  min-height: 58px;
+  background: #dc2626;
+}
+
+.ref-penalty-panel {
+  background: var(--surface);
+  border: 2px solid #ef4444;
+  border-radius: 12px;
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ref-penalty-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.ref-status-feed {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.84rem;
+  color: var(--text);
+}

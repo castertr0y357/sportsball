@@ -94,6 +94,16 @@ class League(models.Model):
         null=True, blank=True, default=None,
         help_text="Max over-the-fence home runs per team per game; additional over-the-fence HRs are automatic outs. Leave blank for unlimited."
     )
+    FLAG_FIELD_LENGTH_CHOICES = [
+        (50, '50 Yards (5v5)'),
+        (60, '60 Yards (7v7)'),
+        (80, '80 Yards (7v7 / 8v8)'),
+    ]
+    flag_field_length = models.PositiveIntegerField(
+        choices=FLAG_FIELD_LENGTH_CHOICES,
+        default=60,
+        help_text="Flag football field length in yards (excluding end zones)."
+    )
     mercy_rule_tier1_runs = models.PositiveIntegerField(
         null=True, blank=True, default=20,
         help_text="Run lead for tier 1 mercy rule (e.g. 20 runs)."
@@ -206,11 +216,11 @@ class League(models.Model):
         """Inning, Quarter, Half, or Set."""
         if self.sport in ('softball', 'baseball'):
             return "Inning"
-        elif self.sport in ('basketball', 'flag_football'):
+        elif self.sport in ('basketball',):
             return "Quarter"
         elif self.sport in ('volleyball', 'pickleball'):
             return "Set / Game"
-        elif self.sport in ('soccer',):
+        elif self.sport in ('soccer', 'flag_football'):
             return "Half"
         return "Period"
 

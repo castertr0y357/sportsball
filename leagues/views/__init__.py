@@ -100,6 +100,7 @@ from leagues.views.game_views import (
 # Dugout & Scoring views
 from leagues.views.dugout_views import (
     DugoutConsoleView,
+    RefTimerView,
     DugoutActionView,
     DugoutBatchSyncView,
     GameLiveStateView,
