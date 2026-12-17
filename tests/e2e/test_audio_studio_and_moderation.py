@@ -54,20 +54,20 @@ class AudioStudioAndModerationE2ETest(BasePlaywrightTestCase):
         self.assertIn("Ballpark Audio Studio", page.content())
         self.assertIn("Victory Anthem", page.content())
         self.assertIn("Active Game-Day Track", page.content())
-        self.assertIn("13.4s", page.content())
+        self.assertIn("15.00s", page.content())
 
         # 3. Open Upload & Precision Cut tab
         upload_tab_btn = page.locator("#tab-upload-btn")
         upload_tab_btn.click()
         page.wait_for_timeout(300)
 
-        # 4. Verify precision dual sliders and nudge controls are rendered
-        start_slider = page.locator("#trimStartSlider")
-        end_slider = page.locator("#trimEndSlider")
-        self.assertTrue(start_slider.is_visible())
-        self.assertTrue(end_slider.is_visible())
-        self.assertEqual(start_slider.get_attribute("step"), "0.1")
-        self.assertEqual(end_slider.get_attribute("step"), "0.1")
+        # 4. Verify precision start/end controls (0.01s) and nudge buttons are rendered
+        start_input = page.locator("#trimStartInput")
+        end_input = page.locator("#trimEndInput")
+        self.assertTrue(start_input.is_visible())
+        self.assertTrue(end_input.is_visible())
+        self.assertEqual(start_input.get_attribute("step"), "0.01")
+        self.assertEqual(end_input.get_attribute("step"), "0.01")
 
     def test_jukebox_adoption_and_coach_veto_moderation(self):
         page = self.page

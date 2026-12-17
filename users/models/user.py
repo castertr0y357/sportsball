@@ -311,6 +311,8 @@ class CustomUser(AbstractUser):
     def can_score_game(self, game):
         if not game or not self.is_authenticated:
             return False
+        if getattr(game, 'is_practice', False) and game.active_scorer_id == self.id:
+            return True
         if self.is_overall_commissioner:
             return True
         if game.season and game.season.league and self.can_manage_league(game.season.league):

@@ -38,87 +38,93 @@
 </div>
 {% endif %}
 
-<!-- Tier 1 Friction Removal: Overall Commissioner Executive Health Command Center -->
-<!-- Real-time Field Conditions & Venue Status Hotline -->
-{% if active_venues %}
-<div class="card" style="margin-bottom:1.5rem; background:var(--surface); border:1px solid var(--border);">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
-        <h3 style="margin:0; font-size:1.05rem; display:flex; align-items:center; gap:0.4rem;">
-            <span>🏟️</span> Real-time Field Conditions &amp; Weather Hotline
-        </h3>
-        <span style="font-size:0.78rem; color:var(--text-muted);">Updated live by league directors</span>
+<!-- Header-First Page Header -->
+<div class="sb-page-header">
+    <div>
+        <h1>Welcome back, {{ user.display_name }}!</h1>
+        <p class="sb-page-subtitle">
+            Rec League Hub &bull; {{ churches_count }} Organizations &bull; {{ leagues_count }} Active Leagues
+        </p>
     </div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:0.65rem;">
-        {% for v in active_venues %}
-            <div style="background:var(--surface-alt); border:1px solid var(--border); border-radius:6px; padding:0.65rem 0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-                    <strong style="font-size:0.9rem;">{{ v.name }}</strong>
-                    {% if v.status == 'open' %}
-                        <span class="badge" style="background:#16a34a; color:#fff; font-size:0.72rem;">🟢 Open</span>
-                    {% elif v.status == 'caution' %}
-                        <span class="badge" style="background:#d97706; color:#fff; font-size:0.72rem;">🟡 Caution</span>
-                    {% elif v.status == 'closed' %}
-                        <span class="badge" style="background:#dc2626; color:#fff; font-size:0.72rem;">🔴 Closed</span>
-                    {% elif v.status == 'conflict' %}
-                        <span class="badge" style="background:#9333ea; color:#fff; font-size:0.72rem;">⚠️ Relocated</span>
-                    {% else %}
-                        <span class="badge" style="background:#64748b; color:#fff; font-size:0.72rem;">🔧 Maintenance</span>
-                    {% endif %}
-                </div>
-                <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">
-                    {{ v.league.name }}
-                    {% if v.status_note %} &bull; <em>"{{ v.status_note }}"</em>{% endif %}
-                </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        {% if live_games %}
+        <button type="button" class="btn btn-sm btn-secondary" onclick="openTopFlydown('scores')" style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:700;">
+            <span class="sb-pulse-dot"></span>
+            <span>{{ live_games|length }} Live Now</span>
+        </button>
+        {% endif %}
+        <a href="{% url 'league_list' %}" class="btn btn-sm btn-primary" style="font-weight:700;">Browse Leagues &rarr;</a>
+    </div>
+</div>
+
+<!-- Personalized Next Up Hero Card -->
+{% if my_next_game %}
+<div class="card" style="margin-bottom:1.25rem; background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--primary); padding:1rem 1.25rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+        <div>
+            <div style="display:flex; align-items:center; gap:0.45rem; margin-bottom:0.25rem;">
+                <span class="sb-pill sb-pill-open">Next Up</span>
+                <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted);">{{ my_team.name }}</span>
             </div>
-        {% endfor %}
+            <div style="font-weight:800; font-size:1.08rem; color:var(--text);">
+                {{ my_next_game.team1.name }} vs {{ my_next_game.team2.name }}
+            </div>
+            <div style="font-size:0.84rem; color:var(--text-muted); margin-top:0.15rem;">
+                {{ my_next_game.date|date:"l, M d @ g:i A" }} &bull; {{ my_next_game.location|default:"TBD" }}
+            </div>
+        </div>
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:0.35rem; background:var(--surface-alt); padding:0.25rem 0.5rem; border-radius:var(--radius); border:1px solid var(--border);" id="homeRsvpGroup">
+                <span style="font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-right:0.25rem;">RSVP:</span>
+                <button type="button" class="btn btn-sm {% if my_next_game_rsvp == 'yes' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitHomeRsvp({{ my_next_game.id }}, 'yes')" style="padding:0.25rem 0.55rem; font-size:0.8rem;">In</button>
+                <button type="button" class="btn btn-sm {% if my_next_game_rsvp == 'no' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitHomeRsvp({{ my_next_game.id }}, 'no')" style="padding:0.25rem 0.55rem; font-size:0.8rem;">Out</button>
+                <button type="button" class="btn btn-sm {% if my_next_game_rsvp == 'maybe' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitHomeRsvp({{ my_next_game.id }}, 'maybe')" style="padding:0.25rem 0.55rem; font-size:0.8rem;">Maybe</button>
+            </div>
+            {% if can_manage_next_lineup and my_team %}
+                <a href="{% url 'game_lineup_builder' my_next_game.id my_team.id %}" class="btn btn-sm btn-secondary" style="font-weight:700;">
+                    Set Lineup ({% if next_game_rsvp_summary %}{{ next_game_rsvp_summary.yes }} Confirmed{% endif %}) &rarr;
+                </a>
+            {% endif %}
+            <a href="{% url 'game_detail' my_next_game.id %}" class="btn btn-sm btn-secondary" style="font-weight:700;">Game Details &rarr;</a>
+        </div>
     </div>
 </div>
 {% endif %}
 
+<!-- Light Commissioner Overview Strip -->
 {% if executive_stats %}
-<div class="card" style="margin-bottom:1.5rem; background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color:#fff; border:1px solid #334155;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:0.5rem;">
-        <div style="display:flex; align-items:center; gap:0.5rem;">
-            <span style="font-size:1.1rem;">👑</span>
-            <strong style="font-size:1.05rem; letter-spacing:0.02em;">Overall Commissioner Command Center</strong>
+<details class="card" open style="margin-bottom:1.25rem; background:var(--surface); border:1px solid var(--border);">
+    <summary style="cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; font-weight:800; font-size:0.98rem;">
+        <span>Commissioner Overview</span>
+        <span class="sb-pill sb-pill-neutral">Network Health</span>
+    </summary>
+    <div class="sb-kpi-grid" style="margin-top:0.85rem;">
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-label">Organizations</div>
+            <div class="sb-kpi-value">{{ executive_stats.churches_count }}</div>
         </div>
-        <span class="badge" style="background:#3b82f6; color:#fff; font-size:0.75rem;">Network Health</span>
-    </div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:0.75rem;">
-        <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Organizations</div>
-            <div style="font-size:1.3rem; font-weight:800; color:#fff;">{{ executive_stats.churches_count }}</div>
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-label">Active Seasons</div>
+            <div class="sb-kpi-value" style="color:var(--primary);">{{ executive_stats.active_seasons_count }}</div>
         </div>
-        <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Active Seasons</div>
-            <div style="font-size:1.3rem; font-weight:800; color:#38bdf8;">{{ executive_stats.active_seasons_count }}</div>
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-label">Unpaid Teams</div>
+            <div class="sb-kpi-value" style="color:{% if executive_stats.unpaid_teams_count > 0 %}#dc2626{% else %}#16a34a{% endif %};">{{ executive_stats.unpaid_teams_count }}</div>
         </div>
-        <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Unpaid Teams</div>
-            <div style="font-size:1.3rem; font-weight:800; color:{% if executive_stats.unpaid_teams_count > 0 %}#f87171{% else %}#4ade80{% endif %};">
-                {{ executive_stats.unpaid_teams_count }}
-            </div>
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-label">Weather / Rainouts</div>
+            <div class="sb-kpi-value" style="color:{% if executive_stats.rainouts_today > 0 %}#d97706{% else %}var(--text-muted){% endif %};">{{ executive_stats.rainouts_today }}</div>
         </div>
-        <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Weather / Rainouts</div>
-            <div style="font-size:1.3rem; font-weight:800; color:{% if executive_stats.rainouts_today > 0 %}#fbbf24{% else %}#94a3b8{% endif %};">
-                {{ executive_stats.rainouts_today }}
-            </div>
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-label">Pending Waivers</div>
+            <div class="sb-kpi-value" style="color:{% if executive_stats.pending_waivers_count > 0 %}#d97706{% else %}#16a34a{% endif %};">{{ executive_stats.pending_waivers_count }}</div>
         </div>
-        <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Pending Waivers</div>
-            <div style="font-size:1.3rem; font-weight:800; color:{% if executive_stats.pending_waivers_count > 0 %}#fbbf24{% else %}#4ade80{% endif %};">
-                {{ executive_stats.pending_waivers_count }}
-            </div>
-        </div>
-        <div style="background:rgba(255,255,255,0.06); padding:0.6rem 0.8rem; border-radius:6px;">
-            <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase;">Disputed Scores</div>
-            <div style="font-size:1.3rem; font-weight:800; color:{% if executive_stats.disputed_scores_count > 0 %}#f87171{% else %}#4ade80{% endif %};">
-                {{ executive_stats.disputed_scores_count }}
-            </div>
+        <div class="sb-kpi-card">
+            <div class="sb-kpi-label">Disputed Scores</div>
+            <div class="sb-kpi-value" style="color:{% if executive_stats.disputed_scores_count > 0 %}#dc2626{% else %}#16a34a{% endif %};">{{ executive_stats.disputed_scores_count }}</div>
         </div>
     </div>
-</div>
+</details>
 {% endif %}
 
 <!-- Opposing Coach 1-Tap Score Confirmation Queue -->
@@ -252,50 +258,22 @@
     {% endif %}
 </div>
 {% endif %}
-<div class="page-header">
-    <div>
-        <h1 style="font-size:1.65rem; margin-bottom:0.25rem;">
-            Welcome back, {{ user.display_name }}!
-        </h1>
-        <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
-            Rec League Hub &bull; {{ churches_count }} Organizations &bull; {{ leagues_count }} Active Leagues
-        </p>
-    </div>
-</div>
 
-<!-- Contextual Live Game in Progress Banner -->
+<!-- Slim Live Games Callout or Game Day Banner -->
 {% if live_games %}
-    {% for g in live_games %}
-    <div class="card" style="margin-bottom:1.5rem; background:linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%); color:#fff; border:1px solid #3b82f6;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-            <div>
-                <span class="badge" style="background:#ef4444; color:#fff; font-weight:700; letter-spacing:0.04em;">
-                    <span style="display:inline-block; width:8px; height:8px; background:#fff; border-radius:50%; margin-right:4px;"></span>
-                    LIVE GAME IN PROGRESS
-                </span>
-                <span class="badge" style="background:rgba(255,255,255,0.15); color:#fff; margin-left:0.35rem;">
-                    {{ g.season.league.get_sport_display }}
-                </span>
-                <h2 style="margin:0.4rem 0 0.15rem; color:#fff; font-size:1.35rem;">
-                    {{ g.team1.name }} ({{ g.team1_score }}) vs ({{ g.team2_score }}) {{ g.team2.name }}
-                </h2>
-                <p style="margin:0; font-size:0.88rem; color:#cbd5e1;">
-                    {{ g.location }} &bull; {{ g.season.name }}
-                </p>
-            </div>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-                <a href="{% url 'gamecast' g.id %}" class="btn btn-accent" style="font-weight:700;">
-                    📡 Watch Live GameCast
-                </a>
-                {% if user.can_record_scores %}
-                <a href="{% url 'dugout_console' g.id %}" class="btn btn-secondary" style="background:rgba(255,255,255,0.15); color:#fff; border-color:rgba(255,255,255,0.3);">
-                    ⚾ Open Dugout Scoreboard
-                </a>
-                {% endif %}
-            </div>
+    <div class="card" style="margin-bottom:1.25rem; background:var(--surface); border:1px solid var(--border); padding:0.85rem 1.15rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <span class="sb-pill sb-pill-live"><span class="sb-pulse-dot"></span> {{ live_games|length }} Live Game{{ live_games|length|pluralize }}</span>
+            <span style="font-size:0.9rem; color:var(--text-muted);">
+                {% for g in live_games|slice:":2" %}
+                    <strong class="tabular-nums">{{ g.team1.name }} {{ g.team1_score }}-{{ g.team2_score }} {{ g.team2.name }}</strong>{% if not forloop.last %} &bull; {% endif %}
+                {% endfor %}
+            </span>
         </div>
+        <button type="button" class="btn btn-sm btn-primary" onclick="openTopFlydown('scores')" style="font-weight:700;">
+            View Live Scores &rarr;
+        </button>
     </div>
-    {% endfor %}
 {% elif today_games %}
     <div class="card" style="margin-bottom:1.5rem; background:var(--surface); border-left:4px solid var(--accent);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
@@ -325,54 +303,6 @@
             </div>
         </div>
     </div>
-{% endif %}
-
-<!-- Personalized Next Game Highlight -->
-{% if my_next_game and not live_games %}
-<div class="card" style="margin-bottom:1.5rem; background:var(--surface-alt); border:1px solid var(--border); padding:1rem 1.25rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-        <div style="display:flex; align-items:center; gap:0.75rem;">
-            <span style="font-size:1.6rem;">🗓️</span>
-            <div>
-                <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.04em;">
-                    Your Next Game &bull; {{ my_team.name }}
-                </div>
-                <div style="font-weight:700; font-size:1.05rem;">
-                    {{ my_next_game.team1.name }} vs {{ my_next_game.team2.name }}
-                </div>
-                <div style="font-size:0.84rem; color:var(--text-muted);">
-                    {{ my_next_game.date|date:"l, M d @ g:i A" }} &bull; {{ my_next_game.location }}
-                </div>
-            </div>
-        </div>
-        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-            <!-- 1-Tap Attendance RSVP on Dashboard -->
-            <div style="display:flex; align-items:center; gap:0.35rem; background:var(--surface); padding:0.25rem 0.5rem; border-radius:var(--radius); border:1px solid var(--border);" id="homeRsvpGroup">
-                <span style="font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-right:0.25rem;">Attendance:</span>
-                <button type="button" class="btn btn-sm {% if my_next_game_rsvp == 'yes' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitHomeRsvp({{ my_next_game.id }}, 'yes')" style="padding:0.25rem 0.55rem; font-size:0.8rem;">
-                    👍 In
-                </button>
-                <button type="button" class="btn btn-sm {% if my_next_game_rsvp == 'no' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitHomeRsvp({{ my_next_game.id }}, 'no')" style="padding:0.25rem 0.55rem; font-size:0.8rem;">
-                    👎 Out
-                </button>
-                <button type="button" class="btn btn-sm {% if my_next_game_rsvp == 'maybe' %}btn-accent{% else %}btn-secondary{% endif %}" onclick="submitHomeRsvp({{ my_next_game.id }}, 'maybe')" style="padding:0.25rem 0.55rem; font-size:0.8rem;">
-                    ? Maybe
-                </button>
-            </div>
-
-            {% if can_manage_next_lineup and my_team %}
-                <a href="{% url 'game_lineup_builder' my_next_game.id my_team.id %}" class="btn btn-sm btn-secondary" style="font-weight:600;">
-                    📝 Set Lineup ({% if next_game_rsvp_summary %}{{ next_game_rsvp_summary.yes }} Confirmed{% endif %}) &rarr;
-                </a>
-            {% endif %}
-
-            <a href="{% url 'game_detail' my_next_game.id %}" class="btn btn-sm btn-secondary">
-                Details &rarr;
-            </a>
-        </div>
-    </div>
-</div>
-
 {% endif %}
 
 <!-- Devotional -->
@@ -612,34 +542,21 @@
      (Clean, inviting, no operational clutter)
      ========================================================================= -->
 
-<!-- Live Gamecast Banner: Only appears if a game is actively in progress right now -->
+<!-- Slim Live Games Callout -->
 {% if live_games %}
-    {% for g in live_games %}
-    <div class="card" style="margin-bottom:1.5rem; background:linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%); color:#fff; border:1px solid #3b82f6;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-            <div>
-                <span class="badge" style="background:#ef4444; color:#fff; font-weight:700; letter-spacing:0.04em;">
-                    <span style="display:inline-block; width:8px; height:8px; background:#fff; border-radius:50%; margin-right:4px;"></span>
-                    LIVE GAME IN PROGRESS
-                </span>
-                <span class="badge" style="background:rgba(255,255,255,0.15); color:#fff; margin-left:0.35rem;">
-                    {{ g.season.league.get_sport_display }}
-                </span>
-                <h2 style="margin:0.4rem 0 0.15rem; color:#fff; font-size:1.35rem;">
-                    {{ g.team1.name }} ({{ g.team1_score }}) vs ({{ g.team2_score }}) {{ g.team2.name }}
-                </h2>
-                <p style="margin:0; font-size:0.88rem; color:#cbd5e1;">
-                    {{ g.location }} &bull; {{ g.season.name }}
-                </p>
-            </div>
-            <div>
-                <a href="{% url 'gamecast' g.id %}" class="btn btn-accent" style="font-weight:700;">
-                    📡 Watch Live GameCast
-                </a>
-            </div>
+    <div class="card" style="margin-bottom:1.25rem; background:var(--surface); border:1px solid var(--border); padding:0.85rem 1.15rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <span class="sb-pill sb-pill-live"><span class="sb-pulse-dot"></span> {{ live_games|length }} Live Game{{ live_games|length|pluralize }}</span>
+            <span style="font-size:0.9rem; color:var(--text-muted);">
+                {% for g in live_games|slice:":2" %}
+                    <strong class="tabular-nums">{{ g.team1.name }} {{ g.team1_score }}-{{ g.team2_score }} {{ g.team2.name }}</strong>{% if not forloop.last %} &bull; {% endif %}
+                {% endfor %}
+            </span>
         </div>
+        <button type="button" class="btn btn-sm btn-primary" onclick="openTopFlydown('scores')" style="font-weight:700;">
+            View Live Scores &rarr;
+        </button>
     </div>
-    {% endfor %}
 {% endif %}
 
 <!-- Clean Guest Welcome Hero -->

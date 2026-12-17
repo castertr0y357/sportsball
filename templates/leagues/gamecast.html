@@ -15,6 +15,9 @@
         <span class="dugout-status-pill" title="Game venue / field">&#128205; {{ game.venue.name|default:game.location }}</span>
         <span class="dugout-status-pill" title="Scheduled game date and start time">&#128467;&#65039; {{ game.date|date:"M d, Y g:i A" }}</span>
         <span id="gc-live-badge" class="dugout-status-pill gc-pill-live" title="Live GameCast updates automatically every 3 seconds">&#9679; LIVE</span>
+        {% if game.is_practice %}
+        <a href="{% url 'practice_sandbox' %}?sport={{ game.season.league.sport }}" class="dugout-status-pill" style="background:#fef3c7; border-color:#fcd34d; color:#92400e; text-decoration:none;">&#127918; Practice Sandbox &larr;</a>
+        {% endif %}
     </div>
 
     <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
@@ -400,7 +403,7 @@ function formatGcClockMmSs(totalSec) {
 function updateGcClockPillUI() {
     const pill = document.getElementById('gc-flag-clock-pill');
     if (!pill || !gcState) return;
-    if (gcState.sport !== 'flag_football') {
+    if (gcState.sport !== 'flag_football' && gcState.sport !== 'soccer') {
         pill.style.display = 'none';
         return;
     }
@@ -408,7 +411,7 @@ function updateGcClockPillUI() {
     const elapsed = gcClockRunning ? Math.floor((Date.now() - gcClockBaseTs) / 1000) : 0;
     const rem = Math.max(0, gcClockBaseSec - elapsed);
     pill.textContent = `⏱️ ${formatGcClockMmSs(rem)}`;
-    pill.style.color = rem <= 120 ? '#fca5a5' : '#fde68a';
+    pill.style.color = (gcState.sport === 'flag_football' && rem <= 120) ? '#fca5a5' : '#fde68a';
 }
 
 function updateGameCast(state) {
@@ -425,6 +428,10 @@ function updateGameCast(state) {
     const isDiamond = state.is_diamond_sport !== undefined ? state.is_diamond_sport : true;
     const isBasketball = (state.sport === 'basketball');
     const isFlag = (state.sport === 'flag_football');
+    const isSoccer = (state.sport === 'soccer');
+    const isVolleyball = (state.sport === 'volleyball');
+    const isPickleball = (state.sport === 'pickleball');
+    const isCornhole = (state.sport === 'cornhole');
     const periodLabel = state.period_label || 'Period';
     const scoreLabel = state.score_label || 'Points';
 
@@ -528,22 +535,34 @@ function updateGameCast(state) {
         }
     }
 
-    // Broadcast batting / possession highlight + badge
+    // Broadcast batting / possession / serving highlight + badge
     const isBottom = state.inning_half === 'bottom';
-    const showGcPoss = isDiamond || isFlag;
+    const awayServing = state.volleyball_serving_team_id
+        ? (state.volleyball_serving_team_id === state.team2_id)
+        : !isBottom;
+    const awayActive = (isVolleyball || isPickleball || isCornhole) ? awayServing : !isBottom;
+    const showGcPoss = isDiamond || isFlag || isVolleyball || isPickleball || isCornhole;
     const boxAway = document.getElementById('gc-score-box-away');
     const boxHome = document.getElementById('gc-score-box-home');
     const pillAway = document.getElementById('gc-away-at-bat-pill');
     const pillHome = document.getElementById('gc-home-at-bat-pill');
-    if (boxAway) boxAway.classList.toggle('is-batting', showGcPoss && !isBottom);
-    if (boxHome) boxHome.classList.toggle('is-batting', showGcPoss && isBottom);
+    if (boxAway) boxAway.classList.toggle('is-batting', showGcPoss && awayActive);
+    if (boxHome) boxHome.classList.toggle('is-batting', showGcPoss && !awayActive);
+    const gcPbServer = state.pickleball_server_number || 2;
+    const gcPillLbl = isFlag
+        ? '🏈 POSSESSION'
+        : (isVolleyball
+            ? '🏐 SERVING'
+            : (isPickleball
+                ? (state.pickleball_is_singles ? '🏓 SERVING' : `🏓 SERVING (Server ${gcPbServer})`)
+                : (isCornhole ? '🎯 THROWS FIRST' : '⚾ AT BAT')));
     if (pillAway) {
-        pillAway.textContent = isFlag ? '🏈 POSSESSION' : '⚾ AT BAT';
-        pillAway.style.display = (showGcPoss && !isBottom) ? 'inline-flex' : 'none';
+        pillAway.textContent = gcPillLbl;
+        pillAway.style.display = (showGcPoss && awayActive) ? 'inline-flex' : 'none';
     }
     if (pillHome) {
-        pillHome.textContent = isFlag ? '🏈 POSSESSION' : '⚾ AT BAT';
-        pillHome.style.display = (showGcPoss && isBottom) ? 'inline-flex' : 'none';
+        pillHome.textContent = gcPillLbl;
+        pillHome.style.display = (showGcPoss && !awayActive) ? 'inline-flex' : 'none';
     }
 
     document.getElementById('gc-diamond-wrap').style.display = isDiamond ? 'block' : 'none';
@@ -589,6 +608,21 @@ function updateGameCast(state) {
         document.getElementById('gc-inning').textContent = (state.current_inning - 2);
     } else if (isFlag) {
         document.getElementById('gc-inning-half').textContent = 'Half';
+        document.getElementById('gc-inning').textContent = state.current_inning || 1;
+    } else if (isSoccer && (state.current_inning || 1) > 2) {
+        document.getElementById('gc-inning-half').textContent = 'ET';
+        document.getElementById('gc-inning').textContent = (state.current_inning - 2);
+    } else if (isSoccer) {
+        document.getElementById('gc-inning-half').textContent = 'Half';
+        document.getElementById('gc-inning').textContent = state.current_inning || 1;
+    } else if (isVolleyball) {
+        document.getElementById('gc-inning-half').textContent = 'Set';
+        document.getElementById('gc-inning').textContent = state.current_set || 1;
+    } else if (isPickleball) {
+        document.getElementById('gc-inning-half').textContent = `Game ${state.current_set || 1} • Call:`;
+        document.getElementById('gc-inning').textContent = state.pickleball_score_call || '0 – 0 – 2';
+    } else if (isCornhole) {
+        document.getElementById('gc-inning-half').textContent = 'Round';
         document.getElementById('gc-inning').textContent = state.current_inning || 1;
     } else {
         document.getElementById('gc-inning-half').textContent = periodLabel;

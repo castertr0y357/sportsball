@@ -39,6 +39,12 @@ class AudioTrack(models.Model):
         ],
         help_text="Audio file (MP3, WAV, M4A, OGG, max 8MB)"
     )
+    source_audio_file = models.FileField(
+        upload_to='audio_sources/',
+        null=True,
+        blank=True,
+        help_text="Original full audio file preserved for re-trimming"
+    )
 
     # Sub-second precision timing (e.g. 13.4s)
     start_seconds = models.FloatField(
@@ -127,7 +133,8 @@ class AudioTrack(models.Model):
                 return self.replacement_track.get_effective_playback()
             return ("", 0.0, 0.0)
         url = self.audio_file.url if self.audio_file else ""
-        return (url, round(self.start_seconds, 1), round(self.duration_seconds, 1))
+        effective_start = 0.0 if self.source_audio_file else round(self.start_seconds, 2)
+        return (url, effective_start, round(self.duration_seconds, 2))
 
     def __str__(self):
         owner = self.user.display_name if self.user else (self.team.name if self.team else "Unassigned")

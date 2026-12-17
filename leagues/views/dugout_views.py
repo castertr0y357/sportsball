@@ -35,7 +35,8 @@ class DugoutConsoleView(ScorekeeperAccessMixin, View):
 
         state = scoring_engine.serialize_game_state(game)
         state['is_locked'] = is_locked
-        soundboard_effects = VoiceAnnouncerService.get_soundboard_catalog()
+        game_sport = game.season.league.sport if (game.season and game.season.league) else None
+        soundboard_effects = VoiceAnnouncerService.get_soundboard_catalog(sport=game_sport)
         active_voice_pack = game.get_effective_voice_pack()
         return render(request, 'leagues/dugout_console.html', {
             'game': game,
@@ -209,88 +210,28 @@ class GamecastView(View):
 
 
 class PracticeSandboxView(LoginRequiredMixin, View):
-    """Interactive practice sandbox allowing volunteers, coaches, and umpires to practice scoring."""
+    """Interactive practice sandbox reusing the real Live Console with isolated per-user dummy games."""
 
     def get(self, request):
         sport = request.GET.get('sport', 'softball')
-        is_diamond = sport in ('softball', 'baseball')
-        score_label = 'Runs' if is_diamond else ('Goals' if sport == 'soccer' else 'Points')
-        period_label = 'Inning' if is_diamond else ('Quarter' if sport in ('basketball', 'flag_football') else 'Set')
-
-        team1_name = "Grace Fellowship (Home)"
-        team2_name = "Calvary Lions (Away)"
-
-        team1_lineup = [
-            {'entry_id': 101, 'order': 1, 'player_id': 1, 'name': 'Josh Peterson', 'jersey': 12, 'is_present': True, 'walkup_title': 'Awesome God (Brass Riff)'},
-            {'entry_id': 102, 'order': 2, 'player_id': 2, 'name': 'Caleb Brooks', 'jersey': 34, 'is_present': True, 'walkup_title': 'Victory Fanfare'},
-            {'entry_id': 103, 'order': 3, 'player_id': 3, 'name': 'Paul Andrews', 'jersey': 99, 'is_present': True, 'walkup_title': 'Organ Charge'},
-            {'entry_id': 104, 'order': 4, 'player_id': 4, 'name': 'Mike Taylor', 'jersey': 8, 'is_present': True, 'walkup_title': 'Centerfield'},
-        ]
-        team2_lineup = [
-            {'entry_id': 201, 'order': 1, 'player_id': 11, 'name': 'Micah Thompson', 'jersey': 3, 'is_present': True, 'walkup_title': 'Strike Up the Band'},
-            {'entry_id': 202, 'order': 2, 'player_id': 12, 'name': 'David Miller', 'jersey': 23, 'is_present': True, 'walkup_title': 'Eye of the Tiger'},
-            {'entry_id': 203, 'order': 3, 'player_id': 13, 'name': 'Sam Wilson', 'jersey': 17, 'is_present': True, 'walkup_title': 'Grand Slam'},
-            {'entry_id': 204, 'order': 4, 'player_id': 14, 'name': 'Luke Vance', 'jersey': 11, 'is_present': True, 'walkup_title': 'Chariots of Fire'},
-        ]
-
-        initial_state = {
-            'game_id': 99999,
-            'status': 'practice',
-            'status_display': 'Practice Sandbox Mode',
-            'team1_name': team1_name,
-            'team2_name': team2_name,
-            'team1_score': 0,
-            'team2_score': 0,
-            'team1_hits': 0,
-            'team2_hits': 0,
-            'current_inning': 1,
-            'inning_half': 'top',
-            'inning_half_display': 'Top',
-            'batting_team_name': team2_name,
-            'outs': 0,
-            'runner_on_first': False,
-            'runner_on_second': False,
-            'runner_on_third': False,
-            'current_batter': {
-                'id': 11,
-                'name': 'Micah Thompson',
-                'jersey_number': 3,
-                'walkup_song_title': 'Strike Up the Band',
-                'walkup_song_url': '',
-                'walkup_start_seconds': 0,
-                'walkup_duration_seconds': 8,
-            },
-            'on_deck_batter': {
-                'id': 12,
-                'name': 'David Miller',
-                'jersey_number': 23,
-                'walkup_song_title': 'Eye of the Tiger',
-                'walkup_song_url': '',
-                'walkup_start_seconds': 0,
-                'walkup_duration_seconds': 8,
-            },
-            'play_by_play': [
-                "Welcome to the Practice Sandbox! None of your taps here will affect official league standings or records."
-            ],
-            'team1_lineup': team1_lineup,
-            'team2_lineup': team2_lineup,
-            'is_diamond_sport': is_diamond,
-            'score_label': score_label,
-            'period_label': period_label,
-            'sport': sport,
-            'enable_game_clock': sport in ('basketball', 'flag_football', 'soccer'),
-            'default_period_minutes': 20 if sport in ('basketball', 'flag_football') else 45,
-            'enable_flag_football_clocks': (sport == 'flag_football'),
-            'enable_time_limit_clock': (sport in ('softball', 'baseball')),
-            'enable_timeout_clock': True,
-            'clock_seconds_remaining': 1200,
-            'clock_running': False,
-        }
-
-        return render(request, 'leagues/practice_sandbox.html', {
-            'initial_state_json': json.dumps(initial_state),
-            'selected_sport': sport,
-            'sports': League.SPORT_CHOICES,
+        reset = request.GET.get('reset') == '1'
+        game = scoring_engine.get_or_create_practice_game(request.user, sport, reset=reset)
+        state = scoring_engine.serialize_game_state(game)
+        state['is_locked'] = False
+        game_sport = game.season.league.sport if (game.season and game.season.league) else None
+        soundboard_effects = VoiceAnnouncerService.get_soundboard_catalog(sport=game_sport)
+        active_voice_pack = game.get_effective_voice_pack()
+        return render(request, 'leagues/dugout_console.html', {
+            'game': game,
+            'initial_state_json': json.dumps(state),
+            'is_locked': False,
+            'active_scorer': game.active_scorer,
+            'soundboard_effects': soundboard_effects,
+            'soundboard_effects_json': json.dumps(soundboard_effects),
+            'voice_pack': active_voice_pack,
+            'is_practice_mode': True,
+            'selected_sport': game.season.league.sport,
+            'sports': [(k, v) for k, v in League.SPORT_CHOICES if k != 'other'],
         })
 
 

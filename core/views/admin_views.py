@@ -203,10 +203,10 @@ class SystemAdminDashboardView(SuperuserRequiredMixin, View):
             'storage_backend_label': storage_backend_label,
             'debug_mode': bool(settings.DEBUG),
             'timezone_name': setting.default_timezone or getattr(settings, 'TIME_ZONE', 'UTC'),
-            'active_leagues_count': League.objects.filter(is_active=True).count(),
-            'active_seasons_count': Season.objects.filter(current=True).count(),
-            'games_scheduled_count': Game.objects.filter(status__in=['scheduled', 'in_progress']).count(),
-            'games_completed_count': Game.objects.filter(status='completed').count(),
+            'active_leagues_count': League.objects.filter(is_active=True, is_practice=False).count(),
+            'active_seasons_count': Season.objects.filter(current=True, league__is_practice=False).count(),
+            'games_scheduled_count': Game.objects.filter(status__in=['scheduled', 'in_progress'], is_practice=False).count(),
+            'games_completed_count': Game.objects.filter(status='completed', is_practice=False).count(),
             'open_disputes_count': Game.objects.filter(
                 Q(status='disputed') | Q(played_under_protest=True, protest_resolved=False)
             ).count(),

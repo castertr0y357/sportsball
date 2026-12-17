@@ -2,13 +2,13 @@
 {% block title %}Teams Directory | SportsBall{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="sb-page-header">
     <div>
         <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
             <h1 style="margin:0;">Teams Directory</h1>
-            <span id="teamCountBadge" class="badge badge-primary" style="font-size:0.85rem;">{{ teams|length }}</span>
+            <span id="teamCountBadge" class="sb-pill sb-pill-neutral tabular-nums" style="font-size:0.85rem;">{{ teams|length }}</span>
         </div>
-        <p style="margin:0.25rem 0 0; color:var(--text-muted);">All teams across every sport, league, and season.</p>
+        <p class="sb-page-subtitle">All teams across every sport, league, and season.</p>
     </div>
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
         <a href="{% url 'league_list' %}" class="btn btn-secondary">Leagues &amp; Seasons</a>
@@ -16,6 +16,14 @@
             <a href="{% url 'church_list' %}" class="btn btn-secondary">Organizations</a>
         {% endif %}
     </div>
+</div>
+
+<!-- Quick Sport Filter Pills -->
+<div class="sb-filter-bar">
+    <button type="button" class="sb-filter-pill active" onclick="quickSportPill('', this)">All Sports</button>
+    {% for sport_code, sport_label in sports %}
+        <button type="button" class="sb-filter-pill" onclick="quickSportPill('{{ sport_code }}', this)">{{ sport_label }}</button>
+    {% endfor %}
 </div>
 
 <!-- Instant Client-Side Filter Bar -->
@@ -68,7 +76,7 @@
 <div class="card">
     {% if teams %}
         <div class="table-wrap" style="overflow-x:auto;">
-            <table id="globalTeamsTable">
+            <table id="globalTeamsTable" class="tabular-nums">
                 <thead>
                     <tr>
                         <th style="white-space:nowrap;">Team</th>
@@ -221,5 +229,15 @@
         });
     });
 })();
+
+function quickSportPill(code, btn) {
+    document.querySelectorAll('.sb-filter-bar .sb-filter-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    const sel = document.getElementById('sportFilter');
+    if (sel) {
+        sel.value = code;
+        sel.dispatchEvent(new Event('change'));
+    }
+}
 </script>
 {% endblock %}

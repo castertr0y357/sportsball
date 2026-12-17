@@ -100,9 +100,25 @@ class SoundboardEffect(models.Model):
         ('stinger', 'Short Stinger'),
     ]
 
+    SPORT_CHOICES = [
+        ('softball', 'Softball'),
+        ('baseball', 'Baseball'),
+        ('basketball', 'Basketball'),
+        ('flag_football', 'Flag Football'),
+        ('soccer', 'Soccer'),
+        ('volleyball', 'Volleyball'),
+        ('pickleball', 'Pickleball'),
+        ('cornhole', 'Cornhole'),
+    ]
+
     name = models.CharField(max_length=100)
     slug = models.SlugField(max_length=100, unique=True)
     category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='chaos')
+    sports = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of sport codes this soundboard effect is enabled for",
+    )
     icon = models.CharField(max_length=20, default='🎵', help_text="Emoji or icon code")
     audio_file = models.FileField(
         upload_to='soundboard/',

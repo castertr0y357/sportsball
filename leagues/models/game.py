@@ -178,9 +178,22 @@ class Game(models.Model):
         on_delete=models.SET_NULL,
         related_name='games_currently_serving'
     )
+    pickleball_server_number = models.PositiveIntegerField(
+        default=2,
+        help_text="Active server number in Doubles Pickleball (1 or 2; starts at 2 for 0-0-2)"
+    )
+    pickleball_is_singles = models.BooleanField(
+        default=False,
+        help_text="True for Singles Pickleball (immediate side-out on fault); False for Doubles"
+    )
+    cornhole_bust_to_15 = models.BooleanField(
+        default=False,
+        help_text="If True, exceeding 21 in Cornhole busts score back to 15"
+    )
 
     # Official Forfeits
     is_forfeit = models.BooleanField(default=False)
+    is_practice = models.BooleanField(default=False, db_index=True)
     forfeit_winner = models.ForeignKey(
         'Team',
         null=True,
@@ -369,6 +382,10 @@ class Game(models.Model):
             'flag_pat_team': self.flag_pat_team,
             'current_set': self.current_set,
             'volleyball_sets': list(self.volleyball_sets or []),
+            'volleyball_serving_team_id': self.volleyball_serving_team_id,
+            'pickleball_server_number': self.pickleball_server_number,
+            'pickleball_is_singles': self.pickleball_is_singles,
+            'cornhole_bust_to_15': self.cornhole_bust_to_15,
             'status': self.status,
             'play_by_play': list(self.play_by_play or []),
             'play_log_count': len(self.play_by_play or []),
@@ -422,6 +439,10 @@ class Game(models.Model):
         self.flag_pat_team = snap.get('flag_pat_team', self.flag_pat_team)
         self.current_set = snap.get('current_set', self.current_set)
         self.volleyball_sets = snap.get('volleyball_sets', self.volleyball_sets)
+        self.volleyball_serving_team_id = snap.get('volleyball_serving_team_id', self.volleyball_serving_team_id)
+        self.pickleball_server_number = snap.get('pickleball_server_number', self.pickleball_server_number)
+        self.pickleball_is_singles = snap.get('pickleball_is_singles', self.pickleball_is_singles)
+        self.cornhole_bust_to_15 = snap.get('cornhole_bust_to_15', self.cornhole_bust_to_15)
         self.status = snap.get('status', self.status)
 
         if 'play_by_play' in snap:
@@ -859,6 +880,8 @@ class Game(models.Model):
             period_tag = f"OT {self.current_inning - 4}" if self.current_inning > 4 else f"Q{self.current_inning}"
         elif league.sport == 'flag_football':
             period_tag = f"OT {self.current_inning - 2}" if self.current_inning > 2 else f"H{self.current_inning}"
+        elif league.sport == 'soccer':
+            period_tag = f"ET {self.current_inning - 2}" if self.current_inning > 2 else f"H{self.current_inning}"
         elif league.sport in ('volleyball', 'pickleball'):
             period_tag = f"Set {self.current_inning}"
         else:

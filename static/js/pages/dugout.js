@@ -119,15 +119,54 @@ function formatClockMmSs(totalSec) {
 function updateFlagClockPillUI() {
     const pill = document.getElementById('flag-game-clock-pill');
     if (!pill || !gameState) return;
-    if (gameState.sport !== 'flag_football') {
+    if (gameState.sport !== 'flag_football' && gameState.sport !== 'soccer') {
         pill.style.display = 'none';
         return;
     }
     pill.style.display = 'inline-flex';
+    pill.style.cursor = gameState.sport === 'soccer' ? 'pointer' : 'default';
     const elapsed = flagClockRunning ? Math.floor((Date.now() - flagClockBaseTs) / 1000) : 0;
     const rem = Math.max(0, flagClockBaseSec - elapsed);
     pill.textContent = `⏱️ ${formatClockMmSs(rem)}`;
-    pill.style.color = rem <= 120 ? '#fca5a5' : '#fde68a';
+    pill.style.color = (gameState.sport === 'flag_football' && rem <= 120) ? '#fca5a5' : '#fde68a';
+}
+
+function getLiveClockRemaining() {
+    const elapsed = flagClockRunning ? Math.floor((Date.now() - flagClockBaseTs) / 1000) : 0;
+    return Math.max(0, flagClockBaseSec - elapsed);
+}
+
+function toggleSoccerClock() {
+    const rem = getLiveClockRemaining();
+    sendAction('clock_update', { remaining: rem, running: !flagClockRunning });
+}
+
+function resetSoccerClock() {
+    const defaultMins = (gameState && gameState.default_period_minutes) ? Number(gameState.default_period_minutes) : 30;
+    sendAction('clock_update', { remaining: defaultMins * 60, running: false });
+}
+
+function handleConsoleClockClick() {
+    if (!gameState || gameState.sport !== 'soccer') return;
+    const rem = getLiveClockRemaining();
+    const raw = window.prompt('Set Soccer Clock (MM:SS or total seconds):', formatClockMmSs(rem));
+    if (raw === null) return;
+    const trimmed = raw.trim();
+    let nextSec = null;
+    if (trimmed.includes(':')) {
+        const parts = trimmed.split(':');
+        const m = parseInt(parts[0], 10);
+        const s = parseInt(parts[1] || '0', 10);
+        if (!Number.isNaN(m) && !Number.isNaN(s)) {
+            nextSec = Math.max(0, m * 60 + Math.max(0, Math.min(59, s)));
+        }
+    } else {
+        const s = parseInt(trimmed, 10);
+        if (!Number.isNaN(s)) nextSec = Math.max(0, s);
+    }
+    if (nextSec !== null) {
+        sendAction('clock_update', { remaining: nextSec, running: flagClockRunning });
+    }
 }
 
 function renderFlagFieldStrip(state) {
@@ -830,7 +869,10 @@ function renderState(state) {
     const periodLabel = state.period_label || 'Period';
     const isBasketball = (state.sport === 'basketball');
     const isFlag = (state.sport === 'flag_football');
+    const isSoccer = (state.sport === 'soccer');
     const isVolleyball = (state.sport === 'volleyball');
+    const isPickleball = (state.sport === 'pickleball');
+    const isCornhole = (state.sport === 'cornhole');
 
     const lblAway = document.getElementById('score-lbl-away');
     const lblHome = document.getElementById('score-lbl-home');
@@ -850,9 +892,14 @@ function renderState(state) {
     const courtRotBtn = document.getElementById('btn-court-next-rotation');
     if (courtRotBtn) courtRotBtn.style.display = isVolleyball ? '' : 'none';
 
-    // Active At-Bat / Possession Team Highlight on Top Scoreboard
-    const awayBatting = (isDiamond || isFlag) ? (state.inning_half === 'top') : (state.batting_team_name === state.team2_name);
-    const showPossHighlight = isDiamond || isFlag;
+    // Active At-Bat / Possession / Serving Team Highlight on Top Scoreboard
+    const awayServing = state.volleyball_serving_team_id
+        ? (state.volleyball_serving_team_id === state.team2_id)
+        : (state.inning_half !== 'bottom');
+    const awayBatting = (isVolleyball || isPickleball || isCornhole)
+        ? awayServing
+        : ((isDiamond || isFlag) ? (state.inning_half === 'top') : (state.batting_team_name === state.team2_name));
+    const showPossHighlight = isDiamond || isFlag || isVolleyball || isPickleball || isCornhole;
     const awayBox = document.getElementById('score-box-away');
     const homeBox = document.getElementById('score-box-home');
     const awayPill = document.getElementById('away-at-bat-pill');
@@ -865,16 +912,24 @@ function renderState(state) {
         homeBox.classList.toggle('batting-active', showPossHighlight && !awayBatting);
         homeBox.classList.toggle('batting-inactive', showPossHighlight && awayBatting);
     }
+    const pbServerNum = state.pickleball_server_number || 2;
+    const pillLabel = isFlag
+        ? '🏈 POSSESSION'
+        : (isVolleyball
+            ? '🏐 SERVING'
+            : (isPickleball
+                ? (state.pickleball_is_singles ? '🏓 SERVING' : `🏓 SERVING (Server ${pbServerNum})`)
+                : (isCornhole ? '🎯 THROWS FIRST' : '⚾ AT BAT')));
     if (awayPill) {
-        awayPill.textContent = isFlag ? '🏈 POSSESSION' : '⚾ AT BAT';
+        awayPill.textContent = pillLabel;
         awayPill.style.display = (showPossHighlight && awayBatting) ? 'inline-block' : 'none';
     }
     if (homePill) {
-        homePill.textContent = isFlag ? '🏈 POSSESSION' : '⚾ AT BAT';
+        homePill.textContent = pillLabel;
         homePill.style.display = (showPossHighlight && !awayBatting) ? 'inline-block' : 'none';
     }
 
-    // Adapt UI for Diamond Sports vs Basketball vs Flag Football vs Generic Court
+    // Adapt UI for Diamond Sports vs Basketball vs Flag Football vs Soccer vs Volleyball vs Generic
     const diamondSection = document.getElementById('diamond-section');
     const nonDiamondQuick = document.getElementById('non-diamond-quick-score');
     const outsContainer = document.getElementById('outs-container');
@@ -882,13 +937,20 @@ function renderState(state) {
     const courtGrid = document.getElementById('court-action-grid');
     const flagFieldWrap = document.getElementById('flag-field-wrap');
     const flagGrid = document.getElementById('flag-football-action-grid');
+    const soccerGrid = document.getElementById('soccer-action-grid');
+    const pbGrid = document.getElementById('pickleball-action-grid');
+    const chGrid = document.getElementById('cornhole-action-grid');
+    const isCustomNonDiamond = isBasketball || isFlag || isSoccer || isVolleyball || isPickleball || isCornhole;
     if (diamondSection) diamondSection.style.display = isDiamond ? 'block' : 'none';
-    if (nonDiamondQuick) nonDiamondQuick.style.display = (!isDiamond && !isBasketball && !isFlag) ? 'block' : 'none';
+    if (nonDiamondQuick) nonDiamondQuick.style.display = (!isDiamond && !isCustomNonDiamond) ? 'block' : 'none';
     if (outsContainer) outsContainer.style.display = isDiamond ? 'inline' : 'none';
     if (diamondGrid) diamondGrid.style.display = isDiamond ? 'block' : 'none';
-    if (courtGrid) courtGrid.style.display = (!isDiamond && !isBasketball && !isFlag) ? 'grid' : 'none';
+    if (courtGrid) courtGrid.style.display = (!isDiamond && !isCustomNonDiamond) ? 'grid' : 'none';
     if (flagFieldWrap) flagFieldWrap.style.display = isFlag ? 'block' : 'none';
     if (flagGrid) flagGrid.style.display = isFlag ? 'block' : 'none';
+    if (soccerGrid) soccerGrid.style.display = isSoccer ? 'block' : 'none';
+    if (pbGrid) pbGrid.style.display = isPickleball ? 'block' : 'none';
+    if (chGrid) chGrid.style.display = isCornhole ? 'block' : 'none';
 
     flagClockBaseSec = Number(state.clock_seconds_remaining !== undefined ? state.clock_seconds_remaining : 1200);
     flagClockBaseTs = Date.now();
@@ -901,8 +963,22 @@ function renderState(state) {
     if (flagMeta2) flagMeta2.style.display = isFlag ? 'block' : 'none';
     const nudgeAway = document.getElementById('score-nudge-away');
     const nudgeHome = document.getElementById('score-nudge-home');
-    if (nudgeAway) nudgeAway.style.display = isFlag ? 'none' : 'flex';
-    if (nudgeHome) nudgeHome.style.display = isFlag ? 'none' : 'flex';
+    if (nudgeAway) nudgeAway.style.display = (isFlag || isSoccer || isVolleyball || isPickleball) ? 'none' : 'flex';
+    if (nudgeHome) nudgeHome.style.display = (isFlag || isSoccer || isVolleyball || isPickleball) ? 'none' : 'flex';
+    if (isSoccer) {
+        const clockBtn = document.getElementById('btn-soccer-clock-toggle');
+        if (clockBtn) {
+            clockBtn.textContent = state.clock_running ? '⏸ Pause Clock' : '▶ Start Clock';
+            clockBtn.style.background = state.clock_running ? '#d97706' : '#16a34a';
+        }
+        const advSocBtn = document.getElementById('btn-soccer-advance-period');
+        if (advSocBtn) {
+            const curH = Number(state.current_inning || 1);
+            advSocBtn.textContent = curH < 2
+                ? '▶ Advance to Half 2 (Halftime)'
+                : `▶ Advance to ET ${curH - 1}`;
+        }
+    }
     if (isFlag) {
         renderFlagFieldStrip(state);
         const driveControls = document.getElementById('flag-drive-controls');
@@ -1007,7 +1083,43 @@ function renderState(state) {
         document.getElementById('volleyball-sets-summary').innerHTML = `<strong>Sets Completed:</strong> ${setLines}`;
     }
 
-    // Inning Run Limit Inline on Scoreboard
+    // Pickleball specifics
+    if (isPickleball) {
+        const servingName = awayServing ? (state.team2_name || 'Away') : (state.team1_name || 'Home');
+        const btnPbPoint = document.getElementById('btn-pb-point');
+        const btnPbFault = document.getElementById('btn-pb-fault');
+        const btnPbFormat = document.getElementById('btn-pb-format');
+        const pbSummary = document.getElementById('pickleball-games-summary');
+        if (btnPbPoint) btnPbPoint.textContent = `🏓 +1 Point — ${servingName}`;
+        if (btnPbFault) {
+            btnPbFault.textContent = (state.pickleball_is_singles || (state.pickleball_server_number || 2) >= 2)
+                ? '🔄 Fault → Side Out'
+                : '🔄 Fault → Server 2';
+        }
+        if (btnPbFormat) {
+            btnPbFormat.textContent = state.pickleball_is_singles
+                ? 'Mode: Singles (Switch to Doubles)'
+                : 'Mode: Doubles (Switch to Singles)';
+        }
+        if (pbSummary) {
+            if (state.volleyball_sets && state.volleyball_sets.length) {
+                const gLines = state.volleyball_sets.map(s => `Game ${s.set}: ${s.winner} (${s.home}-${s.away})`).join(' &bull; ');
+                pbSummary.innerHTML = `<strong>Games Completed:</strong> ${gLines}`;
+            } else {
+                pbSummary.textContent = 'Games to 11 (Win by 2) • Side-out scoring (only serving team scores)';
+            }
+        }
+    }
+
+    if (isCornhole) {
+        const btnBust = document.getElementById('btn-ch-bust');
+        if (btnBust) {
+            btnBust.textContent = state.cornhole_bust_to_15
+                ? 'Rule: Bust to 15 (Switch to 21+)'
+                : 'Rule: Standard 21+ (Enable Bust to 15)';
+        }
+        renderCornholeCalc();
+    }
     const sbRunLimit = document.getElementById('scoreboard-run-limit');
     if (sbRunLimit) {
         if (isDiamond && state.inning_run_limit) {
@@ -1122,6 +1234,21 @@ function renderState(state) {
         document.getElementById('inning-half-label').textContent = 'Half';
         document.getElementById('inning-number').textContent = state.current_inning || 1;
         if (battingBadge) battingBadge.textContent = `Possession: ${state.batting_team_name}`;
+    } else if (isSoccer && (state.current_inning || 1) > 2) {
+        document.getElementById('inning-half-label').textContent = 'ET';
+        document.getElementById('inning-number').textContent = (state.current_inning - 2);
+    } else if (isSoccer) {
+        document.getElementById('inning-half-label').textContent = 'Half';
+        document.getElementById('inning-number').textContent = state.current_inning || 1;
+    } else if (isVolleyball) {
+        document.getElementById('inning-half-label').textContent = 'Set';
+        document.getElementById('inning-number').textContent = state.current_set || 1;
+    } else if (isPickleball) {
+        document.getElementById('inning-half-label').textContent = `Game ${state.current_set || 1} • Call:`;
+        document.getElementById('inning-number').textContent = state.pickleball_score_call || '0 – 0 – 2';
+    } else if (isCornhole) {
+        document.getElementById('inning-half-label').textContent = 'Round';
+        document.getElementById('inning-number').textContent = state.current_inning || 1;
     } else {
         document.getElementById('inning-half-label').textContent = periodLabel;
         document.getElementById('inning-number').textContent = state.current_inning;
@@ -1317,6 +1444,61 @@ async function flushOfflineQueue() {
             renderState(data);
         }
     } catch (e) {}
+}
+
+// Cornhole Round Bag Calculator
+const cornholeBags = { away_in: 0, away_on: 0, home_in: 0, home_on: 0 };
+
+function adjustCornholeBag(side, kind, delta) {
+    const inKey = `${side}_in`;
+    const onKey = `${side}_on`;
+    const targetKey = kind === 'in' ? inKey : onKey;
+    const otherKey = kind === 'in' ? onKey : inKey;
+    const nextVal = cornholeBags[targetKey] + delta;
+    if (nextVal < 0 || nextVal + cornholeBags[otherKey] > 4) return;
+    cornholeBags[targetKey] = nextVal;
+    renderCornholeCalc();
+}
+
+function renderCornholeCalc() {
+    const awayInEl = document.getElementById('ch-away-in');
+    if (!awayInEl) return;
+    awayInEl.textContent = cornholeBags.away_in;
+    document.getElementById('ch-away-on').textContent = cornholeBags.away_on;
+    document.getElementById('ch-home-in').textContent = cornholeBags.home_in;
+    document.getElementById('ch-home-on').textContent = cornholeBags.home_on;
+
+    const awayCount = cornholeBags.away_in + cornholeBags.away_on;
+    const homeCount = cornholeBags.home_in + cornholeBags.home_on;
+    const awayPts = cornholeBags.away_in * 3 + cornholeBags.away_on;
+    const homePts = cornholeBags.home_in * 3 + cornholeBags.home_on;
+
+    document.getElementById('ch-away-meta').textContent = `${awayCount}/4 bags • ${awayPts} pts`;
+    document.getElementById('ch-home-meta').textContent = `${homeCount}/4 bags • ${homePts} pts`;
+
+    const awayName = (gameState && gameState.team2_name) ? gameState.team2_name : 'Away';
+    const homeName = (gameState && gameState.team1_name) ? gameState.team1_name : 'Home';
+    const diff = awayPts - homePts;
+    const preview = document.getElementById('ch-net-preview');
+    if (preview) {
+        if (diff > 0) {
+            preview.textContent = `Net: ${awayName} +${diff} (${awayPts} vs ${homePts})`;
+        } else if (diff < 0) {
+            preview.textContent = `Net: ${homeName} +${-diff} (${homePts} vs ${awayPts})`;
+        } else {
+            preview.textContent = `Wash — 0 pts (${awayPts} vs ${homePts})`;
+        }
+    }
+}
+
+function submitCornholeRound() {
+    const payload = { ...cornholeBags };
+    cornholeBags.away_in = 0;
+    cornholeBags.away_on = 0;
+    cornholeBags.home_in = 0;
+    cornholeBags.home_on = 0;
+    renderCornholeCalc();
+    sendAction('cornhole_submit_round', payload);
 }
 
 // Initial Boot

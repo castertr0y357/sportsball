@@ -53,7 +53,7 @@ class LeagueListView(ListView):
     context_object_name = 'leagues'
 
     def get_queryset(self):
-        qs = League.objects.select_related('admin').prefetch_related('seasons').order_by('-is_active', 'name')
+        qs = League.objects.filter(is_practice=False).select_related('admin').prefetch_related('seasons').order_by('-is_active', 'name')
         user = self.request.user
         if not (user.is_authenticated and (user.is_league_admin or user.is_overall_commissioner)):
             qs = qs.filter(is_active=True)

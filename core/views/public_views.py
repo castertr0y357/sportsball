@@ -35,12 +35,14 @@ class HomeView(View):
         active_seasons = Season.objects.filter(current=True).select_related('league')
 
         live_games = Game.objects.filter(
-            status='in_progress'
+            status='in_progress',
+            is_practice=False,
         ).select_related('team1', 'team2', 'season__league').order_by('date')
 
         today_games = Game.objects.filter(
             status='scheduled',
-            date__date=today
+            date__date=today,
+            is_practice=False,
         ).select_related('team1', 'team2', 'season__league').order_by('date')
 
         my_next_game = None
@@ -54,7 +56,8 @@ class HomeView(View):
                 Q(team1__players=request.user) | Q(team2__players=request.user) |
                 Q(team1__captain=request.user) | Q(team2__captain=request.user),
                 status='scheduled',
-                date__gte=now
+                date__gte=now,
+                is_practice=False,
             ).select_related('team1__church', 'team2__church', 'season__league').order_by('date').first()
 
             if my_next_game:
@@ -104,7 +107,8 @@ class HomeView(View):
                         Q(team1__in=captained_teams) | Q(team2__in=captained_teams) |
                         Q(id__in=all_sub_game_ids),
                         status='scheduled',
-                        date__date__gt=today
+                        date__date__gt=today,
+                        is_practice=False,
                     ).select_related('team1', 'team2', 'season__league').order_by('date')[:5]
 
                     primary_team = captained_teams.first() or user_teams.first()
@@ -113,7 +117,8 @@ class HomeView(View):
                 else:
                     upcoming_games = Game.objects.filter(
                         status='scheduled',
-                        date__date__gt=today
+                        date__date__gt=today,
+                        is_practice=False,
                     ).select_related('team1', 'team2', 'season__league').order_by('date')[:5]
 
                     current_season = active_seasons.first()
@@ -121,7 +126,8 @@ class HomeView(View):
                         see_all_schedule_url = reverse('schedule_grid', args=[current_season.id])
 
                 recent_results = Game.objects.filter(
-                    status='completed'
+                    status='completed',
+                    is_practice=False,
                 ).select_related('team1', 'team2', 'season__league').order_by('-date')[:4]
 
         my_officiating_assignments = []
@@ -162,10 +168,10 @@ class HomeView(View):
             executive_stats = {
                 'churches_count': Church.objects.count(),
                 'active_seasons_count': active_seasons.count(),
-                'unpaid_teams_count': Team.objects.filter(dues_paid=False).count(),
-                'rainouts_today': Game.objects.filter(status='postponed', date__date=now.date()).count(),
+                'unpaid_teams_count': Team.objects.filter(dues_paid=False, league__is_practice=False).count(),
+                'rainouts_today': Game.objects.filter(status='postponed', date__date=now.date(), is_practice=False).count(),
                 'pending_waivers_count': CustomUser.objects.filter(waiver_signed=False, is_active=True).count(),
-                'disputed_scores_count': Game.objects.filter(status='disputed').count(),
+                'disputed_scores_count': Game.objects.filter(status='disputed', is_practice=False).count(),
             }
 
         today_first_game = today_games.first()
@@ -194,7 +200,7 @@ class HomeView(View):
             'today_game_is_participant': today_game_is_participant,
             'today_game_show_gamecast': today_game_show_gamecast,
             'churches_count': Church.objects.count(),
-            'leagues_count': League.objects.count(),
+            'leagues_count': League.objects.filter(is_practice=False).count(),
             'my_next_game': my_next_game,
             'my_next_game_rsvp': my_next_game_rsvp,
             'my_team': my_team,

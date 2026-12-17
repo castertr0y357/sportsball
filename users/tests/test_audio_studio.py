@@ -227,3 +227,106 @@ class TestAudioStudioSuite(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Ballpark Audio Studio")
         self.assertContains(resp, "League Jukebox")
+
+    def test_splice_audio_segments_validation_and_ffmpeg_pipeline(self):
+        """splice_audio_segments validates segment bounds and invokes ffmpeg concat."""
+        from unittest.mock import patch, MagicMock
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from users.services.audio_studio_service import splice_audio_segments
+
+        f1 = SimpleUploadedFile("intro.mp3", b"ID3dummy1", content_type="audio/mpeg")
+        with self.assertRaises(ValueError):
+            splice_audio_segments([f1], [{"file_index": 0, "start_sec": 0, "end_sec": 35}])
+
+        with patch("users.services.audio_studio_service.is_ffmpeg_available", return_value=True), \
+             patch("users.services.audio_studio_service.subprocess.run") as mock_run:
+            def _fake_ffmpeg(cmd, **kwargs):
+                out_file = cmd[-1]
+                with open(out_file, "wb") as fh:
+                    fh.write(b"ID3spliced")
+                res = MagicMock()
+                res.returncode = 0
+                return res
+
+            mock_run.side_effect = _fake_ffmpeg
+            out_bytes, total_dur = splice_audio_segments(
+                [f1],
+                [
+                    {"file_index": 0, "start_sec": 1.0, "end_sec": 5.0, "fade_in": True, "fade_out": False},
+                    {"file_index": 0, "start_sec": 10.0, "end_sec": 14.5, "fade_in": False, "fade_out": True},
+                ],
+            )
+            self.assertEqual(out_bytes, b"ID3spliced")
+            self.assertEqual(total_dur, 8.5)
+            mock_run.assert_called_once()
+
+    def test_splice_upload_view_integration(self):
+        """AudioUploadTrimView accepts segments_json + splice_files and creates an active AudioTrack."""
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.client.force_login(self.player1)
+        f1 = SimpleUploadedFile("clip1.mp3", b"ID3clip1", content_type="audio/mpeg")
+        with patch("users.views.audio_studio_views.splice_audio_segments", return_value=(b"ID3mixed", 9.5)):
+            resp = self.client.post(reverse('audio_upload_trim'), {
+                'title': 'Walkup Mashup',
+                'track_type': 'player_walkup',
+                'is_public_jukebox': 'on',
+                'splice_files': [f1],
+                'segments_json': json.dumps([{'file_index': 0, 'start_sec': 0.0, 'end_sec': 9.5}]),
+            })
+        self.assertEqual(resp.status_code, 302)
+        self.player1.refresh_from_db()
+        self.assertIsNotNone(self.player1.active_walkup_track)
+        self.assertEqual(self.player1.active_walkup_track.title, 'Walkup Mashup')
+        self.assertEqual(self.player1.active_walkup_track.duration_seconds, 9.5)
+
+    def test_rename_and_retrim_overwrite_vs_copy(self):
+        """Players can rename their track and re-trim either in-place (overwrite) or as a new copy."""
+        self.client.force_login(self.player1)
+        track = AudioTrack.objects.create(
+            user=self.player1,
+            title="Original Cut",
+            audio_file=self.sample_audio,
+            start_seconds=5.0,
+            duration_seconds=10.0,
+            status='approved',
+            is_public_jukebox=True,
+        )
+        self.player1.active_walkup_track = track
+        self.player1.save(update_fields=['active_walkup_track'])
+
+        # Rename
+        resp = self.client.post(reverse('audio_rename_track', kwargs={'track_id': track.id}), {'title': 'Renamed Cut'})
+        self.assertEqual(resp.status_code, 302)
+        track.refresh_from_db()
+        self.player1.refresh_from_db()
+        self.assertEqual(track.title, 'Renamed Cut')
+        self.assertEqual(self.player1.walkup_song_title, 'Renamed Cut')
+
+        # Overwrite re-trim keeps same track ID
+        before_count = AudioTrack.objects.filter(user=self.player1).count()
+        self.client.post(reverse('audio_upload_trim'), {
+            'source_track_id': track.id,
+            'save_mode': 'overwrite',
+            'title': 'Renamed Cut',
+            'track_type': 'player_walkup',
+            'start_seconds': '12.5',
+            'duration_seconds': '14.0',
+        })
+        self.assertEqual(AudioTrack.objects.filter(user=self.player1).count(), before_count)
+        track.refresh_from_db()
+        self.assertEqual(track.start_seconds, 12.5)
+        self.assertEqual(track.duration_seconds, 14.0)
+
+        # Copy re-trim creates a new track
+        self.client.post(reverse('audio_upload_trim'), {
+            'source_track_id': track.id,
+            'save_mode': 'copy',
+            'title': 'Renamed Cut (Alt)',
+            'track_type': 'player_walkup',
+            'start_seconds': '20.0',
+            'duration_seconds': '8.0',
+        })
+        self.assertEqual(AudioTrack.objects.filter(user=self.player1).count(), before_count + 1)

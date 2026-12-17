@@ -2054,3 +2054,255 @@ class FlagFootballConsoleTests(BaseLeagueTestCase):
         _, state = apply_scoring_action(game, "flag_ref_event", {"event": "pass_interference"})
         self.assertEqual(state["flag_down"], 1)
         self.assertIn("Pass Interference", state["play_by_play"][0])
+
+
+class PracticeSandboxTests(BaseLeagueTestCase):
+    """Verify Practice Sandbox reuses the real console/engine with strict user & league isolation."""
+
+    def test_guest_redirected_from_practice_sandbox(self):
+        self.client.logout()
+        resp = self.client.get(reverse("practice_sandbox"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/login", resp.url)
+
+    def test_logged_in_player_can_score_and_reset_practice_game(self):
+        self.client.force_login(self.player_user)
+        resp = self.client.get(reverse("practice_sandbox") + "?sport=flag_football")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "PRACTICE SANDBOX")
+        self.assertContains(resp, "Ref Timers")
+
+        practice_game = Game.objects.filter(
+            is_practice=True,
+            active_scorer=self.player_user,
+            season__league__sport="flag_football",
+        ).first()
+        self.assertIsNotNone(practice_game)
+
+        # Player can score actions on their own practice game
+        act_resp = self.client.post(
+            reverse("dugout_action", args=[practice_game.id]),
+            data=json.dumps({"action": "flag_touchdown"}),
+            content_type="application/json",
+        )
+        self.assertEqual(act_resp.status_code, 200)
+        practice_game.refresh_from_db()
+        self.assertEqual(practice_game.team2_score, 6)
+
+        # Reset clears score back to 0
+        reset_resp = self.client.get(reverse("practice_sandbox") + "?sport=flag_football&reset=1")
+        self.assertEqual(reset_resp.status_code, 200)
+        practice_game.refresh_from_db()
+        self.assertEqual(practice_game.team2_score, 0)
+        self.assertEqual(practice_game.team1_score, 0)
+
+    def test_practice_games_isolated_per_user_and_hidden_from_public_lists(self):
+        self.client.force_login(self.player_user)
+        self.client.get(reverse("practice_sandbox") + "?sport=softball")
+
+        self.client.force_login(self.coach_user)
+        self.client.get(reverse("practice_sandbox") + "?sport=softball")
+
+        p_game = Game.objects.get(is_practice=True, active_scorer=self.player_user, season__league__sport="softball")
+        c_game = Game.objects.get(is_practice=True, active_scorer=self.coach_user, season__league__sport="softball")
+        self.assertNotEqual(p_game.id, c_game.id)
+
+        # Practice leagues and games do not appear in league_list or home
+        self.client.logout()
+        ll_resp = self.client.get(reverse("league_list"))
+        self.assertEqual(ll_resp.status_code, 200)
+        self.assertNotContains(ll_resp, "Practice Sandbox")
+
+        home_resp = self.client.get(reverse("home"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertNotContains(home_resp, "Grace Fellowship (Home)")
+
+    def test_softball_practice_sandbox_initializes_lineup_and_next_batter(self):
+        self.client.force_login(self.player_user)
+        resp = self.client.get(reverse("practice_sandbox") + "?sport=softball")
+        self.assertEqual(resp.status_code, 200)
+
+        sb_game = Game.objects.get(
+            is_practice=True,
+            active_scorer=self.player_user,
+            season__league__sport="softball",
+        )
+        self.assertIsNotNone(sb_game.current_batter)
+        first_batter_id = sb_game.current_batter_id
+        self.assertGreaterEqual(sb_game.lineup_entries.filter(team=sb_game.team1).count(), 6)
+        self.assertGreaterEqual(sb_game.lineup_entries.filter(team=sb_game.team2).count(), 6)
+
+        next_resp = self.client.post(
+            reverse("dugout_action", args=[sb_game.id]),
+            data=json.dumps({"action": "next_batter"}),
+            content_type="application/json",
+        )
+        self.assertEqual(next_resp.status_code, 200)
+        sb_game.refresh_from_db()
+        self.assertIsNotNone(sb_game.current_batter)
+        self.assertNotEqual(sb_game.current_batter_id, first_batter_id)
+
+
+class PickleballConsoleTests(BaseLeagueTestCase):
+    """Verify Pickleball side-out scoring, 0-0-2 start, 11 win-by-2, Singles toggle, and Undo."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = self.player_user
+        self.client.force_login(self.user)
+        self.client.get(reverse("practice_sandbox") + "?sport=pickleball")
+        self.game = Game.objects.get(
+            is_practice=True,
+            active_scorer=self.user,
+            season__league__sport="pickleball",
+        )
+
+    def _post(self, action, **extra):
+        payload = {"action": action, **extra}
+        return self.client.post(
+            reverse("dugout_action", args=[self.game.id]),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+    def test_pickleball_doubles_sideout_win_by_2_and_undo(self):
+        # Starts at 0-0-2 with Away serving
+        self.assertEqual(self.game.pickleball_server_number, 2)
+        self.assertFalse(self.game.pickleball_is_singles)
+        self.assertEqual(self.game.volleyball_serving_team_id, self.game.team2_id)
+
+        # First point goes to Away (1-0-2)
+        resp = self._post("pickleball_point")
+        self.assertEqual(resp.status_code, 200)
+        state = resp.json()
+        self.assertEqual(state["team2_score"], 1)
+        self.assertEqual(state["team1_score"], 0)
+        self.assertEqual(state["pickleball_score_call"], "1 \u2013 0 \u2013 2")
+
+        # Fault on Server 2 -> Side Out to Home at Server 1
+        resp = self._post("pickleball_fault")
+        state = resp.json()
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team1_id)
+        self.assertEqual(state["pickleball_server_number"], 1)
+        self.assertEqual(state["pickleball_score_call"], "0 \u2013 1 \u2013 1")
+
+        # Fault on Server 1 -> stays Home, moves to Server 2
+        resp = self._post("pickleball_fault")
+        state = resp.json()
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team1_id)
+        self.assertEqual(state["pickleball_server_number"], 2)
+
+        # Undo restores Server 1
+        resp = self._post("undo")
+        state = resp.json()
+        self.assertEqual(state["pickleball_server_number"], 1)
+
+        # Side out back to Away via Server 2 fault
+        self._post("pickleball_fault")  # -> Server 2
+        resp = self._post("pickleball_fault")  # -> Side Out to Away
+        state = resp.json()
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team2_id)
+        self.assertEqual(state["pickleball_server_number"], 1)
+
+        # Score to 10-10 to test win-by-2
+        self.game.refresh_from_db()
+        self.game.team2_score = 10
+        self.game.team1_score = 10
+        self.game.save()
+
+        # 11-10 does NOT end game yet
+        resp = self._post("pickleball_point")
+        state = resp.json()
+        self.assertEqual(state["current_set"], 1)
+        self.assertEqual(state["team2_score"], 11)
+
+        # 12-10 wins Game 1 and advances to Game 2 at 0-0-2
+        resp = self._post("pickleball_point")
+        state = resp.json()
+        self.assertEqual(state["current_set"], 2)
+        self.assertEqual(state["team1_score"], 0)
+        self.assertEqual(state["team2_score"], 0)
+        self.assertEqual(state["pickleball_server_number"], 2)
+        self.assertEqual(len(state["volleyball_sets"]), 1)
+        self.assertEqual(state["volleyball_sets"][0]["away"], 12)
+        self.assertEqual(state["volleyball_sets"][0]["home"], 10)
+
+    def test_pickleball_singles_toggle_immediate_sideout(self):
+        resp = self._post("pickleball_toggle_format")
+        self.assertEqual(resp.status_code, 200)
+        state = resp.json()
+        self.assertTrue(state["pickleball_is_singles"])
+        self.assertEqual(state["pickleball_score_call"], "0 \u2013 0")
+
+        # Fault in Singles immediately flips serve to Home
+        resp = self._post("pickleball_fault")
+        state = resp.json()
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team1_id)
+
+
+class CornholeConsoleTests(BaseLeagueTestCase):
+    """Verify Cornhole cancellation scoring, honors, Bust-to-15, and Undo."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = self.player_user
+        self.client.force_login(self.user)
+        self.client.get(reverse("practice_sandbox") + "?sport=cornhole")
+        self.game = Game.objects.get(
+            is_practice=True,
+            active_scorer=self.user,
+            season__league__sport="cornhole",
+        )
+
+    def _post(self, action, **extra):
+        return self.client.post(
+            reverse("dugout_action", args=[self.game.id]),
+            data=json.dumps({"action": action, **extra}),
+            content_type="application/json",
+        )
+
+    def test_cornhole_cancellation_wash_honors_and_undo(self):
+        self.assertEqual(self.game.volleyball_serving_team_id, self.game.team2_id)
+        self.assertEqual(self.game.current_inning, 1)
+
+        # Round 1: Away 2 in / 1 on (7 pts), Home 1 in / 1 on (4 pts) -> Away +3, Round 2, Away honors
+        resp = self._post("cornhole_submit_round", away_in=2, away_on=1, home_in=1, home_on=1)
+        self.assertEqual(resp.status_code, 200)
+        state = resp.json()
+        self.assertEqual(state["team2_score"], 3)
+        self.assertEqual(state["team1_score"], 0)
+        self.assertEqual(state["current_inning"], 2)
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team2_id)
+
+        # Round 2: Wash (1 in / 1 on each = 4-4) -> scores unchanged, Round 3
+        resp = self._post("cornhole_submit_round", away_in=1, away_on=1, home_in=1, home_on=1)
+        state = resp.json()
+        self.assertEqual(state["team2_score"], 3)
+        self.assertEqual(state["team1_score"], 0)
+        self.assertEqual(state["current_inning"], 3)
+
+        # Round 3: Home 3 in / 0 on (9 pts) vs Away 1 in / 1 on (4 pts) -> Home +5, Home honors
+        resp = self._post("cornhole_submit_round", away_in=1, away_on=1, home_in=3, home_on=0)
+        state = resp.json()
+        self.assertEqual(state["team1_score"], 5)
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team1_id)
+
+        # Undo restores Round 3 -> Round 3 not scored, Away honors
+        resp = self._post("undo")
+        state = resp.json()
+        self.assertEqual(state["team1_score"], 0)
+        self.assertEqual(state["current_inning"], 3)
+        self.assertEqual(state["volleyball_serving_team_id"], self.game.team2_id)
+
+    def test_cornhole_bust_to_15(self):
+        self.game.team1_score = 19
+        self.game.save()
+
+        resp = self._post("cornhole_toggle_bust")
+        self.assertTrue(resp.json()["cornhole_bust_to_15"])
+
+        # Home scores +4 -> 23 -> busts back to 15
+        resp = self._post("cornhole_submit_round", away_in=0, away_on=0, home_in=1, home_on=1)
+        state = resp.json()
+        self.assertEqual(state["team1_score"], 15)
+

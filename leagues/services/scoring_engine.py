@@ -5,10 +5,11 @@ side retirement, volleyball sets, basketball fouls/timeouts, and undo snapshots.
 """
 
 from __future__ import annotations
+from datetime import date, timedelta
 from typing import Any, Optional
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from leagues.models import Game, GameLineupEntry, Team
+from leagues.models import Game, GameLineupEntry, League, Season, Team
 from stats.models import PlayerGameStat
 from core.services.notifications import send_discord_notification
 
@@ -251,6 +252,20 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
         'current_set': game.current_set,
         'volleyball_sets': game.volleyball_sets or [],
         'volleyball_serving_team_id': game.volleyball_serving_team_id,
+        'pickleball_server_number': game.pickleball_server_number or 2,
+        'pickleball_is_singles': bool(game.pickleball_is_singles),
+        'cornhole_bust_to_15': bool(game.cornhole_bust_to_15),
+        'pickleball_score_call': (
+            f"{game.team1_score if game.volleyball_serving_team_id == game.team1_id else game.team2_score}"
+            f" \u2013 "
+            f"{game.team2_score if game.volleyball_serving_team_id == game.team1_id else game.team1_score}"
+            if game.pickleball_is_singles
+            else f"{game.team1_score if game.volleyball_serving_team_id == game.team1_id else game.team2_score}"
+                 f" \u2013 "
+                 f"{game.team2_score if game.volleyball_serving_team_id == game.team1_id else game.team1_score}"
+                 f" \u2013 "
+                 f"{game.pickleball_server_number or 2}"
+        ),
         'volleyball_set_cap': game.season.league.volleyball_set_cap if game.season and game.season.league else 27,
         'volleyball_tiebreak_cap': game.season.league.volleyball_tiebreak_cap if game.season and game.season.league else 17,
         'foul_out_limit': game.season.league.foul_out_limit if game.season and game.season.league else 5,
@@ -275,7 +290,7 @@ def serialize_game_state(game: Game) -> dict[str, Any]:
 
 def increment_player_stat(player, game: Game, team: Team, category: str, delta: int = 1) -> None:
     """Safely increments a player's individual game statistic."""
-    if not player:
+    if not player or getattr(game, 'is_practice', False):
         return
     stat, created = PlayerGameStat.objects.get_or_create(
         player=player,
@@ -971,15 +986,22 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
     elif action == 'run_plus':
         team_target = payload.get('team', 'batting')
         points = int(payload.get('points', 1))
+        sport = game.season.league.sport if (game.season and game.season.league) else 'other'
         label = game.season.league.score_label if (game.season and game.season.league) else 'Pts'
         if team_target == 'team1' or (team_target == 'batting' and batting_team == game.team1):
             game.team1_score += points
-            game.log_play(f"+{points} {label} for {game.team1.name} ({game.team1_score}-{game.team2_score}).")
+            if sport == 'soccer':
+                game.log_play(f"⚽ GOAL! {game.team1.name} scores! ({game.team2_score}-{game.team1_score})")
+            else:
+                game.log_play(f"+{points} {label} for {game.team1.name} ({game.team1_score}-{game.team2_score}).")
             if game.season and game.season.league and game.season.league.is_diamond_sport:
                 check_inning_run_limit(game, points)
         else:
             game.team2_score += points
-            game.log_play(f"+{points} {label} for {game.team2.name} ({game.team1_score}-{game.team2_score}).")
+            if sport == 'soccer':
+                game.log_play(f"⚽ GOAL! {game.team2.name} scores! ({game.team2_score}-{game.team1_score})")
+            else:
+                game.log_play(f"+{points} {label} for {game.team2.name} ({game.team1_score}-{game.team2_score}).")
             if game.season and game.season.league and game.season.league.is_diamond_sport:
                 check_inning_run_limit(game, points)
 
@@ -1079,12 +1101,23 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
             if game.current_inning == 2:
                 game.team1_timeouts_remaining = 3
                 game.team2_timeouts_remaining = 3
-                game.clock_seconds_remaining = 1200
+                game.clock_seconds_remaining = 1800 if sport == 'soccer' else 1200
                 game.clock_running = False
                 game.clock_last_started_at = None
                 game.log_play("Halftime complete — Half 2 underway (Timeouts & 20:00 clock reset).")
             elif game.current_inning > 2:
                 game.log_play(f"Overtime {game.current_inning - 2} (OT {game.current_inning - 2}) underway.")
+            else:
+                game.log_play(f"Half {game.current_inning} underway.")
+        elif sport == 'soccer':
+            default_secs = ((game.season.league.default_period_minutes if (game.season and game.season.league) else None) or 30) * 60
+            if game.current_inning == 2:
+                game.clock_seconds_remaining = default_secs
+                game.clock_running = False
+                game.clock_last_started_at = None
+                game.log_play(f"Halftime complete — Half 2 underway ({default_secs // 60}:00 clock reset).")
+            elif game.current_inning > 2:
+                game.log_play(f"Extra Time (ET {game.current_inning - 2}) underway.")
             else:
                 game.log_play(f"Half {game.current_inning} underway.")
         else:
@@ -1321,11 +1354,13 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         target_team_code = payload.get('team', 'team1')
         if target_team_code == 'team1':
             game.team1_score += 1
+            game.volleyball_serving_team = game.team1
             t_name = game.team1.name
             t_score = game.team1_score
             opp_score = game.team2_score
         else:
             game.team2_score += 1
+            game.volleyball_serving_team = game.team2
             t_name = game.team2.name
             t_score = game.team2_score
             opp_score = game.team1_score
@@ -1358,7 +1393,121 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
             game.volleyball_serving_team = game.team2
         else:
             game.volleyball_serving_team = game.team1
+        if game.season and game.season.league and game.season.league.sport.upper() == 'PICKLEBALL':
+            if game.team1_score == 0 and game.team2_score == 0 and not game.pickleball_is_singles:
+                game.pickleball_server_number = 2
+            else:
+                game.pickleball_server_number = 1
         game.log_play(f"Service to {game.volleyball_serving_team.name}.")
+
+    elif action == 'pickleball_point':
+        if not game.volleyball_serving_team_id:
+            game.volleyball_serving_team = game.team2
+        is_home = (game.volleyball_serving_team_id == game.team1_id)
+        if is_home:
+            game.team1_score += 1
+            serving_score = game.team1_score
+            receiving_score = game.team2_score
+            serving_name = game.team1.name
+        else:
+            game.team2_score += 1
+            serving_score = game.team2_score
+            receiving_score = game.team1_score
+            serving_name = game.team2.name
+
+        if serving_score >= 11 and (serving_score - receiving_score) >= 2:
+            sets = list(game.volleyball_sets or [])
+            sets.append({
+                'set': game.current_set,
+                'home': game.team1_score,
+                'away': game.team2_score,
+                'winner': serving_name,
+            })
+            game.volleyball_sets = sets
+            prev_set = game.current_set
+            game.current_set += 1
+            game.team1_score = 0
+            game.team2_score = 0
+            game.pickleball_server_number = 1 if game.pickleball_is_singles else 2
+            game.log_play(
+                f"🏓 GAME {prev_set} FINAL: {serving_name} wins {serving_score}-{receiving_score}! "
+                f"Starting Game {game.current_set}."
+            )
+        else:
+            call_str = (
+                f"{serving_score} \u2013 {receiving_score}"
+                if game.pickleball_is_singles
+                else f"{serving_score} \u2013 {receiving_score} \u2013 {game.pickleball_server_number or 2}"
+            )
+            game.log_play(f"🏓 Point {serving_name}! Score call: {call_str}")
+
+    elif action == 'pickleball_fault':
+        if not game.volleyball_serving_team_id:
+            game.volleyball_serving_team = game.team2
+        if game.pickleball_is_singles or (game.pickleball_server_number or 2) >= 2:
+            game.volleyball_serving_team = (
+                game.team2 if game.volleyball_serving_team_id == game.team1_id else game.team1
+            )
+            game.pickleball_server_number = 1
+            if game.pickleball_is_singles:
+                game.log_play(f"🔄 Side Out! {game.volleyball_serving_team.name} serving.")
+            else:
+                game.log_play(f"🔄 Side Out! {game.volleyball_serving_team.name} serving (Server 1).")
+        else:
+            game.pickleball_server_number = 2
+            game.log_play(f"🔄 Fault! {game.volleyball_serving_team.name} moves to Second Server (Server 2).")
+
+    elif action == 'pickleball_toggle_format':
+        game.pickleball_is_singles = not game.pickleball_is_singles
+        if not game.pickleball_is_singles and game.team1_score == 0 and game.team2_score == 0:
+            game.pickleball_server_number = 2
+        mode_label = "Singles" if game.pickleball_is_singles else "Doubles"
+        game.log_play(f"🏓 Switched to {mode_label}.")
+
+    elif action == 'cornhole_submit_round':
+        away_in = max(0, min(4, int(payload.get('away_in', 0) or 0)))
+        away_on = max(0, min(4 - away_in, int(payload.get('away_on', 0) or 0)))
+        home_in = max(0, min(4, int(payload.get('home_in', 0) or 0)))
+        home_on = max(0, min(4 - home_in, int(payload.get('home_on', 0) or 0)))
+
+        away_pts = away_in * 3 + away_on
+        home_pts = home_in * 3 + home_on
+        diff = away_pts - home_pts
+        round_num = game.current_inning or 1
+
+        if diff > 0:
+            game.team2_score += diff
+            game.volleyball_serving_team = game.team2
+            bust_msg = ""
+            if game.cornhole_bust_to_15 and game.team2_score > 21:
+                game.team2_score = 15
+                bust_msg = " 💥 BUST! Reset to 15."
+            game.log_play(
+                f"🎯 Round {round_num}: {game.team2.name} +{diff} ({away_pts} vs {home_pts} | "
+                f"Away {away_in}in/{away_on}on, Home {home_in}in/{home_on}on).{bust_msg}"
+            )
+        elif diff < 0:
+            pts = -diff
+            game.team1_score += pts
+            game.volleyball_serving_team = game.team1
+            bust_msg = ""
+            if game.cornhole_bust_to_15 and game.team1_score > 21:
+                game.team1_score = 15
+                bust_msg = " 💥 BUST! Reset to 15."
+            game.log_play(
+                f"🎯 Round {round_num}: {game.team1.name} +{pts} ({home_pts} vs {away_pts} | "
+                f"Away {away_in}in/{away_on}on, Home {home_in}in/{home_on}on).{bust_msg}"
+            )
+        else:
+            game.log_play(
+                f"🎯 Round {round_num}: Wash — 0 pts ({away_pts}-{home_pts})."
+            )
+        game.current_inning = round_num + 1
+
+    elif action == 'cornhole_toggle_bust':
+        game.cornhole_bust_to_15 = not game.cornhole_bust_to_15
+        rule_lbl = "Bust to 15 (>21 resets to 15)" if game.cornhole_bust_to_15 else "Standard 21+"
+        game.log_play(f"🎯 Cornhole Rule: {rule_lbl}.")
 
     elif action == 'flag_dispute':
         notes = payload.get('notes', 'Rule interpretation disputed by coach')
@@ -1380,7 +1529,7 @@ def apply_dugout_action_internal(game: Game, action: str, payload: dict[str, Any
         game.log_play(f"FINAL SCORE: {game.team1.name} {game.team1_score}, {game.team2.name} {game.team2_score}")
 
         webhook = (game.season.discord_webhook_url if game.season else '') or (game.season.league.discord_webhook_url if game.season and game.season.league else '')
-        if webhook:
+        if webhook and not getattr(game, 'is_practice', False):
             winner_str = f"Winner: {game.winner.name}" if game.winner else "Result: Tie"
             send_discord_notification(
                 webhook_url=webhook,
@@ -1491,3 +1640,176 @@ def apply_scoring_action(game: Game, action: str, payload: dict[str, Any]) -> tu
 
     game.save()
     return trigger_walkup, serialize_game_state(game)
+
+
+def _ensure_practice_roster(team: Team, side: str) -> None:
+    """Attach inactive dummy players to a practice team so lineups and Next Batter work."""
+    if team.players.exists():
+        return
+    rosters = {
+        'home': [
+            ('Josh', 'Peterson', 12),
+            ('Caleb', 'Brooks', 34),
+            ('Paul', 'Andrews', 99),
+            ('Mike', 'Taylor', 8),
+            ('Sarah', 'Jenkins', 15),
+            ('Luke', 'Vance', 22),
+        ],
+        'away': [
+            ('Micah', 'Thompson', 3),
+            ('David', 'Miller', 23),
+            ('Sam', 'Wilson', 17),
+            ('Noah', 'Grant', 11),
+            ('Hannah', 'Reed', 7),
+            ('Caleb', 'Stone', 42),
+        ],
+    }
+    User = get_user_model()
+    players_to_add = []
+    for idx, (first_name, last_name, jersey) in enumerate(rosters.get(side, []), start=1):
+        username = f"practice_{side}_{idx}"
+        player, _ = User.objects.get_or_create(
+            username=username,
+            defaults={
+                'email': f"{username}@practice.sportsball.local",
+                'first_name': first_name,
+                'last_name': last_name,
+                'jersey_number': jersey,
+                'role': 'player',
+                'is_active': False,
+                'waiver_signed': True,
+            },
+        )
+        players_to_add.append(player)
+    if players_to_add:
+        team.players.add(*players_to_add)
+
+
+def get_or_create_practice_game(user, sport: str, reset: bool = False) -> Game:
+    """Return an isolated per-user, per-sport practice Game backed by the real scoring engine."""
+    valid_sports = dict(League.SPORT_CHOICES)
+    if sport not in valid_sports or sport == 'other':
+        sport = 'softball'
+
+    league = League.objects.filter(is_practice=True, sport=sport).first()
+    if not league:
+        league = League.objects.create(
+            name=f"Practice Sandbox ({valid_sports[sport]})",
+            sport=sport,
+            admin=user,
+            is_active=False,
+            is_practice=True,
+        )
+
+    season = Season.objects.filter(league=league).first()
+    if not season:
+        season = Season.objects.create(
+            league=league,
+            name="Practice Sandbox Season",
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=365),
+            current=False,
+        )
+
+    home_team = Team.objects.filter(season=season, name="Grace Fellowship (Home)").first()
+    if not home_team:
+        home_team = Team.objects.create(
+            name="Grace Fellowship (Home)",
+            league=league,
+            season=season,
+            captain=league.admin,
+            dues_paid=True,
+        )
+
+    away_team = Team.objects.filter(season=season, name="Calvary Lions (Away)").first()
+    if not away_team:
+        away_team = Team.objects.create(
+            name="Calvary Lions (Away)",
+            league=league,
+            season=season,
+            captain=league.admin,
+            dues_paid=True,
+        )
+
+    _ensure_practice_roster(home_team, 'home')
+    _ensure_practice_roster(away_team, 'away')
+
+    game = Game.objects.filter(
+        is_practice=True,
+        season=season,
+        active_scorer=user,
+    ).select_related('season__league', 'team1', 'team2', 'current_batter', 'active_scorer').first()
+
+    created = False
+    if not game:
+        created = True
+        game = Game.objects.create(
+            season=season,
+            team1=home_team,
+            team2=away_team,
+            date=timezone.now(),
+            location="Practice Field",
+            status='in_progress',
+            is_practice=True,
+            active_scorer=user,
+        )
+
+    if created or reset:
+        start_yd = 5 if (league.flag_field_length or 60) <= 50 else 10
+        game.status = 'in_progress'
+        game.team1_score = 0
+        game.team2_score = 0
+        game.team1_hits = 0
+        game.team2_hits = 0
+        game.team1_over_fence_hrs = 0
+        game.team2_over_fence_hrs = 0
+        game.outs = 0
+        game.current_inning = 1
+        game.inning_half = 'top'
+        game.current_half_runs = 0
+        _clear_bases(game)
+        game.last_out_team1 = None
+        game.last_out_team2 = None
+        game.reset_batter_count()
+        game.team1_fouls = 0
+        game.team2_fouls = 0
+        game.team1_timeouts_remaining = 3
+        game.team2_timeouts_remaining = 3
+        game.current_set = 1
+        game.volleyball_sets = []
+        game.volleyball_serving_team = away_team if sport in ('pickleball', 'cornhole') else None
+        game.pickleball_server_number = 2
+        game.pickleball_is_singles = False
+        game.cornhole_bust_to_15 = False
+        game.flag_down = 1
+        game.flag_yardline = start_yd
+        game.flag_pat_pending = False
+        game.flag_pat_team = ''
+        game.clock_seconds_remaining = 1800 if sport == 'soccer' else 1200
+        game.clock_running = False
+        game.clock_last_started_at = None
+        game.play_by_play = []
+        game.play_by_play_snapshots = []
+        game.is_forfeit = False
+        game.forfeit_winner = None
+        game.played_under_protest = False
+        game.protest_resolved = False
+        game.score_confirmed = False
+        game.acquire_scorer_lock(user)
+        game.save()
+        if reset:
+            game.lineup_entries.all().delete()
+            game.team1_batter_index = 0
+            game.team2_batter_index = 0
+            game.current_batter = None
+            game.save(update_fields=['team1_batter_index', 'team2_batter_index', 'current_batter'])
+    else:
+        game.acquire_scorer_lock(user)
+        game.save(update_fields=['active_scorer', 'active_scorer_expires_at'])
+
+    game.ensure_lineups_initialized()
+    if league.is_diamond_sport and not game.current_batter:
+        game.advance_to_next_batter()
+        game.save(update_fields=['current_batter', 'team1_batter_index', 'team2_batter_index'])
+
+    return game

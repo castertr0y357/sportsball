@@ -1167,3 +1167,405 @@ body.sidebar-collapsed .app-content-wrapper {
     z-index: 2;
   }
 }
+
+/* =========================================================================
+   PHASE 1 UI POLISH: UNIFIED TOKENS, PILLS, TOP FLYDOWN & MOBILE BOTTOM NAV
+   ========================================================================= */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-svg-icon {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+
+.sb-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.sb-page-header h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.sb-page-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+/* Soft Tinted Status Pills */
+.sb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.sb-pill-live {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.sb-pill-open {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.sb-pill-warn {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.sb-pill-danger {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.sb-pill-neutral {
+  background: rgba(100, 116, 139, 0.12);
+  color: var(--text-muted);
+}
+
+.sb-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  display: inline-block;
+  animation: sb-pulse 1.6s infinite;
+}
+
+@keyframes sb-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+/* Light-Surface KPI Grid */
+.sb-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 0.75rem;
+}
+
+.sb-kpi-card {
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+}
+
+.sb-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.sb-kpi-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--text);
+  margin-top: 0.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Topbar Status Pills */
+.topbar-status-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.topbar-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.topbar-status-pill:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.topbar-status-pill.is-live {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(252, 165, 165, 0.55);
+}
+
+.topbar-status-pill.is-warn {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(252, 211, 77, 0.55);
+}
+
+/* Global Top Flydown Drawer */
+.sb-flydown-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  z-index: 1090;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.sb-flydown-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sb-flydown-panel {
+  position: fixed;
+  top: 60px;
+  left: 50%;
+  transform: translate(-50%, -14px);
+  width: min(680px, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 96px);
+  background: var(--surface, #fff);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.sb-flydown-panel.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.sb-flydown-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.sb-flydown-tabs {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.sb-flydown-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sb-flydown-tab.active {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--primary, #1d4ed8);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+
+.sb-flydown-body {
+  padding: 0.85rem 1.1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.sb-flydown-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt, #f8fafc);
+}
+
+/* Mobile Bottom Navigation Bar */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .app-main {
+    padding-bottom: 76px;
+  }
+
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  .topbar-status-pill-text {
+    font-size: 0.74rem;
+  }
+
+  .mobile-bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 62px;
+    background: var(--surface, #fff);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    z-index: 1040;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+  }
+
+  .mobile-bottom-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    min-height: 44px;
+  }
+
+  .mobile-bottom-link.active {
+    color: var(--primary, #1d4ed8);
+  }
+}
+
+/* =========================================================================
+   PHASE 2 UI POLISH: TABS, FILTER BARS, CARD GRIDS & RANK BADGES
+   ========================================================================= */
+.sb-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  background: var(--surface-alt, #f1f5f9);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 1.15rem;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sb-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  cursor: pointer;
+  min-height: 36px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sb-tab-btn:hover {
+  color: var(--text);
+}
+
+.sb-tab-btn.active {
+  background: var(--surface, #fff);
+  color: var(--primary, #1d4ed8);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.sb-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 1rem;
+}
+
+.sb-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+}
+
+.sb-filter-pill {
+  border: 1px solid var(--border);
+  background: var(--surface, #fff);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.34rem 0.78rem;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 34px;
+  transition: all 0.15s ease;
+}
+
+.sb-filter-pill:hover {
+  border-color: var(--primary, #1d4ed8);
+  color: var(--text);
+}
+
+.sb-filter-pill.active {
+  background: var(--primary, #1d4ed8);
+  border-color: var(--primary, #1d4ed8);
+  color: #fff;
+}
+
+.sb-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-rank-1 { background: rgba(245, 158, 11, 0.18); color: #b45309; }
+.sb-rank-2 { background: rgba(100, 116, 139, 0.18); color: #334155; }
+.sb-rank-3 { background: rgba(180, 83, 9, 0.16); color: #9a3412; }

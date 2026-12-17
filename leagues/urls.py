@@ -97,6 +97,10 @@ from leagues.views import (
     VoicePackListView,
     VoicePackUploadZipView,
     ToggleVoicePackDefaultView,
+    VoicePackDeleteView,
+    SoundboardEffectCreateView,
+    SoundboardEffectUpdateSportsView,
+    SoundboardEffectDeleteView,
 )
 
 urlpatterns = [
@@ -227,4 +231,8 @@ urlpatterns = [
     path('voice-packs/', VoicePackListView.as_view(), name='voice_pack_list'),
     path('voice-packs/upload-zip/', VoicePackUploadZipView.as_view(), name='voice_pack_upload_zip'),
     path('voice-packs/<int:pack_id>/toggle-default/', ToggleVoicePackDefaultView.as_view(), name='toggle_voice_pack_default'),
+    path('voice-packs/<int:pack_id>/delete/', VoicePackDeleteView.as_view(), name='voice_pack_delete'),
+    path('soundboard/create/', SoundboardEffectCreateView.as_view(), name='soundboard_effect_create'),
+    path('soundboard/<int:effect_id>/sports/', SoundboardEffectUpdateSportsView.as_view(), name='soundboard_effect_update_sports'),
+    path('soundboard/<int:effect_id>/delete/', SoundboardEffectDeleteView.as_view(), name='soundboard_effect_delete'),
 ]

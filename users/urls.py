@@ -40,6 +40,8 @@ urlpatterns = [
     path('profile/audio-studio/<int:track_id>/adopt/', views.AudioAdoptJukeboxView.as_view(), name='audio_adopt_jukebox'),
     path('profile/audio-studio/<int:track_id>/veto/', views.AudioVetoView.as_view(), name='audio_veto'),
     path('profile/audio-studio/<int:track_id>/delete/', views.AudioDeleteView.as_view(), name='audio_delete'),
+    path('profile/audio-studio/<int:track_id>/rename/', views.AudioRenameTrackView.as_view(), name='audio_rename_track'),
+    path('profile/audio-studio/transcode-preview/', views.AudioTranscodePreviewView.as_view(), name='audio_transcode_preview'),
 
     # Commissioner-Only Scoped Role Manager
     path('roles/', views.ManageRolesView.as_view(), name='manage_roles'),

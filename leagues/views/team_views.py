@@ -62,6 +62,7 @@ class GlobalTeamListView(ListView):
     def get_queryset(self):
         return (
             Team.objects
+            .filter(league__is_practice=False)
             .select_related('league', 'season', 'season__league', 'church', 'church__commissioner', 'captain')
             .prefetch_related('players')
             .order_by('season__league__sport', 'season__name', 'name')

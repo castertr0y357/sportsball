@@ -178,6 +178,7 @@ class League(models.Model):
         on_delete=models.CASCADE,
         related_name='leagues'
     )
+    is_practice = models.BooleanField(default=False, db_index=True)
     voice_pack = models.ForeignKey(
         'leagues.VoicePack',
         null=True,

@@ -2,17 +2,17 @@
 {% block title %}{{ team.name }} | Team Roster{% endblock %}
 
 {% block content %}
-<div class="page-header" style="align-items:flex-start; gap:1rem;">
+<div class="sb-page-header" style="align-items:flex-start; gap:1rem;">
     <div>
         <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <h1 style="margin:0;">{{ team.name }}</h1>
-            <span class="badge badge-primary" style="white-space:nowrap;">{{ team.season.league.get_sport_display }}</span>
-            {% if team.team_color %}<span class="badge" style="white-space:nowrap;">{{ team.team_color }}</span>{% endif %}
+            <span class="sb-pill sb-pill-neutral">{{ team.season.league.get_sport_display }}</span>
+            {% if team.team_color %}<span class="sb-pill sb-pill-neutral">{{ team.team_color }}</span>{% endif %}
             {% if is_captain_or_admin or user.is_league_admin %}
                 {% if team.dues_paid %}
-                    <span class="badge badge-success" style="white-space:nowrap;">&#10003; Dues Paid</span>
+                    <span class="sb-pill sb-pill-open">&#10003; Dues Paid</span>
                 {% else %}
-                    <span class="badge badge-warning" style="white-space:nowrap;">Dues Pending</span>
+                    <span class="sb-pill sb-pill-warn">Dues Pending</span>
                 {% endif %}
             {% endif %}
         </div>
@@ -93,8 +93,42 @@
     </div>
 </div>
 
-<div class="grid grid-2" style="align-items:start;">
-    <div class="card">
+{% if team.intro_track or is_captain_or_admin %}
+<div class="card" style="margin-bottom:1.1rem; padding:0.85rem 1.15rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+    <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+        <span class="sb-pill sb-pill-neutral">Team Anthem</span>
+        {% if team.intro_track %}
+            <strong style="font-size:0.95rem;">{{ team.intro_track.title }}</strong>
+            <span class="tabular-nums" style="font-size:0.82rem; color:var(--text-muted);">
+                ({{ team.intro_track.start_seconds|floatformat:1 }}s &bull; {{ team.intro_track.duration_seconds|floatformat:1 }}s)
+            </span>
+        {% else %}
+            <span style="font-size:0.88rem; color:var(--text-muted);">No entrance anthem set for {{ team.name }} yet.</span>
+        {% endif %}
+    </div>
+    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+        {% if team.intro_track %}
+            <button type="button" class="btn btn-sm btn-secondary" onclick="toggleTeamAnthemPreview('{{ team.intro_track.audio_file.url }}#t={{ team.intro_track.start_seconds }}', {{ team.intro_track.start_seconds }}, {{ team.intro_track.duration_seconds }}, this)">
+                ▶ Play Anthem
+            </button>
+        {% endif %}
+        {% if is_captain_or_admin %}
+            <a href="{% url 'audio_studio' %}?tab=upload_trim&team_id={{ team.id }}" class="btn btn-sm btn-primary" style="font-weight:700;">
+                {% if team.intro_track %}Change Anthem{% else %}+ Set Team Anthem{% endif %}
+            </a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<div class="sb-tabs" role="tablist" aria-label="Team Sections">
+    <button type="button" class="sb-tab-btn active" onclick="setTeamSectionTab('all', this)">All</button>
+    <button type="button" class="sb-tab-btn" onclick="setTeamSectionTab('roster', this)">Roster</button>
+    <button type="button" class="sb-tab-btn" onclick="setTeamSectionTab('schedule', this)">Schedule</button>
+</div>
+
+<div class="grid grid-2" id="team-sec-grid" style="align-items:start;">
+    <div id="team-sec-roster" class="card tabular-nums">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
             <h2 style="margin:0;">Team Roster ({{ team.players.count }} / {{ team.season.max_roster_size }})</h2>
             {% if is_captain_or_admin and team.players.all %}
@@ -195,7 +229,7 @@
         {% endif %}
     </div>
 
-    <div class="card">
+    <div id="team-sec-schedule" class="card tabular-nums">
         <h2 style="margin-top:0;">Team Schedule &amp; Results</h2>
         {% if games %}
             <div class="table-wrap team-panel-scroll">
@@ -362,5 +396,47 @@ function closeAddMemberModal() {
         });
     });
 })();
+
+function setTeamSectionTab(tab, btn) {
+    document.querySelectorAll('.sb-tabs .sb-tab-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    const r = document.getElementById('team-sec-roster');
+    const s = document.getElementById('team-sec-schedule');
+    const g = document.getElementById('team-sec-grid');
+    if (tab === 'all') {
+        if (r) r.style.display = '';
+        if (s) s.style.display = '';
+        if (g) g.style.gridTemplateColumns = '';
+    } else {
+        if (r) r.style.display = tab === 'roster' ? '' : 'none';
+        if (s) s.style.display = tab === 'schedule' ? '' : 'none';
+        if (g) g.style.gridTemplateColumns = '1fr';
+    }
+}
+
+let teamAnthemAudio = null;
+let teamAnthemTimer = null;
+function toggleTeamAnthemPreview(url, startSec, durSec, btn) {
+    if (!teamAnthemAudio) teamAnthemAudio = new Audio();
+    if (teamAnthemTimer) clearTimeout(teamAnthemTimer);
+    if (!teamAnthemAudio.paused) {
+        teamAnthemAudio.pause();
+        if (btn) btn.textContent = '▶ Play Anthem';
+        return;
+    }
+    teamAnthemAudio.src = url;
+    teamAnthemAudio.oncanplay = () => {
+        teamAnthemAudio.oncanplay = null;
+        try { teamAnthemAudio.currentTime = Number(startSec) || 0; } catch (e) {}
+        teamAnthemAudio.play().then(() => {
+            if (btn) btn.textContent = '⏹ Stop';
+            teamAnthemTimer = setTimeout(() => {
+                teamAnthemAudio.pause();
+                if (btn) btn.textContent = '▶ Play Anthem';
+            }, (Number(durSec) || 12) * 1000);
+        }).catch(() => {});
+    };
+    teamAnthemAudio.load();
+}
 </script>
 {% endblock %}

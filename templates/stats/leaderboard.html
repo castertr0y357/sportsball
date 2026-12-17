@@ -2,10 +2,10 @@
 {% block title %}Stat Leaderboards | Church Sports Leagues{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="sb-page-header">
     <div>
         <h1>League Statistical Leaderboards</h1>
-        <p style="margin:0; color:var(--text-muted);">Top individual performers across sports, seasons, and metrics</p>
+        <p class="sb-page-subtitle">Top individual performers across sports, seasons, and metrics</p>
     </div>
 </div>
 
@@ -43,10 +43,11 @@
         <span style="font-size:0.85rem; color:var(--text-muted);">Click any column header to sort</span>
     </div>
     {% if leaders %}
-        <div class="table-wrap">
+        <div class="table-wrap tabular-nums">
             <table>
                 <thead>
                     <tr>
+                        <th style="width:48px;">#</th>
                         <th>Player</th>
                         <th>Team</th>
                         <th>Home Church</th>
@@ -59,6 +60,13 @@
                 <tbody>
                     {% for row in leaders %}
                     <tr>
+                        <td>
+                            {% if forloop.counter <= 3 %}
+                                <span class="sb-rank-badge sb-rank-{{ forloop.counter }}">{{ forloop.counter }}</span>
+                            {% else %}
+                                <span style="color:var(--text-muted); font-weight:700;">{{ forloop.counter }}</span>
+                            {% endif %}
+                        </td>
                         <td>
                             <a href="{% url 'player_detail' row.player_id %}">
                                 <strong>{{ row.player_name }}</strong>

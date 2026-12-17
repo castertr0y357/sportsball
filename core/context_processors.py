@@ -18,14 +18,49 @@ def announcement_alerts(request):
     }
 
 
+def _get_topbar_flydown_data():
+    """Fetch live games, recent completed games, and venue conditions for the global topbar flydown."""
+    data = {
+        'topbar_live_games': [],
+        'topbar_recent_games': [],
+        'topbar_venues': [],
+        'topbar_venues_alert_count': 0,
+    }
+    try:
+        from leagues.models import Game, LeagueVenue
+
+        data['topbar_live_games'] = list(
+            Game.objects.filter(status='in_progress', is_practice=False)
+            .select_related('team1', 'team2', 'season__league', 'venue')
+            .order_by('-date')[:10]
+        )
+        data['topbar_recent_games'] = list(
+            Game.objects.filter(status='completed', is_practice=False)
+            .select_related('team1', 'team2', 'season__league')
+            .order_by('-date')[:8]
+        )
+        venues = list(
+            LeagueVenue.objects.filter(league__is_active=True)
+            .select_related('league')
+            .order_by('name')[:12]
+        )
+        data['topbar_venues'] = venues
+        data['topbar_venues_alert_count'] = sum(1 for v in venues if v.status != 'open')
+    except Exception:
+        pass
+    return data
+
+
 def emergency_banner(request):
-    """Context processor providing global site settings and active emergency banners across all templates."""
+    """Context processor providing global site settings, active emergency banners, and topbar flydown data."""
     show_dev = getattr(settings, 'SHOW_DEV_TEST_ACCOUNTS', False)
     setting = None
+    flydown = _get_topbar_flydown_data()
     try:
         setting = SystemSetting.get_settings()
         if setting.banner_active and setting.banner_message:
             return {
+                **flydown,
                 'site_settings': setting,
                 'show_dev_test_accounts': show_dev,
                 'active_banner': {
@@ -37,6 +72,7 @@ def emergency_banner(request):
         announcement_banner = Announcement.objects.filter(is_banner=True, banner_active=True).order_by('-created_at').first()
         if announcement_banner:
             return {
+                **flydown,
                 'site_settings': setting,
                 'show_dev_test_accounts': show_dev,
                 'active_banner': {
@@ -48,7 +84,7 @@ def emergency_banner(request):
             }
     except Exception:
         pass
-    return {'site_settings': setting, 'show_dev_test_accounts': show_dev, 'active_banner': None}
+    return {**flydown, 'site_settings': setting, 'show_dev_test_accounts': show_dev, 'active_banner': None}
 
 
 def action_center(request):

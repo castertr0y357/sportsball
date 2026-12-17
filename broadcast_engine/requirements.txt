@@ -1,0 +1,6 @@
+# Core broadcast engine runs on standard Python 3.11+ with zero external deps.
+# Install these for the Vision Pipeline (RTX 5080 CUDA) and frame extraction:
+ultralytics>=8.3.0
+opencv-python>=4.10.0
+supervision>=0.25.0
+obsws-python>=1.7.0

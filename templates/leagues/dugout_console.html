@@ -8,6 +8,28 @@
 
 {% block content %}
 
+{% if game.is_practice %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; background:#fffbeb; border:1px solid #fcd34d; border-left:4px solid #d97706; padding:0.65rem 0.95rem; border-radius:8px; margin-bottom:0.85rem; color:#92400e;">
+    <div style="font-size:0.88rem;">
+        <strong>&#127918; PRACTICE SANDBOX</strong> &mdash; Zero Risk / Isolated from Official Standings &amp; Stats
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        {% if sports %}
+        <label for="practice-sport-select" style="margin:0; font-size:0.82rem; font-weight:700;">Sport:</label>
+        <select id="practice-sport-select" onchange="window.location.href='{% url 'practice_sandbox' %}?sport=' + this.value"
+                style="width:auto; padding:0.25rem 0.5rem; font-size:0.84rem; border-radius:6px; border:1px solid #d97706; background:#fff; color:#1e293b;">
+            {% for s_val, s_label in sports %}
+            <option value="{{ s_val }}" {% if selected_sport == s_val %}selected{% endif %}>{{ s_label }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+        <a href="{% url 'practice_sandbox' %}?sport={{ game.season.league.sport }}&amp;reset=1" class="btn btn-sm btn-secondary" style="font-weight:700;">
+            &#8635; Reset Practice
+        </a>
+    </div>
+</div>
+{% endif %}
+
 <!-- Header & Compact Toolbar -->
 <div class="page-header" style="align-items:center; gap:0.75rem; margin-bottom:0.85rem;">
     <div class="dugout-status-pills" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
@@ -202,7 +224,7 @@
                 <span id="period-display">
                     <span id="inning-half-label">Top</span> <span id="inning-number">1</span>
                 </span>
-                <span id="flag-game-clock-pill" class="dugout-status-pill" style="display:none; background:#1e293b; border-color:#475569; color:#fde68a; font-variant-numeric:tabular-nums; vertical-align:middle; margin-left:0.3rem;">&#9201;&#65039; 20:00</span>
+                <span id="flag-game-clock-pill" class="dugout-status-pill" onclick="handleConsoleClockClick()" style="display:none; background:#1e293b; border-color:#475569; color:#fde68a; font-variant-numeric:tabular-nums; vertical-align:middle; margin-left:0.3rem;" title="Tap to edit time (Soccer)">&#9201;&#65039; 20:00</span>
                 <span id="outs-container">&bull; <span style="color:#fde68a;" id="outs-display">0 Outs</span></span>
                 <span id="scoreboard-run-limit" style="display:none; font-size:0.88rem; color:#93c5fd;">&bull; <span id="inning-run-count">0</span>/<span id="inning-run-max">5</span> Runs</span>
             </div>
@@ -563,15 +585,134 @@
             </div>
         </div>
 
-        <!-- Volleyball Sets Specific Controls -->
-        <div id="volleyball-court-controls" style="display:none; margin-top:1rem; border-top:1px solid var(--border); padding-top:0.75rem;">
-            <h4 style="margin:0 0 0.5rem 0; font-size:0.92rem;">🏐 Volleyball Set Progression</h4>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-                <button type="button" class="btn btn-sm btn-accent" onclick="sendAction('volleyball_point', {team:'team1'})">+1 Home Set Pt</button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('volleyball_point', {team:'team2'})">+1 Away Set Pt</button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="sendAction('switch_serve')">Switch Server</button>
+        <!-- Soccer Goals & Halves Controls -->
+        <div id="soccer-action-grid" style="display:none;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+                <button type="button" class="action-btn btn-hit" style="min-height:82px; font-size:1.05rem;" onclick="sendAction('run_plus', {team:'team2', points:1})">
+                    &#9917; Goal &mdash; {{ game.team2.name }}
+                </button>
+                <button type="button" class="action-btn btn-double" style="min-height:82px; font-size:1.05rem;" onclick="sendAction('run_plus', {team:'team1', points:1})">
+                    &#9917; Goal &mdash; {{ game.team1.name }}
+                </button>
             </div>
-            <div id="volleyball-sets-summary" style="margin-top:0.5rem; font-size:0.85rem; color:var(--text-muted);"></div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:stretch; margin-top:0.85rem;">
+                <button type="button" id="btn-soccer-clock-toggle" class="btn" style="min-height:50px; font-weight:800; background:#16a34a; color:#fff; min-width:140px;" onclick="toggleSoccerClock()">
+                    &#9654; Start Clock
+                </button>
+                <button type="button" class="btn btn-secondary" style="min-height:50px; font-weight:700;" onclick="resetSoccerClock()">
+                    Reset Clock
+                </button>
+                <button type="button" id="btn-soccer-advance-period" class="btn-next-batter-bar ready" style="flex:1; margin-top:0; min-height:50px;" onclick="sendAction('advance_period')">
+                    &#9654; Advance to Half 2
+                </button>
+            </div>
+        </div>
+
+        <!-- Volleyball Sets & Serving Controls -->
+        <div id="volleyball-court-controls" style="display:none;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+                <button type="button" class="action-btn btn-hit" style="min-height:82px; font-size:1.05rem;" onclick="sendAction('volleyball_point', {team:'team2'})">
+                    &#127952; +1 Point &mdash; {{ game.team2.name }}
+                </button>
+                <button type="button" class="action-btn btn-double" style="min-height:82px; font-size:1.05rem;" onclick="sendAction('volleyball_point', {team:'team1'})">
+                    &#127952; +1 Point &mdash; {{ game.team1.name }}
+                </button>
+            </div>
+            <button type="button" class="btn-next-batter-bar ready" style="margin-top:0.85rem; min-height:50px;" onclick="sendAction('switch_serve')">
+                &#128260; Switch Serving Team
+            </button>
+            <div id="volleyball-sets-summary" style="margin-top:0.65rem; font-size:0.85rem; color:var(--text-muted);"></div>
+        </div>
+
+        <!-- Pickleball Side-Out Scoring Controls -->
+        <div id="pickleball-action-grid" style="display:none;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem;">
+                <button type="button" id="btn-pb-point" class="action-btn btn-hit" style="min-height:82px; font-size:1.05rem;" onclick="sendAction('pickleball_point')">
+                    &#127955; +1 Point &mdash; {{ game.team2.name }}
+                </button>
+                <button type="button" id="btn-pb-fault" class="action-btn btn-hr" style="min-height:82px; font-size:1.05rem;" onclick="sendAction('pickleball_fault')">
+                    &#128260; Fault &rarr; Side Out
+                </button>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:0.65rem; margin-top:0.75rem;">
+                <button type="button" id="btn-pb-format" class="btn btn-secondary" style="min-height:46px; font-weight:700;" onclick="sendAction('pickleball_toggle_format')">
+                    Mode: Doubles (Switch to Singles)
+                </button>
+                <button type="button" class="btn btn-secondary" style="min-height:46px; font-weight:700;" onclick="sendAction('switch_serve')">
+                    &#128260; Switch Serving Team
+                </button>
+            </div>
+            <div id="pickleball-games-summary" style="margin-top:0.65rem; font-size:0.85rem; color:var(--text-muted);"></div>
+        </div>
+
+        <!-- Cornhole Round Bag Calculator -->
+        <div id="cornhole-action-grid" style="display:none;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:0.85rem;">
+                <!-- Away Bag Tally -->
+                <div style="border:1px solid var(--border); border-radius:10px; padding:0.85rem; background:var(--surface-muted, rgba(15,23,42,0.03));">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+                        <strong id="ch-away-label" style="font-size:0.95rem;">{{ game.team2.name }}</strong>
+                        <span id="ch-away-meta" style="font-size:0.82rem; font-weight:700; color:var(--text-muted);">0/4 bags &bull; 0 pts</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                        <span style="font-size:0.88rem; font-weight:600;">In Hole (+3)</span>
+                        <div style="display:flex; align-items:center; gap:0.5rem;">
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('away','in',-1)">-</button>
+                            <span id="ch-away-in" style="min-width:20px; text-align:center; font-weight:800; font-size:1.05rem;">0</span>
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('away','in',1)">+</button>
+                        </div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:0.88rem; font-weight:600;">On Board (+1)</span>
+                        <div style="display:flex; align-items:center; gap:0.5rem;">
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('away','on',-1)">-</button>
+                            <span id="ch-away-on" style="min-width:20px; text-align:center; font-weight:800; font-size:1.05rem;">0</span>
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('away','on',1)">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Home Bag Tally -->
+                <div style="border:1px solid var(--border); border-radius:10px; padding:0.85rem; background:var(--surface-muted, rgba(15,23,42,0.03));">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+                        <strong id="ch-home-label" style="font-size:0.95rem;">{{ game.team1.name }}</strong>
+                        <span id="ch-home-meta" style="font-size:0.82rem; font-weight:700; color:var(--text-muted);">0/4 bags &bull; 0 pts</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                        <span style="font-size:0.88rem; font-weight:600;">In Hole (+3)</span>
+                        <div style="display:flex; align-items:center; gap:0.5rem;">
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('home','in',-1)">-</button>
+                            <span id="ch-home-in" style="min-width:20px; text-align:center; font-weight:800; font-size:1.05rem;">0</span>
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('home','in',1)">+</button>
+                        </div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:0.88rem; font-weight:600;">On Board (+1)</span>
+                        <div style="display:flex; align-items:center; gap:0.5rem;">
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('home','on',-1)">-</button>
+                            <span id="ch-home-on" style="min-width:20px; text-align:center; font-weight:800; font-size:1.05rem;">0</span>
+                            <button type="button" class="btn btn-sm btn-secondary" style="min-width:38px; min-height:36px; font-weight:800;" onclick="adjustCornholeBag('home','on',1)">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="ch-net-preview" style="margin-top:0.75rem; padding:0.55rem 0.85rem; border-radius:8px; background:rgba(245,158,11,0.12); color:#b45309; font-weight:700; text-align:center; font-size:0.92rem;">
+                Wash &mdash; 0 pts (0 vs 0)
+            </div>
+
+            <button type="button" class="btn-next-batter-bar ready" style="margin-top:0.75rem; min-height:54px; font-size:1.05rem;" onclick="submitCornholeRound()">
+                &#9989; Submit Round
+            </button>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:0.65rem; margin-top:0.65rem;">
+                <button type="button" id="btn-ch-bust" class="btn btn-secondary" style="min-height:44px; font-weight:700;" onclick="sendAction('cornhole_toggle_bust')">
+                    Rule: Standard 21+ (Enable Bust to 15)
+                </button>
+                <button type="button" class="btn btn-secondary" style="min-height:44px; font-weight:700;" onclick="sendAction('switch_serve')">
+                    &#128260; Switch First Throw
+                </button>
+            </div>
         </div>
     </div>
 </div>

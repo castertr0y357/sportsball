@@ -7,17 +7,15 @@
 <div style="max-width: 1000px; margin: 0 auto;">
 
     <!-- Studio Header -->
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+    <div class="sb-page-header" style="margin-bottom: 1.15rem;">
         <div>
-            <h1 style="margin: 0; font-size: 1.85rem; display: flex; align-items: center; gap: 0.5rem;">
-                <span>🎙️</span> Ballpark Audio Studio
-            </h1>
-            <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.95rem;">
-                Precision walk-up songs &amp; team walk-on anthems with sub-second trimming (0.1s) and League Jukebox.
+            <h1>Ballpark Audio Studio</h1>
+            <p class="sb-page-subtitle">
+                Precision walk-up songs &amp; team anthems with sub-second trimming and League Jukebox.
             </p>
         </div>
         <div style="display: flex; gap: 0.5rem;">
-            <a href="{% url 'profile' %}" class="btn btn-secondary">&larr; Back to Profile</a>
+            <a href="{% url 'profile' %}" class="btn btn-secondary btn-sm">&larr; Back to Profile</a>
         </div>
     </div>
 
@@ -48,20 +46,20 @@
     {% endif %}
 
     <!-- Studio Navigation Tabs -->
-    <div style="display: flex; gap: 0.5rem; border-bottom: 2px solid var(--border); margin-bottom: 1.5rem; overflow-x: auto; padding-bottom: 0.25rem;">
-        <button type="button" class="studio-tab-btn {% if initial_tab == 'my_clips' %}active{% endif %}" onclick="switchStudioTab('my_clips')">
-            ⚾ My Walk-Up Clips ({{ my_tracks|length }})
+    <div class="sb-tabs" role="tablist" aria-label="Audio Studio Sections">
+        <button type="button" class="sb-tab-btn studio-tab-btn {% if initial_tab == 'my_clips' %}active{% endif %}" onclick="switchStudioTab('my_clips')">
+            My Clips ({{ my_tracks|length }})
         </button>
         {% if managed_teams %}
-        <button type="button" class="studio-tab-btn {% if initial_tab == 'team_anthems' %}active{% endif %}" onclick="switchStudioTab('team_anthems')">
-            🏆 Team Intros &amp; Anthems
+        <button type="button" class="sb-tab-btn studio-tab-btn {% if initial_tab == 'team_anthems' %}active{% endif %}" onclick="switchStudioTab('team_anthems')">
+            Team Anthems
         </button>
         {% endif %}
-        <button type="button" id="tab-upload-btn" class="studio-tab-btn {% if initial_tab == 'upload_trim' %}active{% endif %}" onclick="switchStudioTab('upload_trim')">
-            ✂️ Upload &amp; Precision Cut (0.1s)
+        <button type="button" id="tab-upload-btn" class="sb-tab-btn studio-tab-btn {% if initial_tab == 'upload_trim' %}active{% endif %}" onclick="switchStudioTab('upload_trim')">
+            Upload &amp; Cut
         </button>
-        <button type="button" class="studio-tab-btn {% if initial_tab == 'jukebox' %}active{% endif %}" onclick="switchStudioTab('jukebox')">
-            🎵 League Jukebox ({{ jukebox_tracks|length }})
+        <button type="button" class="sb-tab-btn studio-tab-btn {% if initial_tab == 'jukebox' %}active{% endif %}" onclick="switchStudioTab('jukebox')">
+            League Jukebox ({{ jukebox_tracks|length }})
         </button>
     </div>
 
@@ -97,7 +95,7 @@
                             {% endif %}
                         </div>
                         <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
-                            Starts at {{ track.start_seconds|floatformat:1 }}s &bull; Plays for <strong>{{ track.duration_seconds|floatformat:1 }}s</strong>
+                            Clip length: <strong>{{ track.duration_seconds|floatformat:2 }}s</strong>
                             {% if track.is_vetoed %}
                                 &bull; <span style="color: #ef4444;">Veto reason: "{{ track.veto_reason }}"</span>
                             {% endif %}
@@ -105,7 +103,7 @@
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="playSingleTrack('{{ track.audio_file.url }}', {{ track.start_seconds }}, {{ track.duration_seconds }}, this)">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="playSingleTrack('{{ track.audio_file.url }}', {% if track.source_audio_file %}0{% else %}{{ track.start_seconds }}{% endif %}, {{ track.duration_seconds }}, this)">
                             ▶️ Play Sample
                         </button>
                         {% if not track.is_vetoed and track != active_walkup %}
@@ -114,13 +112,30 @@
                             <button type="submit" class="btn btn-primary btn-sm">Set Active</button>
                         </form>
                         {% endif %}
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="loadTrackIntoTrimmer('{{ track.audio_file.url }}', '{{ track.title|escapejs }}', {{ track.start_seconds }}, {{ track.duration_seconds }}, {{ track.id }})">
-                            ✂️ Re-Trim
-                        </button>
-                        <form method="post" action="{% url 'audio_delete' track.id %}" style="display: inline;" onsubmit="return confirm('Delete this cut?');">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-secondary btn-sm" style="color: #ef4444;">Delete</button>
-                        </form>
+                        <details class="org-kebab-menu" style="position: relative;">
+                            <summary class="btn btn-secondary btn-sm" aria-label="Track actions" title="More actions"
+                                     style="list-style: none; cursor: pointer; outline: none; font-size: 1.05rem; line-height: 1; padding: 0.35rem 0.6rem;">
+                                &#8942;
+                            </summary>
+                            <div style="position: absolute; right: 0; top: 100%; z-index: 40; min-width: 155px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.18); padding: 0.35rem; margin-top: 0.25rem; display: grid; gap: 0.15rem;">
+                                <button type="button" class="dropdown-item" onclick="this.closest('details').removeAttribute('open'); loadTrackIntoTrimmer('{% if track.source_audio_file %}{{ track.source_audio_file.url }}{% else %}{{ track.audio_file.url }}{% endif %}', '{{ track.title|escapejs }}', {{ track.start_seconds }}, {{ track.duration_seconds }}, {{ track.id }})"
+                                        style="width: 100%; text-align: left; background: none; border: none; font-size: 0.85rem; padding: 0.45rem 0.65rem; border-radius: 6px; cursor: pointer; color: var(--text);">
+                                    ✂️ Re-Trim
+                                </button>
+                                <button type="button" class="dropdown-item" onclick="this.closest('details').removeAttribute('open'); renameWalkupTrack({{ track.id }}, '{{ track.title|escapejs }}')"
+                                        style="width: 100%; text-align: left; background: none; border: none; font-size: 0.85rem; padding: 0.45rem 0.65rem; border-radius: 6px; cursor: pointer; color: var(--text);">
+                                    ✏️ Rename
+                                </button>
+                                <div style="border-top: 1px solid var(--border); margin: 0.2rem 0;"></div>
+                                <form method="post" action="{% url 'audio_delete' track.id %}" style="margin: 0;" onsubmit="return confirm('Delete this cut?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item"
+                                            style="width: 100%; text-align: left; background: none; border: none; font-size: 0.85rem; padding: 0.45rem 0.65rem; border-radius: 6px; cursor: pointer; color: #ef4444;">
+                                        Delete
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
                     </div>
                 </div>
                 {% endfor %}
@@ -211,37 +226,43 @@
     <!-- ========================================================================= -->
     <div id="tab_upload_trim" class="studio-tab-content" style="display: {% if initial_tab == 'upload_trim' %}block{% else %}none{% endif %};">
         <div class="card">
-            <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem;">Precision Audio Trimmer &amp; Waveform Studio</h3>
-            <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0;">
-                Drag the dual sliders or use the fine-tuning <strong>&plusmn;0.1s</strong> nudge buttons to cut your track with sub-second accuracy (e.g. 13.4s).
-            </p>
-
             <form method="post" action="{% url 'audio_upload_trim' %}" enctype="multipart/form-data" id="trimmerForm">
                 {% csrf_token %}
                 <input type="hidden" name="source_track_id" id="sourceTrackId" value="">
                 <input type="hidden" name="start_seconds" id="id_start_seconds" value="0.0">
                 <input type="hidden" name="duration_seconds" id="id_duration_seconds" value="12.0">
+                <input type="hidden" name="track_type" id="trackTypeSelect" value="{% if initial_tab == 'team_anthems' or selected_team_id %}team_intro{% else %}player_walkup{% endif %}">
 
+                <!-- 1. Drag-and-Drop Audio Deck -->
+                <div id="fileUploadContainer" style="margin-bottom: 1rem;">
+                    <input type="file" id="audioFileInput" name="audio_file" accept="audio/*,audio/mp4,audio/x-m4a,.mp3,.wav,.m4a,.ogg,.aac" style="display: none;">
+                    <div id="dawDropzone" class="daw-dropzone" onclick="document.getElementById('audioFileInput').click()"
+                         ondragover="event.preventDefault(); this.classList.add('dragover');"
+                         ondragleave="this.classList.remove('dragover');"
+                         ondrop="handleDawDrop(event)">
+                        <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">🎵</div>
+                        <div style="font-weight: 700; font-size: 0.96rem;">Drop an audio file here or click to browse</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.15rem;">.mp3, .wav, .m4a, .ogg &bull; max 8MB</div>
+                    </div>
+                    <div id="dawLoadedTrackBar" class="daw-loaded-bar" style="display: none;">
+                        <div style="display: flex; align-items: center; gap: 0.55rem; min-width: 0;">
+                            <span class="sb-pill sb-pill-open">Loaded</span>
+                            <strong id="dawLoadedFileName" style="font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">track.mp3</strong>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('audioFileInput').click()" style="font-weight: 700;">
+                            + Load Another Song
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. Song Title & Optional Team Assignment -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
                     <div>
                         <label for="trackTitleInput" style="display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem;">
                             Song Title &amp; Artist
                         </label>
-                        <input type="text" name="title" id="trackTitleInput" class="form-control" placeholder="e.g. Survivor - Eye of the Tiger" required
+                        <input type="text" name="title" id="trackTitleInput" class="form-control" placeholder="Auto-filled from song tags or enter manually..." required
                                style="width: 100%; padding: 0.6rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);">
-                    </div>
-
-                    <div>
-                        <label for="trackTypeSelect" style="display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem;">
-                            Cut Type
-                        </label>
-                        <select name="track_type" id="trackTypeSelect" class="form-control" onchange="toggleTeamSelector()"
-                                style="width: 100%; padding: 0.6rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);">
-                            <option value="player_walkup">Player Walk-Up Song (Softball / Baseball)</option>
-                            {% if managed_teams %}
-                            <option value="team_intro" {% if initial_tab == 'team_anthems' or selected_team_id %}selected{% endif %}>Team Intro Anthem (All Sports)</option>
-                            {% endif %}
-                        </select>
                     </div>
 
                     {% if managed_teams %}
@@ -259,85 +280,128 @@
                     {% endif %}
                 </div>
 
-                <!-- File Upload Field -->
-                <div id="fileUploadContainer" style="margin-bottom: 1.25rem;">
-                    <label for="audioFileInput" style="display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem;">
-                        Select Audio File (.mp3, .wav, .m4a, .ogg &bull; max 8MB)
-                    </label>
-                    <input type="file" id="audioFileInput" name="audio_file" accept="audio/*" class="form-control"
-                           style="width: 100%; padding: 0.5rem; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);">
-                </div>
-
-                <!-- Waveform Canvas Container -->
-                <div style="background: #0f172a; border-radius: 8px; padding: 1rem; border: 1px solid #1e293b; margin-bottom: 1rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; font-size: 0.85rem; color: #94a3b8;">
-                        <span>Audio Waveform &bull; Drag to zoom/seek</span>
-                        <span id="trimmerReadout" style="font-family: monospace; color: #38bdf8; font-weight: 700;">0:00.0 &rarr; 0:12.0 (12.0s)</span>
+                <!-- 3. Unified DAW Waveform Studio Deck (with integrated ±0.1s Nudge & Clip Length) -->
+                <div class="daw-deck" style="margin-bottom: 1rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; font-size: 0.8rem; color: #94a3b8; flex-wrap: wrap; gap: 0.5rem;">
+                        <span>Waveform &bull; Click to scrub &bull; Drag handles to trim (<kbd style="background:#1e293b; padding:1px 5px; border-radius:4px;">Space</kbd> Play, <kbd style="background:#1e293b; padding:1px 5px; border-radius:4px;">[</kbd> In, <kbd style="background:#1e293b; padding:1px 5px; border-radius:4px;">]</kbd> Out)</span>
+                        <span id="trimmerReadout" class="tabular-nums" style="font-family: monospace; color: #38bdf8; font-weight: 700;">0:00.0 &rarr; 0:12.0 (12.0s)</span>
                     </div>
 
-                    <div style="width: 100%; overflow: hidden; border-radius: 6px;">
+                    <div id="wsTimelineRuler" style="width: 100%; min-height: 20px;"></div>
+                    <div style="width: 100%; overflow: hidden; border-radius: 6px; background: #090f1d; border: 1px solid #1e293b;">
+                        <div id="wavesurferContainer" style="display:none; width:100%;"></div>
                         <canvas id="waveformCanvas" style="width: 100%; height: 100px; display: block; cursor: crosshair;"></canvas>
                     </div>
 
-                    <!-- Dual Sliders overlaid on waveform -->
-                    <div style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <span style="font-size: 0.75rem; width: 65px; color: #94a3b8;">Start Time:</span>
-                            <input type="range" id="trimStartSlider" min="0" max="60" step="0.1" value="0.0" style="flex: 1;">
+                    <!-- DAW Transport Bar -->
+                    <div class="daw-transport">
+                        <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                            <button type="button" id="dawPlayPauseBtn" class="daw-tbtn daw-tbtn-primary" onclick="dawTogglePlay()" title="Play / Pause (Space)">▶ Play</button>
+                            <button type="button" class="daw-tbtn" id="btnPreviewClip" title="Play Selected Region">▶ Selection</button>
+                            <button type="button" class="daw-tbtn" id="btnStopClip" style="display: none;">⏹ Stop</button>
+                            <button type="button" id="dawLoopBtn" class="daw-tbtn" onclick="dawToggleLoop()" title="Loop Selection">🔁 Loop: Off</button>
+                            <button type="button" class="daw-tbtn" onclick="dawMarkIn()" title="Set Start at Playhead ([)">[ In</button>
+                            <button type="button" class="daw-tbtn" onclick="dawMarkOut()" title="Set End at Playhead (])">] Out</button>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <span style="font-size: 0.75rem; width: 65px; color: #94a3b8;">End Time:</span>
-                            <input type="range" id="trimEndSlider" min="0" max="60" step="0.1" value="12.0" style="flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                            <span id="dawLcdTime" class="daw-lcd tabular-nums">00:00.0 / 00:00.0</span>
+                            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.76rem; color: #94a3b8;">
+                                Zoom
+                                <input type="range" id="dawZoomSlider" min="10" max="150" value="25" oninput="dawSetZoom(this.value)" style="width: 78px; accent-color: #38bdf8;">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Hidden Dual Scrubber Rails (kept in DOM for AudioTrimmer sync) -->
+                    <div style="display: none;">
+                        <input type="range" id="trimStartSlider" min="0" max="60" step="0.01" value="0.00">
+                        <input type="range" id="trimEndSlider" min="0" max="60" step="0.01" value="12.00">
+                    </div>
+
+                    <!-- Integrated Fine-Tuning Nudge Strip -->
+                    <div style="margin-top: 0.7rem; padding-top: 0.65rem; border-top: 1px solid #1e293b; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; justify-content: space-between; color: #cbd5e1;">
+                        <div style="display: flex; align-items: center; gap: 0.3rem;">
+                            <span style="font-size: 0.78rem; font-weight: 700; color: #94a3b8;">Start</span>
+                            <button type="button" class="daw-tbtn" id="btnStartMinus" style="padding: 0.2rem 0.5rem;">-0.1s</button>
+                            <input type="number" id="trimStartInput" step="0.01" min="0" value="0.00"
+                                   style="width: 72px; text-align: center; padding: 0.22rem; font-family: monospace; font-size: 0.85rem; color: #f8fafc; background: #090f1d; border: 1px solid #334155; border-radius: 6px;">
+                            <button type="button" class="daw-tbtn" id="btnStartPlus" style="padding: 0.2rem 0.5rem;">+0.1s</button>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.3rem;">
+                            <span style="font-size: 0.78rem; font-weight: 700; color: #94a3b8;">End</span>
+                            <button type="button" class="daw-tbtn" id="btnEndMinus" style="padding: 0.2rem 0.5rem;">-0.1s</button>
+                            <input type="number" id="trimEndInput" step="0.01" min="1" value="12.00"
+                                   style="width: 72px; text-align: center; padding: 0.22rem; font-family: monospace; font-size: 0.85rem; color: #f8fafc; background: #090f1d; border: 1px solid #334155; border-radius: 6px;">
+                            <button type="button" class="daw-tbtn" id="btnEndPlus" style="padding: 0.2rem 0.5rem;">+0.1s</button>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <span style="font-size: 0.76rem; color: #94a3b8;">Clip:</span>
+                            <span id="trimDurationDisplay" class="tabular-nums" style="font-size: 1rem; font-weight: 800; color: #f59e0b; font-family: monospace;">12.0s</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Precision Fine-Tuning Controls -->
-                <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--surface); padding: 1rem; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 1.25rem;">
-                    <!-- Start Point -->
-                    <div style="display: flex; align-items: center; gap: 0.35rem;">
-                        <span style="font-size: 0.85rem; font-weight: 600;">Start:</span>
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnStartMinus">-0.1s</button>
-                        <input type="number" id="trimStartInput" step="0.1" min="0" value="0.0"
-                               style="width: 75px; text-align: center; padding: 0.35rem; font-family: monospace; background: var(--background); border: 1px solid var(--border); border-radius: 4px;">
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnStartPlus">+0.1s</button>
-                    </div>
+                <!-- 4. Collapsible Multi-Clip Splice Timeline -->
+                <details id="spliceTimelineDetails" style="margin-bottom: 1.15rem; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt, #f8fafc);">
+                    <summary style="cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; font-weight: 700; font-size: 0.9rem;">
+                        <span>🎛️ Splice Multiple Clips (Optional) <span id="spliceTotalReadout" class="tabular-nums" style="font-size: 0.8rem; color: var(--text-muted); margin-left: 0.4rem;">0.0s / 30.0s</span></span>
+                        <span style="font-size: 0.78rem; color: var(--primary);">Expand / Collapse &#9662;</span>
+                    </summary>
+                    <div style="margin-top: 0.8rem;">
+                        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+                            <label style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; cursor: pointer;">
+                                <input type="checkbox" id="spliceFadeIn" checked> Fade In
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; cursor: pointer;">
+                                <input type="checkbox" id="spliceFadeOut" checked> Fade Out
+                            </label>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="addSelectionToSpliceMix()" style="font-weight: 700;">
+                                + Add Selection to Timeline
+                            </button>
+                            <button type="button" id="btnPreviewSplice" class="btn btn-secondary btn-sm" onclick="previewSpliceMix()" disabled>
+                                ▶ Play Mix
+                            </button>
+                        </div>
 
-                    <!-- End Point -->
-                    <div style="display: flex; align-items: center; gap: 0.35rem;">
-                        <span style="font-size: 0.85rem; font-weight: 600;">End:</span>
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnEndMinus">-0.1s</button>
-                        <input type="number" id="trimEndInput" step="0.1" min="1" value="12.0"
-                               style="width: 75px; text-align: center; padding: 0.35rem; font-family: monospace; background: var(--background); border: 1px solid var(--border); border-radius: 4px;">
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnEndPlus">+0.1s</button>
+                        <div class="daw-timeline-ruler">
+                            <span>0s</span><span>5s</span><span>10s</span><span>15s</span><span>20s</span><span>25s</span><span>30s</span>
+                        </div>
+                        <div id="spliceQueueList" class="daw-timeline-track">
+                            <div style="width: 100%; text-align: center; font-size: 0.82rem; color: var(--text-muted); padding: 0.65rem 0;">
+                                Optional: Add 1 or more segments above to splice multiple cuts/songs together.
+                            </div>
+                        </div>
                     </div>
+                </details>
 
-                    <!-- Duration Badge -->
-                    <div style="text-align: right;">
-                        <span style="font-size: 0.8rem; color: var(--text-muted); display: block;">Total Duration:</span>
-                        <span id="trimDurationDisplay" style="font-size: 1.15rem; font-weight: 800; color: #f59e0b; font-family: monospace;">12.0s</span>
-                    </div>
-                </div>
-
-                <!-- Options & Submit -->
+                <!-- Unified Smart Save & Activate Footer -->
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                    <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer;">
-                        <input type="checkbox" name="is_public_jukebox" checked style="width: auto;">
-                        Share track with Church &amp; League Jukebox
-                    </label>
-
-                    <div style="display: flex; gap: 0.75rem;">
-                        <button type="button" class="btn btn-secondary" id="btnPreviewClip">
-                            ▶️ Preview Cut (12.0s)
-                        </button>
-                        <button type="button" class="btn btn-secondary" id="btnStopClip" style="display: none;">
-                            ⏹️ Stop
-                        </button>
-                        <button type="submit" class="btn btn-primary">
-                            💾 Save &amp; Activate Cut
-                        </button>
+                    <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer;">
+                            <input type="checkbox" name="is_public_jukebox" checked style="width: auto;">
+                            Share track with Church &amp; League Jukebox
+                        </label>
+                        <div id="retrimSaveModeWrap" style="display: none; align-items: center; gap: 0.85rem; flex-wrap: wrap; font-size: 0.84rem;">
+                            <strong style="color: var(--text-muted);">Re-Trim Save Mode:</strong>
+                            <label style="display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                                <input type="radio" name="save_mode" id="saveModeOverwrite" value="overwrite" checked> Overwrite existing cut
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                                <input type="radio" name="save_mode" id="saveModeCopy" value="copy"> Save as new copy
+                            </label>
+                        </div>
                     </div>
+
+                    <button type="button" id="btnSmartSave" class="btn btn-primary" onclick="smartSaveAudioStudio()" style="font-weight: 700; min-height: 44px; padding: 0.55rem 1.25rem;">
+                        💾 Save &amp; Activate Cut
+                    </button>
                 </div>
+            </form>
+            <form id="renameTrackForm" method="post" style="display:none;">
+                {% csrf_token %}
+                <input type="hidden" name="title" id="renameTrackTitleInput">
             </form>
         </div>
     </div>
@@ -351,7 +415,7 @@
                 <div>
                     <h3 style="margin: 0; font-size: 1.2rem;">League &amp; Church Jukebox</h3>
                     <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.88rem;">
-                        Pre-cleared songs and hype anthems uploaded by teammates and fellow church members. 1-click adopt with zero upload friction!
+                        General music clips for walk-ups, team entrances, and game-day hype across all sports. 1-click adopt with zero upload friction!
                     </p>
                 </div>
                 <div>
@@ -366,17 +430,20 @@
                 <div class="jukebox-item" data-title="{{ track.title|lower }}"
                      style="display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); flex-wrap: wrap; gap: 0.75rem;">
                     <div>
-                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                             <strong style="font-size: 1.05rem;">{{ track.title }}</strong>
                             <span class="badge badge-secondary" style="font-size: 0.75rem;">{{ track.duration_seconds|floatformat:1 }}s</span>
+                            {% if not track.is_public_jukebox %}
+                                <span class="sb-pill sb-pill-warn">Private (Admin View)</span>
+                            {% endif %}
                         </div>
                         <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
-                            Cut: {{ track.start_seconds|floatformat:1 }}s &rarr; {{ track.end_seconds|floatformat:1 }}s &bull; Shared by {% if track.user %}{{ track.user.display_name }}{% elif track.team %}{{ track.team.name }}{% else %}Community{% endif %}
+                            Shared by {% if track.user %}{{ track.user.display_name }}{% elif track.team %}{{ track.team.name }}{% else %}Community{% endif %}
                         </div>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="playSingleTrack('{{ track.audio_file.url }}', {{ track.start_seconds }}, {{ track.duration_seconds }}, this)">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="playSingleTrack('{{ track.audio_file.url }}', {% if track.source_audio_file %}0{% else %}{{ track.start_seconds }}{% endif %}, {{ track.duration_seconds }}, this)">
                             ▶️ Sample
                         </button>
                         <form method="post" action="{% url 'audio_adopt_jukebox' track.id %}" style="display: inline;">
@@ -385,12 +452,9 @@
                                 ⚡ Use as Walk-Up
                             </button>
                         </form>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="loadTrackIntoTrimmer('{{ track.audio_file.url }}', '{{ track.title|escapejs }}', {{ track.start_seconds }}, {{ track.duration_seconds }}, {{ track.id }})">
-                            ✂️ Re-Cut (0.1s)
-                        </button>
 
-                        {% if can_moderate %}
-                        <!-- 1-Click Veto Moderation for Coaches and Officials -->
+                        {% if can_league_veto or track.user_id in coach_player_ids or track.team_id in managed_team_ids %}
+                        <!-- 1-Click Veto Moderation (League-wide for Admins, Team-scoped for Coaches) -->
                         <button type="button" class="btn btn-secondary btn-sm" style="color: #ef4444;" onclick="openVetoModal({{ track.id }}, '{{ track.title|escapejs }}')">
                             🚫 Veto Song
                         </button>
@@ -451,6 +515,104 @@
 </div>
 
 <style>
+.daw-dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    text-align: center;
+    cursor: pointer;
+    background: var(--surface-alt, #f8fafc);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.daw-dropzone:hover, .daw-dropzone.dragover {
+    border-color: var(--primary, #1d4ed8);
+    background: rgba(37, 99, 235, 0.06);
+}
+.daw-loaded-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt, #f8fafc);
+}
+.daw-deck {
+    background: #0f172a;
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    border: 1px solid #1e293b;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+}
+.daw-transport {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 0.75rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid #1e293b;
+}
+.daw-tbtn {
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.36rem 0.7rem;
+    border-radius: 6px;
+    cursor: pointer;
+    min-height: 32px;
+}
+.daw-tbtn:hover { background: #334155; }
+.daw-tbtn.daw-tbtn-primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+.daw-tbtn.is-active { background: #d97706; border-color: #f59e0b; color: #fff; }
+.daw-lcd {
+    font-family: monospace;
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: #38bdf8;
+    background: #090f1d;
+    border: 1px solid #1e293b;
+    padding: 0.28rem 0.6rem;
+    border-radius: 6px;
+}
+.daw-timeline-ruler {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    font-family: monospace;
+    color: var(--text-muted);
+    padding: 0 2px 0.25rem;
+}
+.daw-timeline-track {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    min-height: 58px;
+    padding: 6px;
+    border-radius: 8px;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border);
+    overflow-x: auto;
+}
+.daw-clip-block {
+    position: relative;
+    min-width: 90px;
+    padding: 0.45rem 0.55rem;
+    border-radius: 6px;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(37, 99, 235, 0.16));
+    border: 1px solid rgba(14, 165, 233, 0.45);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.25rem;
+    cursor: pointer;
+}
+.daw-clip-block.has-fade-in { border-left: 4px solid #38bdf8; }
+.daw-clip-block.has-fade-out { border-right: 4px solid #f59e0b; }
 .studio-tab-btn {
     background: transparent;
     border: none;
@@ -532,13 +694,42 @@ function prepareTeamTrim(teamId, teamName) {
     if (titleInput) titleInput.value = `${teamName} Intro Anthem`;
 }
 
+let singleActiveBtn = null;
+
+function renameWalkupTrack(trackId, currentTitle) {
+    const nextTitle = prompt('Rename walk-up cut:', currentTitle || '');
+    if (nextTitle === null) return;
+    const trimmed = nextTitle.trim();
+    if (!trimmed) return;
+    const form = document.getElementById('renameTrackForm');
+    const inp = document.getElementById('renameTrackTitleInput');
+    if (form && inp) {
+        form.action = `/users/profile/audio-studio/${trackId}/rename/`;
+        inp.value = trimmed;
+        form.submit();
+    }
+}
+
 function loadTrackIntoTrimmer(url, title, start, dur, sourceId) {
     switchStudioTab('upload_trim');
     document.getElementById('trackTitleInput').value = title;
     document.getElementById('sourceTrackId').value = sourceId || '';
+    const modeWrap = document.getElementById('retrimSaveModeWrap');
+    const ovRadio = document.getElementById('saveModeOverwrite');
+    if (modeWrap) modeWrap.style.display = sourceId ? 'flex' : 'none';
+    if (ovRadio && sourceId) ovRadio.checked = true;
+
+    const dz = document.getElementById('dawDropzone');
+    const bar = document.getElementById('dawLoadedTrackBar');
+    const lbl = document.getElementById('dawLoadedFileName');
+    if (dz) dz.style.display = 'none';
+    if (bar) bar.style.display = 'flex';
+    if (lbl) lbl.textContent = title;
+
     if (trimmer) {
         trimmer.loadFromUrl(url, start, dur);
     }
+    initWaveSurferForUrl(url, start, dur);
 }
 
 function playSingleTrack(url, startSec, durSec, btn) {
@@ -547,23 +738,60 @@ function playSingleTrack(url, startSec, durSec, btn) {
     }
     if (singleTimer) clearTimeout(singleTimer);
 
-    if (!singleAudio.paused && singleAudio.currentSrc === url) {
+    const isSameBtnPlaying = (!singleAudio.paused && singleActiveBtn === btn);
+    if (singleActiveBtn) {
+        singleActiveBtn.textContent = '▶️ Play Sample';
+    }
+    if (isSameBtnPlaying) {
         singleAudio.pause();
-        if (btn) btn.textContent = '▶️ Play Sample';
+        singleActiveBtn = null;
         return;
     }
 
-    singleAudio.src = url;
-    singleAudio.currentTime = parseFloat(startSec) || 0;
-    singleAudio.volume = 1.0;
-    singleAudio.play().then(() => {
-        if (btn) btn.textContent = '⏸️ Stop';
-        singleTimer = setTimeout(() => {
-            singleAudio.pause();
-            if (btn) btn.textContent = '▶️ Play Sample';
-        }, (parseFloat(durSec) || 12) * 1000);
-    }).catch(err => console.warn(err));
+    singleActiveBtn = btn;
+    const targetStart = Math.max(0, parseFloat(startSec) || 0);
+    const targetDur = Math.max(1, parseFloat(durSec) || 12);
+
+    const startPlayback = () => {
+        try { singleAudio.currentTime = targetStart; } catch (e) {}
+        singleAudio.volume = 1.0;
+        let seekVerified = false;
+        singleAudio.onplaying = () => {
+            if (!seekVerified && targetStart > 0.5 && singleAudio.currentTime < targetStart - 0.5) {
+                seekVerified = true;
+                try { singleAudio.currentTime = targetStart; } catch (e) {}
+            }
+        };
+        singleAudio.play().then(() => {
+            if (btn) btn.textContent = '⏸️ Stop';
+            singleTimer = setTimeout(() => {
+                singleAudio.pause();
+                if (btn) btn.textContent = '▶️ Play Sample';
+                if (singleActiveBtn === btn) singleActiveBtn = null;
+            }, targetDur * 1000);
+        }).catch(err => console.warn(err));
+    };
+
+    singleAudio.oncanplay = null;
+    const fragSrc = targetStart > 0 ? `${url}#t=${targetStart}` : url;
+    if (singleAudio.getAttribute('data-rel-src') === fragSrc && singleAudio.readyState >= 2) {
+        startPlayback();
+    } else {
+        singleAudio.setAttribute('data-rel-src', fragSrc);
+        singleAudio.src = fragSrc;
+        singleAudio.oncanplay = () => {
+            singleAudio.oncanplay = null;
+            startPlayback();
+        };
+        singleAudio.load();
+    }
 }
+
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.org-kebab-menu[open]').forEach(menu => {
+        if (!menu.contains(e.target)) menu.removeAttribute('open');
+    });
+});
 
 function filterJukebox() {
     const q = document.getElementById('jukeboxSearch').value.toLowerCase().trim();
@@ -582,5 +810,554 @@ function openVetoModal(trackId, trackTitle) {
 function closeVetoModal() {
     document.getElementById('vetoModal').style.display = 'none';
 }
+
+// =========================================================================
+// WaveSurfer.js Waveform + Regions Sync & Cut/Splice Mix Builder
+// =========================================================================
+let wsInstance = null;
+let wsRegions = null;
+let wsActiveRegion = null;
+let wsSyncLock = false;
+let wsLoopSelection = false;
+let wsPlayingSelection = false;
+let wsAutoStopAtEnd = false;
+
+function syncRegionFromInputs() {
+    const s = parseFloat(document.getElementById('trimStartInput')?.value || 0) || 0;
+    const e = parseFloat(document.getElementById('trimEndInput')?.value || 12) || 12;
+    const dur = Math.max(0.5, e - s);
+    const prevBtn = document.getElementById('btnPreviewClip');
+    if (prevBtn) prevBtn.textContent = `▶ Selection (${dur.toFixed(2)}s)`;
+    const hStart = document.getElementById('id_start_seconds');
+    const hDur = document.getElementById('id_duration_seconds');
+    if (hStart) hStart.value = s.toFixed(2);
+    if (hDur) hDur.value = dur.toFixed(2);
+
+    if (!wsSyncLock && wsActiveRegion) {
+        wsSyncLock = true;
+        try {
+            wsActiveRegion.setOptions({ start: s, end: Math.max(s + 0.5, e) });
+        } catch (err) {}
+        wsSyncLock = false;
+    }
+}
+
+function formatDawTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const mins = Math.floor(s / 60);
+    const rem = (s % 60).toFixed(2).padStart(5, '0');
+    return `${String(mins).padStart(2, '0')}:${rem}`;
+}
+
+function handleDawDrop(e) {
+    e.preventDefault();
+    const dz = document.getElementById('dawDropzone');
+    if (dz) dz.classList.remove('dragover');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    const fileInput = document.getElementById('audioFileInput');
+    if (file && fileInput) {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInput.files = dt.files;
+        fileInput.dispatchEvent(new Event('change'));
+    }
+}
+
+let currentPlayableBlobUrl = null;
+let currentLoadedFileRef = null;
+
+async function transcodeFileForPreview(file) {
+    const lbl = document.getElementById('dawLoadedFileName');
+    const origName = file.name;
+    if (lbl) lbl.textContent = `Converting ${origName} for browser waveform...`;
+    const form = document.getElementById('trimmerForm');
+    const csrf = form ? form.querySelector('input[name="csrfmiddlewaretoken"]')?.value : '';
+    const fd = new FormData();
+    if (csrf) fd.append('csrfmiddlewaretoken', csrf);
+    fd.append('audio_file', file);
+    const resp = await fetch("{% url 'audio_transcode_preview' %}", { method: 'POST', body: fd });
+    if (!resp.ok) throw new Error('Preview conversion failed');
+    const mp3Blob = await resp.blob();
+    const mp3Url = URL.createObjectURL(mp3Blob);
+    if (lbl) lbl.textContent = origName;
+    currentPlayableBlobUrl = mp3Url;
+    return mp3Url;
+}
+
+function onDawFileLoaded(file) {
+    currentLoadedFileRef = file;
+    currentPlayableBlobUrl = URL.createObjectURL(file);
+    const dz = document.getElementById('dawDropzone');
+    const bar = document.getElementById('dawLoadedTrackBar');
+    const lbl = document.getElementById('dawLoadedFileName');
+    const modeWrap = document.getElementById('retrimSaveModeWrap');
+    if (dz) dz.style.display = 'none';
+    if (bar) bar.style.display = 'flex';
+    if (lbl) lbl.textContent = file.name;
+    if (modeWrap) modeWrap.style.display = 'none';
+    document.getElementById('sourceTrackId').value = '';
+
+    const titleInput = document.getElementById('trackTitleInput');
+    const fallbackTitle = file.name.replace(/\.[^/.]+$/, '').replace(/^\d+[\s._-]+/, '').trim();
+    if (titleInput && !titleInput.value.trim()) {
+        titleInput.value = fallbackTitle;
+    }
+    if (titleInput && window.jsmediatags) {
+        try {
+            window.jsmediatags.read(file, {
+                onSuccess: (tag) => {
+                    const t = tag && tag.tags ? tag.tags : {};
+                    const artist = (t.artist || '').trim();
+                    const songTitle = (t.title || '').trim();
+                    if (artist && songTitle) {
+                        titleInput.value = `${artist} - ${songTitle}`;
+                    } else if (songTitle) {
+                        titleInput.value = songTitle;
+                    }
+                },
+                onError: () => {}
+            });
+        } catch (err) {}
+    }
+
+    if (file.name.toLowerCase().endsWith('.m4a')) {
+        transcodeFileForPreview(file)
+            .then((mp3Url) => initWaveSurferForUrl(mp3Url))
+            .catch(() => initWaveSurferForFile(file));
+    } else {
+        initWaveSurferForFile(file);
+    }
+}
+
+function initWaveSurferForFile(file) {
+    const url = currentPlayableBlobUrl || URL.createObjectURL(file);
+    initWaveSurferForUrl(url);
+}
+
+function initWaveSurferForUrl(url, initStart, initDur) {
+    const wsContainer = document.getElementById('wavesurferContainer');
+    const fallbackCanvas = document.getElementById('waveformCanvas');
+    if (!wsContainer || typeof WaveSurfer === 'undefined') return;
+
+    if (wsInstance) {
+        try { wsInstance.destroy(); } catch (e) {}
+        wsInstance = null;
+    }
+
+    wsContainer.style.display = 'block';
+    if (fallbackCanvas) fallbackCanvas.style.display = 'none';
+
+    const plugins = [];
+    if (WaveSurfer.Regions) {
+        wsRegions = WaveSurfer.Regions.create();
+        plugins.push(wsRegions);
+    }
+    if (WaveSurfer.Timeline) {
+        const ruler = document.getElementById('wsTimelineRuler');
+        if (ruler) ruler.innerHTML = '';
+        plugins.push(WaveSurfer.Timeline.create({
+            container: '#wsTimelineRuler',
+            height: 18,
+            style: { fontSize: '10px', color: '#94a3b8' },
+        }));
+    }
+
+    wsInstance = WaveSurfer.create({
+        container: '#wavesurferContainer',
+        waveColor: '#64748b',
+        progressColor: '#38bdf8',
+        cursorColor: '#f59e0b',
+        height: 96,
+        barWidth: 2,
+        barGap: 1,
+        plugins: plugins,
+    });
+
+    wsInstance.load(url);
+
+    wsInstance.on('error', () => {
+        if (currentLoadedFileRef && !url.startsWith('blob:') === false && !currentLoadedFileRef._transcodeTried) {
+            currentLoadedFileRef._transcodeTried = true;
+            transcodeFileForPreview(currentLoadedFileRef)
+                .then((mp3Url) => initWaveSurferForUrl(mp3Url))
+                .catch(() => {});
+        }
+    });
+
+    const updateLcd = () => {
+        const lcd = document.getElementById('dawLcdTime');
+        if (!lcd || !wsInstance) return;
+        const cur = wsInstance.getCurrentTime();
+        const tot = wsInstance.getDuration();
+        if (wsPlayingSelection) {
+            const end = parseFloat(document.getElementById('trimEndInput')?.value || 12) || 12;
+            const left = Math.max(0, end - cur);
+            lcd.textContent = `${formatDawTime(cur)} / ${formatDawTime(end)} (${left.toFixed(1)}s left)`;
+        } else {
+            lcd.textContent = `${formatDawTime(cur)} / ${formatDawTime(tot)}`;
+        }
+    };
+
+    wsInstance.on('ready', () => {
+        if (initStart !== undefined && initDur !== undefined) {
+            const sIn = document.getElementById('trimStartInput');
+            const eIn = document.getElementById('trimEndInput');
+            if (sIn) sIn.value = Number(initStart).toFixed(1);
+            if (eIn) eIn.value = (Number(initStart) + Number(initDur)).toFixed(1);
+        }
+        syncRegionFromInputs();
+        updateLcd();
+        if (!wsRegions) return;
+        wsRegions.clearRegions();
+        const start = parseFloat(document.getElementById('trimStartInput')?.value || 0) || 0;
+        const end = parseFloat(document.getElementById('trimEndInput')?.value || 12) || 12;
+        wsActiveRegion = wsRegions.addRegion({
+            start: start,
+            end: Math.min(wsInstance.getDuration(), Math.max(start + 1, end)),
+            color: 'rgba(56, 189, 248, 0.24)',
+            drag: true,
+            resize: true,
+        });
+    });
+
+    wsInstance.on('audioprocess', () => {
+        updateLcd();
+        const start = parseFloat(document.getElementById('trimStartInput')?.value || 0) || 0;
+        const end = parseFloat(document.getElementById('trimEndInput')?.value || 12) || 12;
+        if ((wsPlayingSelection || wsAutoStopAtEnd || wsLoopSelection) && wsInstance.getCurrentTime() >= end) {
+            if (wsLoopSelection) {
+                wsInstance.setTime(start);
+            } else {
+                wsInstance.pause();
+                wsPlayingSelection = false;
+                wsAutoStopAtEnd = false;
+                updateLcd();
+            }
+        }
+    });
+    wsInstance.on('seeking', updateLcd);
+    wsInstance.on('play', () => {
+        const b = document.getElementById('dawPlayPauseBtn');
+        if (b) b.textContent = '⏸ Pause';
+    });
+    wsInstance.on('pause', () => {
+        wsPlayingSelection = false;
+        wsAutoStopAtEnd = false;
+        const b = document.getElementById('dawPlayPauseBtn');
+        if (b) b.textContent = '▶ Play';
+        updateLcd();
+    });
+
+    if (wsRegions) {
+        wsRegions.on('region-updated', (region) => {
+            if (wsSyncLock) return;
+            wsSyncLock = true;
+            const s = Math.max(0, region.start);
+            const e = Math.max(s + 0.5, region.end);
+            const sIn = document.getElementById('trimStartInput');
+            const eIn = document.getElementById('trimEndInput');
+            if (sIn) {
+                sIn.value = s.toFixed(2);
+                sIn.dispatchEvent(new Event('change'));
+            }
+            if (eIn) {
+                eIn.value = e.toFixed(2);
+                eIn.dispatchEvent(new Event('change'));
+            }
+            const hStart = document.getElementById('id_start_seconds');
+            const hDur = document.getElementById('id_duration_seconds');
+            if (hStart) hStart.value = s.toFixed(2);
+            if (hDur) hDur.value = (e - s).toFixed(2);
+            const prevBtn = document.getElementById('btnPreviewClip');
+            if (prevBtn) prevBtn.textContent = `▶ Selection (${(e - s).toFixed(2)}s)`;
+            wsSyncLock = false;
+        });
+    }
+}
+
+function dawTogglePlay() {
+    if (wsInstance) {
+        wsPlayingSelection = false;
+        if (wsInstance.isPlaying()) {
+            wsAutoStopAtEnd = false;
+            wsInstance.pause();
+        } else {
+            const end = parseFloat(document.getElementById('trimEndInput')?.value || 12) || 12;
+            wsAutoStopAtEnd = (wsInstance.getCurrentTime() < end - 0.05);
+            wsInstance.play();
+        }
+    } else {
+        document.getElementById('btnPreviewClip')?.click();
+    }
+}
+
+function dawToggleLoop() {
+    wsLoopSelection = !wsLoopSelection;
+    const btn = document.getElementById('dawLoopBtn');
+    if (btn) {
+        btn.classList.toggle('is-active', wsLoopSelection);
+        btn.textContent = wsLoopSelection ? '🔁 Loop: On' : '🔁 Loop: Off';
+    }
+}
+
+function dawSetZoom(val) {
+    if (wsInstance) {
+        try { wsInstance.zoom(Number(val)); } catch (e) {}
+    }
+}
+
+function dawMarkIn() {
+    if (!wsInstance) return;
+    const t = wsInstance.getCurrentTime();
+    const sIn = document.getElementById('trimStartInput');
+    if (sIn) {
+        sIn.value = t.toFixed(2);
+        sIn.dispatchEvent(new Event('change'));
+    }
+    if (wsActiveRegion) wsActiveRegion.setOptions({ start: t });
+    syncRegionFromInputs();
+}
+
+function dawMarkOut() {
+    if (!wsInstance) return;
+    const t = wsInstance.getCurrentTime();
+    const eIn = document.getElementById('trimEndInput');
+    if (eIn) {
+        eIn.value = t.toFixed(2);
+        eIn.dispatchEvent(new Event('change'));
+    }
+    if (wsActiveRegion) wsActiveRegion.setOptions({ end: t });
+    syncRegionFromInputs();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const fileInput = document.getElementById('audioFileInput');
+    if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) onDawFileLoaded(file);
+        });
+    }
+
+    // Intercept Play Selection button so WaveSurfer plays the exact trimmed region with live moving playhead
+    const prevBtn = document.getElementById('btnPreviewClip');
+    if (prevBtn) {
+        prevBtn.addEventListener('click', (e) => {
+            if (!wsInstance) return;
+            e.stopImmediatePropagation();
+            const start = parseFloat(document.getElementById('trimStartInput')?.value || 0) || 0;
+            wsPlayingSelection = true;
+            wsInstance.setTime(start);
+            wsInstance.play();
+        }, true);
+    }
+
+    // Sync WaveSurfer region + Selection button label whenever sliders or nudge inputs change
+    ['trimStartInput', 'trimEndInput', 'trimStartSlider', 'trimEndSlider'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', () => setTimeout(syncRegionFromInputs, 10));
+            el.addEventListener('change', () => setTimeout(syncRegionFromInputs, 10));
+        }
+    });
+    ['btnStartMinus', 'btnStartPlus', 'btnEndMinus', 'btnEndPlus'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', () => setTimeout(syncRegionFromInputs, 20));
+    });
+});
+
+document.addEventListener('keydown', (e) => {
+    const tabUpload = document.getElementById('tab_upload_trim');
+    if (!tabUpload || tabUpload.style.display === 'none') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (e.code === 'Space') {
+        e.preventDefault();
+        dawTogglePlay();
+    } else if (e.key === '[') {
+        dawMarkIn();
+    } else if (e.key === ']') {
+        dawMarkOut();
+    }
+});
+
+const spliceFiles = [];
+const spliceQueue = [];
+let splicePreviewAudio = null;
+let splicePreviewTimer = null;
+
+function addSelectionToSpliceMix() {
+    const fileInput = document.getElementById('audioFileInput');
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) {
+        alert('Please select an audio file first.');
+        return;
+    }
+    const startSec = parseFloat(document.getElementById('trimStartInput')?.value || 0) || 0;
+    const endSec = parseFloat(document.getElementById('trimEndInput')?.value || 12) || 12;
+    if (endSec - startSec < 0.2) {
+        alert('Selected segment must be at least 0.2 seconds long.');
+        return;
+    }
+    let fileIdx = spliceFiles.indexOf(file);
+    if (fileIdx === -1) {
+        fileIdx = spliceFiles.length;
+        spliceFiles.push(file);
+    }
+    spliceQueue.push({
+        file_index: fileIdx,
+        file_name: file.name,
+        file_url: (currentLoadedFileRef === file && currentPlayableBlobUrl) ? currentPlayableBlobUrl : URL.createObjectURL(file),
+        start_sec: Number(startSec.toFixed(2)),
+        end_sec: Number(endSec.toFixed(2)),
+        fade_in: !!document.getElementById('spliceFadeIn')?.checked,
+        fade_out: !!document.getElementById('spliceFadeOut')?.checked,
+    });
+    spliceFiles.forEach(f => {}); // kept in array
+    const det = document.getElementById('spliceTimelineDetails');
+    if (det) det.open = true;
+    renderSpliceQueue();
+}
+
+function moveSpliceSeg(idx, dir) {
+    const target = idx + dir;
+    if (target < 0 || target >= spliceQueue.length) return;
+    const tmp = spliceQueue[idx];
+    spliceQueue[idx] = spliceQueue[target];
+    spliceQueue[target] = tmp;
+    spliceFiles.forEach(f => {}); // kept in array
+    const det = document.getElementById('spliceTimelineDetails');
+    if (det) det.open = true;
+    renderSpliceQueue();
+}
+
+function removeSpliceSeg(idx) {
+    spliceQueue.splice(idx, 1);
+    spliceFiles.forEach(f => {}); // kept in array
+    const det = document.getElementById('spliceTimelineDetails');
+    if (det) det.open = true;
+    renderSpliceQueue();
+}
+
+function renderSpliceQueue() {
+    const list = document.getElementById('spliceQueueList');
+    const readout = document.getElementById('spliceTotalReadout');
+    const btnPrev = document.getElementById('btnPreviewSplice');
+    const btnSmart = document.getElementById('btnSmartSave');
+    if (!list) return;
+
+    let total = 0;
+    if (!spliceQueue.length) {
+        list.innerHTML = '<div style="width:100%; text-align:center; font-size:0.82rem; color:var(--text-muted); padding:0.65rem 0;">Optional: Add 1 or more segments above to splice multiple cuts/songs together.</div>';
+    } else {
+        list.innerHTML = spliceQueue.map((seg, idx) => {
+            const dur = Math.max(0, seg.end_sec - seg.start_sec);
+            total += dur;
+            const pct = Math.max(12, Math.min(100, (dur / 30.0) * 100));
+            const fadeCls = `${seg.fade_in ? 'has-fade-in' : ''} ${seg.fade_out ? 'has-fade-out' : ''}`;
+            return `<div class="daw-clip-block ${fadeCls}" style="flex: 0 0 ${pct.toFixed(1)}%;" onclick="previewSingleSpliceSeg(${idx})" title="Click to preview this clip">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.25rem;">
+                    <strong style="font-size:0.76rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">#${idx + 1} ${seg.file_name}</strong>
+                    <span style="display:inline-flex; gap:2px;" onclick="event.stopPropagation();">
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0 4px; font-size:0.68rem;" onclick="moveSpliceSeg(${idx}, -1)">&larr;</button>
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0 4px; font-size:0.68rem;" onclick="moveSpliceSeg(${idx}, 1)">&rarr;</button>
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0 4px; font-size:0.68rem; color:#dc2626;" onclick="removeSpliceSeg(${idx})">&times;</button>
+                    </span>
+                </div>
+                <div class="tabular-nums" style="font-size:0.72rem; color:var(--text-muted);">${seg.start_sec.toFixed(1)}s&ndash;${seg.end_sec.toFixed(1)}s (${dur.toFixed(1)}s)</div>
+            </div>`;
+        }).join('');
+    }
+    const overCap = total > 30.0;
+    if (readout) {
+        readout.textContent = `${total.toFixed(1)}s / 30.0s`;
+        readout.style.color = overCap ? '#dc2626' : 'var(--text-muted)';
+    }
+    if (btnPrev) btnPrev.disabled = !spliceQueue.length;
+    if (btnSmart) {
+        btnSmart.disabled = overCap;
+        btnSmart.textContent = spliceQueue.length
+            ? `💾 Save & Activate Spliced Mix (${total.toFixed(1)}s)`
+            : '💾 Save & Activate Cut';
+    }
+}
+
+function previewSingleSpliceSeg(idx) {
+    const seg = spliceQueue[idx];
+    if (!seg) return;
+    if (splicePreviewAudio) splicePreviewAudio.pause();
+    if (splicePreviewTimer) clearTimeout(splicePreviewTimer);
+    splicePreviewAudio = new Audio(seg.file_url);
+    splicePreviewAudio.currentTime = seg.start_sec;
+    splicePreviewAudio.play().then(() => {
+        splicePreviewTimer = setTimeout(() => {
+            if (splicePreviewAudio) splicePreviewAudio.pause();
+        }, (seg.end_sec - seg.start_sec) * 1000);
+    }).catch(() => {});
+}
+
+function smartSaveAudioStudio() {
+    if (spliceQueue.length > 0) {
+        submitSpliceMix();
+    } else {
+        document.getElementById('trimmerForm')?.requestSubmit();
+    }
+}
+
+function previewSpliceMix() {
+    if (!spliceQueue.length) return;
+    if (splicePreviewAudio) {
+        splicePreviewAudio.pause();
+    }
+    if (splicePreviewTimer) clearTimeout(splicePreviewTimer);
+    let idx = 0;
+    const playNext = () => {
+        if (idx >= spliceQueue.length) return;
+        const seg = spliceQueue[idx++];
+        splicePreviewAudio = new Audio(seg.file_url);
+        splicePreviewAudio.currentTime = seg.start_sec;
+        splicePreviewAudio.play().then(() => {
+            splicePreviewTimer = setTimeout(() => {
+                if (splicePreviewAudio) splicePreviewAudio.pause();
+                playNext();
+            }, (seg.end_sec - seg.start_sec) * 1000);
+        }).catch(() => {});
+    };
+    playNext();
+}
+
+function submitSpliceMix() {
+    if (!spliceQueue.length) return;
+    const form = document.getElementById('trimmerForm');
+    if (!form) return;
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', form.querySelector('input[name="csrfmiddlewaretoken"]').value);
+    fd.append('title', document.getElementById('trackTitleInput')?.value || 'Spliced Walk-Up Mix');
+    fd.append('track_type', document.getElementById('trackTypeSelect')?.value || 'player_walkup');
+    const teamSel = document.getElementById('targetTeamSelect');
+    if (teamSel) fd.append('team_id', teamSel.value);
+    const pubBox = form.querySelector('input[name="is_public_jukebox"]');
+    if (pubBox && pubBox.checked) fd.append('is_public_jukebox', 'on');
+    spliceFiles.forEach(f => fd.append('splice_files', f));
+    fd.append('segments_json', JSON.stringify(spliceQueue.map(s => ({
+        file_index: s.file_index,
+        start_sec: s.start_sec,
+        end_sec: s.end_sec,
+        fade_in: s.fade_in,
+        fade_out: s.fade_out,
+    }))));
+
+    const btn = document.getElementById('btnSmartSave');
+    if (btn) { btn.disabled = true; btn.textContent = 'Splicing...'; }
+    fetch(form.action, { method: 'POST', body: fd })
+        .then(res => { window.location.href = res.url || window.location.href; })
+        .catch(() => {
+            if (btn) { btn.disabled = false; btn.textContent = '💾 Save & Activate Cut'; }
+            alert('Error saving spliced mix.');
+        });
+}
 </script>
+<script src="https://unpkg.com/wavesurfer.js@7/dist/wavesurfer.min.js"></script>
+<script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/regions.min.js"></script>
+<script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/timeline.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsmediatags@3.9.7/dist/jsmediatags.min.js"></script>
 {% endblock %}

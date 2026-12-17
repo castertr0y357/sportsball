@@ -2,148 +2,864 @@
 {% block title %}Voice Packs &amp; Stadium Soundboard | SportsBall{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<style>
+    .vp-kebab-summary {
+        list-style: none;
+        cursor: pointer;
+        outline: none;
+        padding: 0.42rem 0.68rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 1.1rem;
+        line-height: 1;
+        color: var(--text-muted);
+        user-select: none;
+    }
+    .vp-kebab-summary::-webkit-details-marker {
+        display: none;
+    }
+    .vp-kebab-dropdown {
+        position: absolute;
+        right: 0;
+        top: 100%;
+        z-index: 40;
+        min-width: 220px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.14);
+        padding: 0.35rem;
+        margin-top: 0.25rem;
+        display: grid;
+        gap: 0.15rem;
+    }
+    .vp-kebab-item {
+        width: 100%;
+        text-align: left;
+        background: none;
+        border: none;
+        font-size: 0.86rem;
+        padding: 0.45rem 0.65rem;
+        border-radius: 6px;
+        cursor: pointer;
+        color: var(--text);
+        font-weight: 600;
+    }
+    .vp-kebab-item:hover {
+        background: var(--surface-alt);
+    }
+    .vp-kebab-item--danger {
+        color: #dc2626;
+    }
+    .vp-section-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin: 0 0 0.85rem;
+    }
+    .vp-section-header h2 {
+        margin: 0;
+        font-size: 1.08rem;
+    }
+    .vp-pad-card {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1rem;
+        background: var(--surface);
+    }
+    .vp-pad-card.is-playing {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    }
+    .vp-hotkey {
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        padding: 0.12rem 0.45rem;
+        border-radius: 5px;
+        color: var(--text-muted);
+    }
+    .vp-sport-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.65rem 0.75rem;
+    }
+    .vp-sport-check {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.86rem;
+        font-weight: 500;
+        cursor: pointer;
+    }
+    .vp-sport-check input {
+        width: auto;
+        margin: 0;
+    }
+    dialog.vp-modal {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 0;
+        max-width: 540px;
+        width: calc(100% - 2rem);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+    dialog.vp-modal::backdrop {
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(2px);
+    }
+    .vp-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border);
+    }
+    .vp-modal-body {
+        padding: 1.15rem 1.25rem;
+        display: grid;
+        gap: 0.85rem;
+    }
+    .vp-modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        padding: 0.9rem 1.25rem;
+        border-top: 1px solid var(--border);
+        background: var(--surface-alt);
+    }
+    .vp-field label {
+        display: block;
+        font-size: 0.84rem;
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+    }
+</style>
+
+<div class="sb-page-header">
     <div>
-        <span class="badge badge-accent">Audio Production Suite</span>
+        <span class="sb-pill sb-pill-neutral">Audio Production Suite</span>
         <h1>Stadium Voice Packs &amp; Press Box Soundboard</h1>
-        <p style="margin:0.25rem 0 0; color:var(--text-muted);">
-            Manage multi-sport PA announcer personas (Bob Uecker, NBA Jam, John Madden) and instant ballpark chaos soundboard effects.
+        <p class="sb-page-subtitle">
+            Manage multi-sport PA announcer personas and per-sport Live Console soundboard drawers.
         </p>
     </div>
-    <div>
+    <div style="display:flex; gap:0.5rem; align-items:center;">
         <a href="{% url 'system_admin_dashboard' %}" class="btn btn-secondary btn-sm">&larr; System Admin</a>
+        <details class="org-kebab-menu" style="position:relative;">
+            <summary class="vp-kebab-summary" aria-label="Soundboard and voice pack actions" title="Actions">&#8942;</summary>
+            <div class="vp-kebab-dropdown">
+                <button type="button" class="vp-kebab-item" onclick="openAddSoundboardModal()">
+                    + Add Soundboard Effect
+                </button>
+                <button type="button" class="vp-kebab-item" onclick="openImportPackModal()">
+                    &#128230; Bulk Import Voice Pack (ZIP)
+                </button>
+            </div>
+        </details>
     </div>
 </div>
 
-<div class="grid grid-2" style="margin-bottom:2rem; gap:1.5rem;">
-    <!-- Active Voice Packs by Sport -->
-    <div>
-        <h2>🎙️ Multi-Sport Announcer Packs</h2>
-        <div style="display:grid; gap:1rem;">
-            {% for pack in voice_packs %}
-                <div class="card" style="margin:0; border-left: 4px solid {% if pack.is_default %}#10b981{% else %}#64748b{% endif %};">
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.5rem;">
-                        <div>
-                            <h3 style="margin:0; font-size:1.15rem;">
-                                {{ pack.name }}
-                                {% if pack.is_default %}
-                                    <span class="badge badge-success">Default for {{ pack.sport|title }}</span>
-                                {% endif %}
-                            </h3>
-                            <small style="color:var(--text-muted);">
-                                Sport: <strong>{{ pack.sport|title }}</strong> &bull; Author: {{ pack.author|default:"Community" }}
-                            </small>
-                        </div>
-                        <form method="post" action="{% url 'toggle_voice_pack_default' pack.id %}" style="margin:0;">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-sm {% if pack.is_default %}btn-secondary{% else %}btn-accent{% endif %}">
-                                {% if pack.is_default %}Remove Default{% else %}Set as Default{% endif %}
-                            </button>
-                        </form>
-                    </div>
+<div class="sb-tabs" role="tablist" aria-label="Sports audio configuration">
+    {% for group in sport_tabs %}
+        <button type="button"
+                class="sb-tab-btn {% if active_tab == group.sport %}active{% endif %}"
+                data-tab="{{ group.sport }}"
+                role="tab"
+                aria-selected="{% if active_tab == group.sport %}true{% else %}false{% endif %}">
+            {{ group.label }} ({{ group.packs|length }} / {{ group.effects|length }})
+        </button>
+    {% endfor %}
+</div>
 
-                    <p style="font-size:0.88rem; color:var(--text); margin:0.35rem 0 0.75rem;">
-                        {{ pack.description|default:"No description provided." }}
-                    </p>
+{% for group in sport_tabs %}
+    <section id="tab-{{ group.sport }}" class="tab-panel" {% if active_tab != group.sport %}hidden{% endif %}>
+        <!-- 1. Announcer Voice Packs for this sport -->
+        <div style="margin-bottom:2rem;">
+            <div class="vp-section-header">
+                <h2>&#127897;&#65039; {{ group.label }} Announcer Packs</h2>
+            </div>
 
-                    <!-- Clips Accordion / Sampler -->
-                    <details style="background:var(--surface-alt); padding:0.5rem 0.75rem; border-radius:var(--radius); font-size:0.84rem; border:1px solid var(--border);">
-                        <summary style="font-weight:700; cursor:pointer; color:var(--primary);">
-                            Audition Audio Clips ({{ pack.clips.count }} available)
-                        </summary>
-                        <div style="display:grid; gap:0.4rem; margin-top:0.5rem; max-height:220px; overflow-y:auto;">
-                            {% for clip in pack.clips.all %}
-                                <div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface); padding:0.4rem 0.6rem; border-radius:4px;">
-                                    <div>
-                                        <strong>{{ clip.event_type }}</strong> ({{ clip.situational_tag }}):
-                                        <span style="font-style:italic; color:var(--text-muted);">&ldquo;{{ clip.transcript }}&rdquo;</span>
+            {% if group.packs %}
+                <div style="display:grid; gap:1rem;">
+                    {% for pack in group.packs %}
+                        <div class="card" style="margin:0; border-left:4px solid {% if pack.is_default %}#10b981{% else %}#64748b{% endif %};">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; margin-bottom:0.5rem;">
+                                <div>
+                                    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                        <h3 style="margin:0; font-size:1.1rem;">{{ pack.name }}</h3>
+                                        {% if pack.is_default %}
+                                            <span class="sb-pill sb-pill-open">Default for {{ pack.sport_label }}</span>
+                                        {% endif %}
                                     </div>
-                                    {% if clip.audio_file %}
-                                        <audio controls src="{{ clip.audio_file.url }}" preload="none" style="height:28px; width:180px;"></audio>
+                                    <small style="color:var(--text-muted);">
+                                        Sport: <strong>{{ pack.sport_label }}</strong> &bull; Author: {{ pack.author|default:"Community" }}
+                                    </small>
+                                </div>
+                                <details class="org-kebab-menu" style="position:relative;">
+                                    <summary class="vp-kebab-summary" style="padding:0.25rem 0.55rem;" aria-label="Actions for {{ pack.name }}">&#8942;</summary>
+                                    <div class="vp-kebab-dropdown" style="min-width:185px;">
+                                        <form method="post" action="{% url 'toggle_voice_pack_default' pack.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="vp-kebab-item">
+                                                {% if pack.is_default %}Remove Default{% else %}Set as Default{% endif %}
+                                            </button>
+                                        </form>
+                                        <div style="border-top:1px solid var(--border); margin:0.15rem 0;"></div>
+                                        <form method="post" action="{% url 'voice_pack_delete' pack.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="vp-kebab-item vp-kebab-item--danger"
+                                                    onclick="return confirm('Delete voice pack &quot;{{ pack.name|escapejs }}&quot; and all its clips?');">
+                                                Delete Pack
+                                            </button>
+                                        </form>
+                                    </div>
+                                </details>
+                            </div>
+
+                            <p style="font-size:0.88rem; color:var(--text); margin:0.35rem 0 0.75rem;">
+                                {{ pack.description|default:"No description provided." }}
+                            </p>
+
+                            <details style="background:var(--surface-alt); padding:0.55rem 0.8rem; border-radius:var(--radius); font-size:0.84rem; border:1px solid var(--border);">
+                                <summary style="font-weight:700; cursor:pointer; color:var(--primary);">
+                                    Audition Audio Clips ({{ pack.clips.count }} available)
+                                </summary>
+                                <div style="display:grid; gap:0.4rem; margin-top:0.6rem; max-height:240px; overflow-y:auto;">
+                                    {% for clip in pack.clips.all %}
+                                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; background:var(--surface); padding:0.45rem 0.65rem; border-radius:6px; border:1px solid var(--border);">
+                                            <div style="min-width:0;">
+                                                <strong>{{ clip.event_type }}</strong> ({{ clip.situational_tag }}):
+                                                <span style="font-style:italic; color:var(--text-muted);">&ldquo;{{ clip.transcript }}&rdquo;</span>
+                                            </div>
+                                            {% if clip.audio_file %}
+                                                <button type="button"
+                                                        class="btn btn-sm btn-secondary js-audition-btn"
+                                                        style="flex-shrink:0;"
+                                                        data-audio-url="{{ clip.audio_file.url }}"
+                                                        data-default-label="&#9654;"
+                                                        data-playing-label="&#9209;"
+                                                        aria-label="Audition {{ clip.event_type }}">
+                                                    &#9654;
+                                                </button>
+                                            {% endif %}
+                                        </div>
+                                    {% empty %}
+                                        <p style="color:var(--text-muted); margin:0;">No clips registered in this pack.</p>
+                                    {% endfor %}
+                                </div>
+                            </details>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="card" style="padding:1.25rem; color:var(--text-muted); font-size:0.88rem;">
+                    No announcer voice pack configured for {{ group.label }} yet.
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- 2. Full Press Box Soundboard Drawer for this sport -->
+        <div>
+            <div class="vp-section-header">
+                <div>
+                    <h2>&#127927; {{ group.label }} Soundboard Drawer ({{ group.effects|length }})</h2>
+                    <p style="margin:0.2rem 0 0; font-size:0.85rem; color:var(--text-muted);">
+                        Full Live Console soundboard lineup for {{ group.label }}. Effects can be shared across multiple sports.
+                    </p>
+                </div>
+            </div>
+
+            {% if group.effects %}
+                <div class="sb-card-grid">
+                    {% for fx in group.effects %}
+                        <div class="vp-pad-card" data-pad-id="{{ fx.id }}">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+                                <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                                    <strong style="font-size:1rem;">{{ fx.icon }} {{ fx.name }}</strong>
+                                    {% if fx.hotkey %}
+                                        <kbd class="vp-hotkey">Key: {{ fx.hotkey }}</kbd>
                                     {% endif %}
                                 </div>
-                            {% empty %}
-                                <p style="color:var(--text-muted); margin:0;">No clips registered in this pack.</p>
-                            {% endfor %}
-                        </div>
-                    </details>
-                </div>
-            {% empty %}
-                <div class="card" style="text-align:center; padding:2rem;">
-                    <p style="color:var(--text-muted);">No voice packs registered yet. Run <code>python manage.py seed_voice_packs</code> or upload a ZIP archive below.</p>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
+                                <details class="org-kebab-menu" style="position:relative;">
+                                    <summary class="vp-kebab-summary" style="padding:0.2rem 0.5rem;" aria-label="Actions for {{ fx.name }}">&#8942;</summary>
+                                    <div class="vp-kebab-dropdown" style="min-width:165px;">
+                                        <button type="button"
+                                                class="vp-kebab-item"
+                                                onclick="openEditSportsModal('{{ fx.id }}', '{{ fx.name|escapejs }}', '{{ fx.sports_csv|escapejs }}', '{{ group.sport }}')">
+                                            Edit Sports ({{ fx.sport_labels|length }})
+                                        </button>
+                                        <div style="border-top:1px solid var(--border); margin:0.15rem 0;"></div>
+                                        <form method="post" action="{% url 'soundboard_effect_delete' fx.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="return_tab" value="{{ group.sport }}">
+                                            <button type="submit"
+                                                    class="vp-kebab-item vp-kebab-item--danger"
+                                                    onclick="return confirm('Delete soundboard effect &quot;{{ fx.name|escapejs }}&quot; from all sports?');">
+                                                Delete Effect
+                                            </button>
+                                        </form>
+                                    </div>
+                                </details>
+                            </div>
 
-    <!-- Bulk Upload ZIP Form & Soundboard Overview -->
-    <div>
-        <!-- Bulk ZIP Ingestion Card -->
-        <div class="card" style="margin-bottom:1.5rem;">
-            <h2>📦 Bulk Import Voice Pack (ZIP)</h2>
-            <p style="font-size:0.86rem; color:var(--text-muted); margin-top:0;">
-                Upload a ZIP archive containing event folders (e.g. <code>/walk/01.mp3</code>, <code>/strikeout/01.mp3</code>). Durations and metadata are parsed automatically.
-            </p>
-            <form method="post" action="{% url 'voice_pack_upload_zip' %}" enctype="multipart/form-data">
-                {% csrf_token %}
-                <p>
-                    <label for="id_pack_name">Voice Pack Name *</label>
-                    <input type="text" id="id_pack_name" name="name" placeholder="e.g. Bob Uecker (Major League Radio)" required class="input" style="width:100%;">
-                </p>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
-                    <p>
-                        <label for="id_sport">Sport *</label>
-                        <select id="id_sport" name="sport" class="input" style="width:100%;">
-                            <option value="softball" selected>Softball / Baseball</option>
-                            <option value="basketball">Basketball</option>
-                            <option value="flag_football">Flag Football</option>
-                            <option value="all">All Sports</option>
-                        </select>
-                    </p>
-                    <p>
-                        <label for="id_author">Voice Artist / Model</label>
-                        <input type="text" id="id_author" name="author" placeholder="e.g. Frank Caliendo Tribute" class="input" style="width:100%;">
-                    </p>
-                </div>
-                <p>
-                    <label for="id_zip_file">ZIP Audio Archive (.zip) *</label>
-                    <input type="file" id="id_zip_file" name="zip_file" accept=".zip" required class="input" style="width:100%;">
-                </p>
-                <p style="display:flex; align-items:center; gap:0.5rem;">
-                    <input type="checkbox" id="id_is_default" name="is_default" style="width:auto;">
-                    <label for="id_is_default" style="margin:0; font-weight:600;">Set as default voice pack for this sport</label>
-                </p>
-                <button type="submit" class="btn btn-accent" style="width:100%;">📤 Upload &amp; Ingest Voice Pack</button>
-            </form>
-        </div>
+                            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:0.8rem; color:var(--text-muted);">
+                                <span class="sb-pill sb-pill-neutral">{{ fx.get_category_display }}</span>
+                                <span class="tabular-nums">
+                                    {% if fx.loop_mode %}
+                                        Looping (Toggle Off)
+                                    {% else %}
+                                        {{ fx.audio_duration }}s Stinger
+                                    {% endif %}
+                                </span>
+                            </div>
 
-        <!-- Soundboard FX Catalog -->
-        <div class="card">
-            <h2>🎷 Press Box Soundboard Effects</h2>
-            <p style="font-size:0.86rem; color:var(--text-muted); margin-top:0;">
-                These 1-touch audio stingers are accessible directly from the Dugout Console drawer and can be triggered via keyboard hotkeys.
-            </p>
-            <div style="display:grid; gap:0.5rem;">
-                {% for fx in soundboard_effects %}
-                    <div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface-alt); padding:0.6rem 0.85rem; border-radius:6px; border:1px solid var(--border);">
-                        <div>
-                            <strong>{{ fx.icon }} {{ fx.name }}</strong>
-                            {% if fx.hotkey %}
-                                <kbd style="font-size:0.72rem; background:rgba(0,0,0,0.15); padding:2px 5px; border-radius:3px; margin-left:0.35rem;">Key: {{ fx.hotkey }}</kbd>
+                            {% if fx.sport_labels %}
+                                <div style="font-size:0.76rem; color:var(--text-muted);">
+                                    Sports: {{ fx.sport_labels|join:", " }}
+                                </div>
                             {% endif %}
-                            <small style="color:var(--text-muted); display:block;">
-                                Category: {{ fx.get_category_display }} &bull; {% if fx.loop_mode %}Looping (Toggle Off){% else %}{{ fx.audio_duration }}s Stinger{% endif %}
-                            </small>
+
+                            <div>
+                                {% if fx.audio_file %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-secondary js-audition-btn"
+                                            style="width:100%;"
+                                            data-audio-url="{{ fx.audio_file.url }}"
+                                            data-default-label="&#9654; Test"
+                                            data-playing-label="&#9209; Stop">
+                                        &#9654; Test
+                                    </button>
+                                {% else %}
+                                    <span style="font-size:0.8rem; color:var(--text-muted);">No audio file attached</span>
+                                {% endif %}
+                            </div>
                         </div>
-                        {% if fx.audio_file %}
-                            <audio controls src="{{ fx.audio_file.url }}" preload="none" style="height:26px; width:160px;"></audio>
-                        {% endif %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="card" style="padding:1.25rem; color:var(--text-muted); font-size:0.88rem;">
+                    No soundboard effects assigned to {{ group.label }} yet.
+                </div>
+            {% endif %}
+        </div>
+    </section>
+{% empty %}
+    <div class="card" style="text-align:center; padding:2.25rem;">
+        <p style="color:var(--text-muted); margin-bottom:1rem;">No voice packs or soundboard effects configured yet.</p>
+        <button type="button" class="btn btn-accent btn-sm" onclick="openAddSoundboardModal()">
+            + Add Soundboard Effect
+        </button>
+    </div>
+{% endfor %}
+
+<!-- Modal: Add Soundboard Effect -->
+<dialog id="addSoundboardModal" class="vp-modal" style="max-width:680px;" aria-labelledby="addSoundboardTitle">
+    <form method="post" action="{% url 'soundboard_effect_create' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="vp-modal-header">
+            <h2 id="addSoundboardTitle" style="margin:0; font-size:1.08rem;">Add Soundboard Effect</h2>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeVpModal('addSoundboardModal')" aria-label="Close">&times;</button>
+        </div>
+        <div class="vp-modal-body">
+            <div class="vp-field">
+                <label for="id_fx_name">Effect Name *</label>
+                <input type="text" id="id_fx_name" name="name" required placeholder="e.g. Airhorn Blast" class="input" style="width:100%;">
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 110px 110px; gap:0.75rem;">
+                <div class="vp-field">
+                    <label for="id_fx_category">Category</label>
+                    <select id="id_fx_category" name="category" class="input" style="width:100%;">
+                        {% for value, label in category_choices %}
+                            <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="vp-field">
+                    <label for="id_fx_icon">Icon</label>
+                    <input type="text" id="id_fx_icon" name="icon" value="&#127925;" maxlength="20" class="input" style="width:100%;">
+                </div>
+                <div class="vp-field">
+                    <label for="id_fx_hotkey">Hotkey</label>
+                    <input type="text" id="id_fx_hotkey" name="hotkey" placeholder="e.g. A" maxlength="10" class="input" style="width:100%; text-transform:uppercase;">
+                </div>
+            </div>
+            <div class="vp-field">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                    <label style="margin:0;">Enabled Sports *</label>
+                    <span style="display:flex; gap:0.5rem; font-size:0.78rem;">
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.45rem; font-size:0.74rem;" onclick="toggleAllSportCheckboxes('#addSoundboardModal', true)">Select All</button>
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.45rem; font-size:0.74rem;" onclick="toggleAllSportCheckboxes('#addSoundboardModal', false)">Clear</button>
+                    </span>
+                </div>
+                <div class="vp-sport-grid">
+                    {% for code, label in sport_choices %}
+                        <label class="vp-sport-check">
+                            <input type="checkbox" name="sports" value="{{ code }}">
+                            <span>{{ label }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="vp-field">
+                <label for="id_fx_audio">Audio File (.mp3, .wav, .m4a, .ogg, .aac) *</label>
+                <input type="file" id="id_fx_audio" name="audio_file" accept=".mp3,.wav,.m4a,.ogg,.aac" required class="input" style="width:100%;">
+            </div>
+
+            <!-- Precision Waveform Trimmer (auto-shown once an audio file is selected) -->
+            <div id="fxWaveformPanel" hidden style="background:#0f172a; color:#f8fafc; border-radius:10px; padding:0.85rem; border:1px solid #1e293b;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem; font-size:0.78rem;">
+                    <span style="color:#94a3b8;">Waveform Trimmer &bull; Drag handles or click to scrub</span>
+                    <span id="fxRangeReadout" class="tabular-nums" style="color:#38bdf8; font-weight:700;">0:00.00 &rarr; 0:04.00 (4.00s)</span>
+                </div>
+                <div id="fxWaveformLoading" hidden style="font-size:0.8rem; color:#94a3b8; padding:0.75rem 0; text-align:center;">
+                    Decoding audio waveform...
+                </div>
+                <div id="fxWaveform" style="width:100%;"></div>
+                <div id="fxTimeline" style="width:100%; margin-top:2px;"></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-top:0.65rem;">
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" id="fxPlayBtn" class="btn btn-sm btn-accent">&#9654; Play</button>
+                        <button type="button" id="fxPlaySelectionBtn" class="btn btn-sm btn-secondary">&#9654; Selection</button>
                     </div>
-                {% empty %}
-                    <p style="color:var(--text-muted);">No soundboard effects created. Run <code>python manage.py seed_voice_packs</code>.</p>
-                {% endfor %}
+                    <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap; font-size:0.8rem;">
+                        <label style="display:flex; align-items:center; gap:0.25rem; margin:0; color:#cbd5e1;">
+                            Start
+                            <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.72rem;" onclick="nudgeFxTrim('start', -0.1)">-0.1s</button>
+                            <input type="number" id="fxStartInput" name="start_time" step="0.01" min="0" value="0.00" class="input tabular-nums" style="width:74px; padding:0.2rem 0.35rem; font-size:0.8rem;">
+                            <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.72rem;" onclick="nudgeFxTrim('start', 0.1)">+0.1s</button>
+                        </label>
+                        <label style="display:flex; align-items:center; gap:0.25rem; margin:0; color:#cbd5e1;">
+                            End
+                            <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.72rem;" onclick="nudgeFxTrim('end', -0.1)">-0.1s</button>
+                            <input type="number" id="fxEndInput" name="end_time" step="0.01" min="0" value="4.00" class="input tabular-nums" style="width:74px; padding:0.2rem 0.35rem; font-size:0.8rem;">
+                            <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.35rem; font-size:0.72rem;" onclick="nudgeFxTrim('end', 0.1)">+0.1s</button>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer;">
+                <input type="checkbox" name="loop_mode" style="width:auto;">
+                Loop continuously until stopped
+            </label>
+        </div>
+        <div class="vp-modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeVpModal('addSoundboardModal')">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-accent">Save Effect</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Edit Soundboard Effect Sports -->
+<dialog id="editEffectSportsModal" class="vp-modal" aria-labelledby="editEffectSportsTitle">
+    <form method="post" id="editEffectSportsForm" action="">
+        {% csrf_token %}
+        <input type="hidden" name="return_tab" id="editEffectReturnTab" value="">
+        <div class="vp-modal-header">
+            <h2 id="editEffectSportsTitle" style="margin:0; font-size:1.08rem;">Edit Sports</h2>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeVpModal('editEffectSportsModal')" aria-label="Close">&times;</button>
+        </div>
+        <div class="vp-modal-body">
+            <div class="vp-field">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                    <label style="margin:0;">Enabled Sports *</label>
+                    <span style="display:flex; gap:0.5rem; font-size:0.78rem;">
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.45rem; font-size:0.74rem;" onclick="toggleAllSportCheckboxes('#editEffectSportsModal', true)">Select All</button>
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding:0.15rem 0.45rem; font-size:0.74rem;" onclick="toggleAllSportCheckboxes('#editEffectSportsModal', false)">Clear</button>
+                    </span>
+                </div>
+                <div class="vp-sport-grid">
+                    {% for code, label in sport_choices %}
+                        <label class="vp-sport-check">
+                            <input type="checkbox" name="sports" value="{{ code }}">
+                            <span>{{ label }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
             </div>
         </div>
-    </div>
-</div>
+        <div class="vp-modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeVpModal('editEffectSportsModal')">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-accent">Save Sports</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Modal: Bulk Import Voice Pack (ZIP) -->
+<dialog id="importVoicePackModal" class="vp-modal" aria-labelledby="importVoicePackTitle">
+    <form method="post" action="{% url 'voice_pack_upload_zip' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="vp-modal-header">
+            <h2 id="importVoicePackTitle" style="margin:0; font-size:1.08rem;">&#128230; Bulk Import Voice Pack (ZIP)</h2>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeVpModal('importVoicePackModal')" aria-label="Close">&times;</button>
+        </div>
+        <div class="vp-modal-body">
+            <p style="font-size:0.85rem; color:var(--text-muted); margin:0;">
+                Upload a ZIP archive containing event folders (e.g. <code>/walk/01.mp3</code>, <code>/strikeout/01.mp3</code>). Durations and metadata are parsed automatically.
+            </p>
+            <div class="vp-field">
+                <label for="id_pack_name">Voice Pack Name *</label>
+                <input type="text" id="id_pack_name" name="name" placeholder="e.g. Bob Uecker (Major League Radio)" required class="input" style="width:100%;">
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                <div class="vp-field">
+                    <label for="id_sport">Sport *</label>
+                    <select id="id_sport" name="sport" class="input" style="width:100%;">
+                        {% for code, label in sport_choices %}
+                            <option value="{{ code }}" {% if code == 'softball' %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                        <option value="all">All Sports</option>
+                    </select>
+                </div>
+                <div class="vp-field">
+                    <label for="id_author">Voice Artist / Model</label>
+                    <input type="text" id="id_author" name="author" placeholder="e.g. Frank Caliendo Tribute" class="input" style="width:100%;">
+                </div>
+            </div>
+            <div class="vp-field">
+                <label for="id_zip_file">ZIP Audio Archive (.zip) *</label>
+                <input type="file" id="id_zip_file" name="zip_file" accept=".zip" required class="input" style="width:100%;">
+            </div>
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.88rem; font-weight:600; cursor:pointer;">
+                <input type="checkbox" id="id_is_default" name="is_default" style="width:auto;">
+                Set as default voice pack for this sport
+            </label>
+        </div>
+        <div class="vp-modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeVpModal('importVoicePackModal')">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-accent">Upload &amp; Ingest Pack</button>
+        </div>
+    </form>
+</dialog>
+
+<script src="https://unpkg.com/wavesurfer.js@7/dist/wavesurfer.min.js"></script>
+<script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/regions.min.js"></script>
+<script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/timeline.min.js"></script>
+<script>
+(function () {
+    // 1. Tab switching
+    const tabButtons = document.querySelectorAll('.sb-tab-btn[data-tab]');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    function getActiveTab() {
+        const active = document.querySelector('.sb-tab-btn.active[data-tab]');
+        return active ? active.getAttribute('data-tab') : '';
+    }
+
+    tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-tab');
+            tabButtons.forEach((b) => {
+                const isActive = b === btn;
+                b.classList.toggle('active', isActive);
+                b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            });
+            tabPanels.forEach((panel) => {
+                panel.hidden = panel.id !== `tab-${target}`;
+            });
+        });
+    });
+
+    // 2. Modals + sport checkbox helpers
+    window.openVpModal = function (modalId) {
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach((m) => m.removeAttribute('open'));
+        const dlg = document.getElementById(modalId);
+        if (dlg && typeof dlg.showModal === 'function') {
+            dlg.showModal();
+        }
+    };
+    window.closeVpModal = function (modalId) {
+        if (modalId === 'addSoundboardModal' && fxWs) {
+            fxWs.pause();
+        }
+        const dlg = document.getElementById(modalId);
+        if (dlg && typeof dlg.close === 'function') {
+            dlg.close();
+        }
+    };
+    window.toggleAllSportCheckboxes = function (modalSelector, checked) {
+        document.querySelectorAll(`${modalSelector} input[name="sports"]`).forEach((cb) => {
+            cb.checked = checked;
+        });
+    };
+    window.openAddSoundboardModal = function (sportCode) {
+        const activeSport = sportCode || getActiveTab();
+        document.querySelectorAll('#addSoundboardModal input[name="sports"]').forEach((cb) => {
+            cb.checked = (cb.value === activeSport);
+        });
+        openVpModal('addSoundboardModal');
+    };
+    window.openImportPackModal = function (sportCode) {
+        const targetSport = sportCode || getActiveTab();
+        const select = document.getElementById('id_sport');
+        if (select && targetSport) {
+            const opt = Array.from(select.options).find((o) => o.value === targetSport);
+            if (opt) select.value = targetSport;
+        }
+        openVpModal('importVoicePackModal');
+    };
+    window.openEditSportsModal = function (effectId, effectName, sportsCsv, returnTab) {
+        const form = document.getElementById('editEffectSportsForm');
+        form.action = `/leagues/soundboard/${effectId}/sports/`;
+        document.getElementById('editEffectSportsTitle').textContent = `Edit Sports: ${effectName}`;
+        document.getElementById('editEffectReturnTab').value = returnTab || '';
+        const selected = new Set((sportsCsv || '').split(',').filter(Boolean));
+        document.querySelectorAll('#editEffectSportsModal input[name="sports"]').forEach((cb) => {
+            cb.checked = selected.has(cb.value);
+        });
+        openVpModal('editEffectSportsModal');
+    };
+
+    document.addEventListener('click', (e) => {
+        document.querySelectorAll('details.org-kebab-menu[open]').forEach((menu) => {
+            if (!menu.contains(e.target)) {
+                menu.removeAttribute('open');
+            }
+        });
+    });
+
+    // 3. Single shared Audio preview player for soundboard cards & pack clips
+    let currentAudio = null;
+    let currentBtn = null;
+
+    function resetCurrentBtn() {
+        if (!currentBtn) return;
+        currentBtn.innerHTML = currentBtn.getAttribute('data-default-label') || '&#9654; Test';
+        const card = currentBtn.closest('.vp-pad-card');
+        if (card) card.classList.remove('is-playing');
+        currentBtn = null;
+    }
+
+    document.querySelectorAll('.js-audition-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const url = btn.getAttribute('data-audio-url');
+            if (!url) return;
+
+            if (currentBtn === btn && currentAudio && !currentAudio.paused) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+                resetCurrentBtn();
+                return;
+            }
+
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+                resetCurrentBtn();
+            }
+
+            currentAudio = new Audio(url);
+            currentBtn = btn;
+            btn.innerHTML = btn.getAttribute('data-playing-label') || '&#9209; Stop';
+            const card = btn.closest('.vp-pad-card');
+            if (card) card.classList.add('is-playing');
+
+            currentAudio.addEventListener('ended', resetCurrentBtn, { once: true });
+            currentAudio.addEventListener('error', resetCurrentBtn, { once: true });
+            currentAudio.play().catch(resetCurrentBtn);
+        });
+    });
+
+    // 4. WaveSurfer.js v7 Waveform Trimmer inside Add Soundboard Effect modal
+    let fxWs = null;
+    let fxRegions = null;
+    let fxRegion = null;
+    let fxObjectUrl = null;
+    let fxSelectionStopAt = null;
+    let fxSyncLock = false;
+
+    const fxFileInput = document.getElementById('id_fx_audio');
+    const fxPanel = document.getElementById('fxWaveformPanel');
+    const fxLoading = document.getElementById('fxWaveformLoading');
+    const fxStartInput = document.getElementById('fxStartInput');
+    const fxEndInput = document.getElementById('fxEndInput');
+    const fxRangeReadout = document.getElementById('fxRangeReadout');
+    const fxPlayBtn = document.getElementById('fxPlayBtn');
+    const fxPlaySelBtn = document.getElementById('fxPlaySelectionBtn');
+
+    function formatFxTime(sec) {
+        const s = Math.max(0, Number(sec) || 0);
+        const mins = Math.floor(s / 60);
+        const rem = (s % 60).toFixed(2).padStart(5, '0');
+        return `${mins}:${rem}`;
+    }
+
+    function updateFxReadout() {
+        const s = Math.max(0, parseFloat(fxStartInput.value) || 0);
+        const e = Math.max(s + 0.05, parseFloat(fxEndInput.value) || s + 0.5);
+        const dur = Math.max(0, e - s);
+        fxRangeReadout.textContent = `${formatFxTime(s)} \u2192 ${formatFxTime(e)} (${dur.toFixed(2)}s)`;
+    }
+
+    function syncRegionToInputs() {
+        if (!fxRegion || fxSyncLock) return;
+        const maxDur = fxWs ? fxWs.getDuration() : 30;
+        let s = Math.max(0, parseFloat(fxStartInput.value) || 0);
+        let e = Math.min(maxDur || 30, Math.max(s + 0.1, parseFloat(fxEndInput.value) || s + 4));
+        fxSyncLock = true;
+        fxRegion.setOptions({ start: s, end: e });
+        fxSyncLock = false;
+        updateFxReadout();
+    }
+
+    window.nudgeFxTrim = function (which, delta) {
+        const maxDur = fxWs ? fxWs.getDuration() : 30;
+        let s = parseFloat(fxStartInput.value) || 0;
+        let e = parseFloat(fxEndInput.value) || 4;
+        if (which === 'start') {
+            s = Math.max(0, Math.min(e - 0.1, s + delta));
+            fxStartInput.value = s.toFixed(2);
+        } else {
+            e = Math.min(maxDur || 30, Math.max(s + 0.1, e + delta));
+            fxEndInput.value = e.toFixed(2);
+        }
+        syncRegionToInputs();
+    };
+
+    if (fxStartInput && fxEndInput) {
+        fxStartInput.addEventListener('change', syncRegionToInputs);
+        fxEndInput.addEventListener('change', syncRegionToInputs);
+    }
+
+    function transcodeM4aPreview(file) {
+        const formData = new FormData();
+        formData.append('audio_file', file);
+        const csrf = document.querySelector('#addSoundboardModal input[name="csrfmiddlewaretoken"]')?.value || '';
+        return fetch('/users/profile/audio-studio/transcode-preview/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf },
+            body: formData,
+        })
+            .then((r) => {
+                if (!r.ok) throw new Error('Transcode failed');
+                return r.blob();
+            })
+            .then((blob) => URL.createObjectURL(blob));
+    }
+
+    function loadFxWaveform(url, rawFile, allowFallback) {
+        if (typeof WaveSurfer === 'undefined') return;
+        if (fxWs) {
+            fxWs.destroy();
+            fxWs = null;
+        }
+        fxPanel.hidden = false;
+        fxLoading.hidden = false;
+
+        const plugins = [];
+        if (WaveSurfer.Regions) {
+            fxRegions = WaveSurfer.Regions.create();
+            plugins.push(fxRegions);
+        }
+        if (WaveSurfer.Timeline) {
+            plugins.push(WaveSurfer.Timeline.create({ container: '#fxTimeline' }));
+        }
+
+        fxWs = WaveSurfer.create({
+            container: '#fxWaveform',
+            waveColor: '#475569',
+            progressColor: '#38bdf8',
+            cursorColor: '#f59e0b',
+            height: 76,
+            normalize: true,
+            plugins,
+        });
+
+        fxWs.on('ready', () => {
+            fxLoading.hidden = true;
+            const total = fxWs.getDuration() || 4;
+            const initEnd = Math.min(total, 30);
+            fxStartInput.value = '0.00';
+            fxEndInput.value = initEnd.toFixed(2);
+            updateFxReadout();
+
+            if (fxRegions) {
+                fxRegions.clearRegions();
+                fxRegion = fxRegions.addRegion({
+                    start: 0,
+                    end: initEnd,
+                    color: 'rgba(56, 189, 248, 0.22)',
+                    drag: true,
+                    resize: true,
+                });
+                fxRegion.on('update', () => {
+                    if (fxSyncLock) return;
+                    fxSyncLock = true;
+                    fxStartInput.value = fxRegion.start.toFixed(2);
+                    fxEndInput.value = fxRegion.end.toFixed(2);
+                    fxSyncLock = false;
+                    updateFxReadout();
+                });
+            }
+        });
+
+        fxWs.on('audioprocess', (t) => {
+            if (fxSelectionStopAt !== null && t >= fxSelectionStopAt) {
+                fxWs.pause();
+                fxSelectionStopAt = null;
+            }
+        });
+        fxWs.on('play', () => { fxPlayBtn.innerHTML = '&#9208; Pause'; });
+        fxWs.on('pause', () => { fxPlayBtn.innerHTML = '&#9654; Play'; });
+        fxWs.on('error', () => {
+            if (allowFallback && rawFile) {
+                transcodeM4aPreview(rawFile)
+                    .then((mp3Url) => loadFxWaveform(mp3Url, null, false))
+                    .catch(() => { fxLoading.textContent = 'Waveform preview unavailable for this file.'; });
+            } else {
+                fxLoading.textContent = 'Waveform preview unavailable for this file.';
+            }
+        });
+
+        fxWs.load(url);
+    }
+
+    if (fxFileInput) {
+        fxFileInput.addEventListener('change', () => {
+            const file = fxFileInput.files && fxFileInput.files[0];
+            if (!file) {
+                fxPanel.hidden = true;
+                return;
+            }
+            if (fxObjectUrl) URL.revokeObjectURL(fxObjectUrl);
+            fxObjectUrl = URL.createObjectURL(file);
+            loadFxWaveform(fxObjectUrl, file, file.name.toLowerCase().endsWith('.m4a'));
+        });
+    }
+
+    if (fxPlayBtn) {
+        fxPlayBtn.addEventListener('click', () => {
+            if (!fxWs) return;
+            fxSelectionStopAt = null;
+            fxWs.playPause();
+        });
+    }
+    if (fxPlaySelBtn) {
+        fxPlaySelBtn.addEventListener('click', () => {
+            if (!fxWs) return;
+            const s = Math.max(0, parseFloat(fxStartInput.value) || 0);
+            const e = Math.max(s + 0.1, parseFloat(fxEndInput.value) || s + 4);
+            fxSelectionStopAt = e;
+            fxWs.setTime(s);
+            fxWs.play();
+        });
+    }
+})();
+</script>
 {% endblock %}

@@ -218,4 +218,8 @@ from leagues.views.voice_views import (
     VoicePackListView,
     VoicePackUploadZipView,
     ToggleVoicePackDefaultView,
+    VoicePackDeleteView,
+    SoundboardEffectCreateView,
+    SoundboardEffectUpdateSportsView,
+    SoundboardEffectDeleteView,
 )

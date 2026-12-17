@@ -1,0 +1,69 @@
+{
+  "rules": [
+    {
+      "id": "way_outside",
+      "event": "pitch_way_outside",
+      "category": "way_outside",
+      "caption": "Juuuust a bit outside.",
+      "cooldown_seconds": 20,
+      "priority": 90
+    },
+    {
+      "id": "lay_off_pitches",
+      "event": "pitch_ball",
+      "conditions": {
+        "min_consecutive_balls": 3
+      },
+      "category": "lay_off_pitches",
+      "caption": "How can he lay off pitches that close?",
+      "cooldown_seconds": 30,
+      "priority": 85
+    },
+    {
+      "id": "roar_of_crowd_hr",
+      "event": "home_run",
+      "conditions": {
+        "max_crowd_count": 4
+      },
+      "category": "roar_of_crowd",
+      "caption": "Listen to the roar of the crowd.",
+      "cooldown_seconds": 60,
+      "priority": 95
+    },
+    {
+      "id": "roar_of_crowd_run",
+      "event": "run_scored",
+      "conditions": {
+        "max_crowd_count": 4
+      },
+      "category": "roar_of_crowd",
+      "caption": "Listen to the roar of the crowd.",
+      "cooldown_seconds": 60,
+      "priority": 80
+    },
+    {
+      "id": "not_in_my_house",
+      "event": "blocked_shot",
+      "category": "not_in_my_house",
+      "caption": "He said, not in my house.",
+      "cooldown_seconds": 25,
+      "priority": 90
+    },
+    {
+      "id": "moms_house",
+      "event": "deep_shot",
+      "category": "moms_house",
+      "caption": "From his Mom's house.",
+      "cooldown_seconds": 30,
+      "priority": 90
+    },
+    {
+      "id": "official_review",
+      "event": "instant_replay",
+      "category": "official_review",
+      "caption": "Official Review! Cue the Jeopardy music...",
+      "cooldown_seconds": 10,
+      "priority": 100
+    }
+  ]
+}

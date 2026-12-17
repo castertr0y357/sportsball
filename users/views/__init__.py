@@ -24,6 +24,8 @@ from .audio_studio_views import (
     AudioAdoptJukeboxView,
     AudioVetoView,
     AudioDeleteView,
+    AudioRenameTrackView,
+    AudioTranscodePreviewView,
 )
 from .role_views import (
     ManageRolesView,
@@ -48,3 +50,5 @@ audio_set_active = AudioSetActiveView.as_view()
 audio_adopt_jukebox = AudioAdoptJukeboxView.as_view()
 audio_veto = AudioVetoView.as_view()
 audio_delete = AudioDeleteView.as_view()
+audio_rename_track = AudioRenameTrackView.as_view()
+audio_transcode_preview = AudioTranscodePreviewView.as_view()

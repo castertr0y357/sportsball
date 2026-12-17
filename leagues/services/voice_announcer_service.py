@@ -111,20 +111,26 @@ class VoiceAnnouncerService:
     """
 
     @classmethod
-    def get_soundboard_catalog(cls) -> List[Dict[str, Any]]:
+    def get_soundboard_catalog(cls, sport: Optional[str] = None) -> List[Dict[str, Any]]:
         """
-        Returns all active soundboard effects grouped and serialized for the Dugout Console drawer.
+        Returns active soundboard effects grouped and serialized for the Live Console drawer.
+        When `sport` is provided, filters to effects enabled for that sport.
         """
         cls.ensure_default_soundboard_seeded()
         effects = SoundboardEffect.objects.filter(is_active=True).order_by('category', 'display_order')
+        sport_code = (sport or '').strip().lower()
         output = []
         for fx in effects:
+            fx_sports = fx.sports or []
+            if sport_code and sport_code not in fx_sports:
+                continue
             output.append({
                 'id': fx.id,
                 'name': fx.name,
                 'slug': fx.slug,
                 'category': fx.category,
                 'category_display': fx.get_category_display(),
+                'sports': fx_sports,
                 'icon': fx.icon,
                 'audio_url': fx.audio_file.url if fx.audio_file else '',
                 'duration': fx.audio_duration,
@@ -220,27 +226,31 @@ class VoiceAnnouncerService:
     @classmethod
     def ensure_default_soundboard_seeded(cls):
         """
-        Ensures the 6 essential soundboard effects are populated in the database with
-        synthesized demo WAV assets so the feature is immediately testable and functional.
+        Ensures the essential soundboard effects are populated in the database with
+        synthesized demo WAV assets and default sport assignments.
         """
+        all_sports = [code for code, _ in SoundboardEffect.SPORT_CHOICES]
+        diamond_sports = ['softball', 'baseball']
+
         defaults = [
-            ("Yakety Sax (The Pickle Button)", "yakety_sax", "chaos", "🎷", True, "P", 1, "yakety_sax", 6.0),
-            ("Ballpark Organ Charge", "organ_charge", "rally", "🎺", False, "C", 2, "organ_charge", 3.0),
-            ("Sad Trombone (Wah-Wah-Wah)", "sad_trombone", "chaos", "🎺", False, "S", 3, "sad_trombone", 3.5),
-            ("Home Run Stadium Foghorn", "foghorn", "celebration", "🚨", False, "H", 4, "foghorn", 4.0),
-            ("Crickets Chirping", "crickets", "chaos", "🦗", False, "K", 5, "crickets", 2.5),
-            ("Circus Calliope (Defensive Chaos)", "circus_calliope", "chaos", "🎪", True, "", 6, "yakety_sax", 4.0),
-            ("Boomshakalaka! (NBA Jam)", "boomshakalaka", "celebration", "🔥", False, "B", 7, "organ_charge", 2.0),
-            ("BOOM! (Madden Fanfare)", "madden_boom", "celebration", "💥", False, "M", 8, "foghorn", 2.5),
+            ("Yakety Sax (The Pickle Button)", "yakety_sax", "chaos", "🎷", True, "P", 1, "yakety_sax", 6.0, diamond_sports),
+            ("Ballpark Organ Charge", "organ_charge", "rally", "🎺", False, "C", 2, "organ_charge", 3.0, diamond_sports),
+            ("Sad Trombone (Wah-Wah-Wah)", "sad_trombone", "chaos", "🎺", False, "S", 3, "sad_trombone", 3.5, all_sports),
+            ("Home Run Stadium Foghorn", "foghorn", "celebration", "🚨", False, "H", 4, "foghorn", 4.0, diamond_sports),
+            ("Crickets Chirping", "crickets", "chaos", "🦗", False, "K", 5, "crickets", 2.5, all_sports),
+            ("Circus Calliope (Defensive Chaos)", "circus_calliope", "chaos", "🎪", True, "", 6, "yakety_sax", 4.0, all_sports),
+            ("Boomshakalaka! (NBA Jam)", "boomshakalaka", "celebration", "🔥", False, "B", 7, "organ_charge", 2.0, ['basketball']),
+            ("BOOM! (Madden Fanfare)", "madden_boom", "celebration", "💥", False, "M", 8, "foghorn", 2.5, ['flag_football']),
         ]
 
-        for name, slug, cat, icon, loop, hotkey, order, synth_type, dur in defaults:
+        for name, slug, cat, icon, loop, hotkey, order, synth_type, dur, sports in defaults:
             effect = SoundboardEffect.objects.filter(slug=slug).first()
             if not effect:
                 effect = SoundboardEffect(
                     name=name,
                     slug=slug,
                     category=cat,
+                    sports=list(sports),
                     icon=icon,
                     loop_mode=loop,
                     hotkey=hotkey,
@@ -251,6 +261,9 @@ class VoiceAnnouncerService:
                 wav_data = generate_synthesized_fx_wav(synth_type, duration_sec=dur)
                 effect.audio_file.save(f"{slug}.wav", ContentFile(wav_data), save=False)
                 effect.save()
+            elif not effect.sports:
+                effect.sports = list(sports)
+                effect.save(update_fields=['sports'])
 
     @classmethod
     def import_voice_pack_from_zip(cls, zip_source, name: str, sport: str, slug: Optional[str] = None, author: str = '', is_default: bool = False) -> VoicePack:

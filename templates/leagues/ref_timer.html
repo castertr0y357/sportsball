@@ -11,10 +11,19 @@
 <div class="ref-shell">
     <!-- Top Navigation & Audio/Wake Status -->
     <div class="ref-topbar">
+        {% if game.is_practice %}
+        <a href="{% url 'practice_sandbox' %}?sport={{ game.season.league.sport }}" class="btn btn-sm btn-secondary">
+            &larr; Practice Console
+        </a>
+        {% else %}
         <a href="{% url 'dugout_console' game.id %}" class="btn btn-sm btn-secondary">
             &larr; Scorekeeper Console
         </a>
+        {% endif %}
         <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+            {% if game.is_practice %}
+            <span class="dugout-status-pill" style="background:#fef3c7; border-color:#fcd34d; color:#92400e;">&#127918; Practice</span>
+            {% endif %}
             <span id="ref-wake-badge" class="dugout-status-pill dugout-pill-awake" style="display:none;">&#128274; Awake</span>
             <button type="button" id="btn-ref-sound" class="dugout-status-pill dugout-pill-commentary is-on" onclick="toggleRefSound()">
                 &#128266; Sound: ON

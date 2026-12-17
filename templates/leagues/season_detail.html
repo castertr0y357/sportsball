@@ -2,17 +2,17 @@
 {% block title %}{{ season.name }} | {{ league.name }}{% endblock %}
 
 {% block content %}
-<div class="page-header" style="align-items:flex-start; gap:1rem;">
+<div class="sb-page-header" style="align-items:flex-start; gap:1rem;">
     <div>
         <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <h1 style="margin:0;">{{ season.name }}</h1>
-            <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
-            <span class="badge" style="white-space:nowrap;">{{ league.get_gender_division_display }}</span>
+            <span class="sb-pill sb-pill-neutral">{{ league.get_sport_display }}</span>
+            <span class="sb-pill sb-pill-neutral">{{ league.get_gender_division_display }}</span>
             {% if season.current %}
-                <span class="badge badge-success" style="white-space:nowrap;">Active Season</span>
+                <span class="sb-pill sb-pill-open">Active Season</span>
             {% endif %}
         </div>
-        <p style="margin:0.35rem 0 0; color:var(--text-muted); font-size:0.9rem;">
+        <p class="sb-page-subtitle">
             <a href="{% url 'season_list' league.id %}" style="font-weight:600;">{{ league.name }}</a>
             &bull; {{ season.start_date|date:"M d, Y" }} &ndash; {{ season.end_date|date:"M d, Y" }}
         </p>
@@ -126,7 +126,16 @@
 </div>
 {% endif %}
 
-<div class="card" style="margin-bottom:1.5rem;">
+<div class="sb-tabs" role="tablist" aria-label="Season Sections">
+    <button type="button" class="sb-tab-btn active" onclick="setSeasonSectionTab('all', this)">All</button>
+    <button type="button" class="sb-tab-btn" onclick="setSeasonSectionTab('standings', this)">Standings</button>
+    <button type="button" class="sb-tab-btn" onclick="setSeasonSectionTab('schedule', this)">Schedule</button>
+    {% if user.can_manage_teams %}
+    <button type="button" class="sb-tab-btn" onclick="setSeasonSectionTab('registrations', this)">Registrations</button>
+    {% endif %}
+</div>
+
+<div id="season-sec-standings" class="card tabular-nums" style="margin-bottom:1.5rem;">
     <h2 style="margin-top:0;">Teams &amp; Standings</h2>
     {% if standings %}
         <div class="table-wrap" style="overflow-x:auto;">
@@ -199,8 +208,8 @@
     {% endif %}
 </div>
 
-<div class="grid grid-2">
-    <div class="card">
+<div class="grid grid-2" id="season-sec-lower">
+    <div id="season-sec-schedule" class="card tabular-nums">
         <h2>Regular Season Schedule &amp; Scores</h2>
         {% if regular_games %}
             <div class="table-wrap">
@@ -259,7 +268,7 @@
     </div>
 
     {% if user.can_manage_teams %}
-    <div class="card">
+    <div id="season-sec-registrations" class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
             <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                 <h2 style="margin:0;">Player Registrations</h2>
@@ -671,6 +680,26 @@ function toggleAllRegistrations() {
     const allClear = document.getElementById('allClearRegistrationsRow');
     if (allClear) {
         allClear.style.display = nextShowingAll ? 'none' : '';
+    }
+}
+
+function setSeasonSectionTab(tab, btn) {
+    document.querySelectorAll('.sb-tabs .sb-tab-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    const sStand = document.getElementById('season-sec-standings');
+    const sSched = document.getElementById('season-sec-schedule');
+    const sReg = document.getElementById('season-sec-registrations');
+    const sLower = document.getElementById('season-sec-lower');
+    if (tab === 'all') {
+        if (sStand) sStand.style.display = '';
+        if (sSched) sSched.style.display = '';
+        if (sReg) sReg.style.display = '';
+        if (sLower) sLower.style.gridTemplateColumns = '';
+    } else {
+        if (sStand) sStand.style.display = tab === 'standings' ? '' : 'none';
+        if (sSched) sSched.style.display = tab === 'schedule' ? '' : 'none';
+        if (sReg) sReg.style.display = tab === 'registrations' ? '' : 'none';
+        if (sLower) sLower.style.gridTemplateColumns = '1fr';
     }
 }
 

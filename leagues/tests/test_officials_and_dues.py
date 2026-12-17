@@ -193,7 +193,8 @@ class TestOfficialsAndDuesCase(BaseLeagueTestCase):
         self.assertContains(resp_coach, "🟢 Available")
 
         resp_coach_home = self.client.get(reverse('home'))
-        self.assertContains(resp_coach_home, reverse('free_agent_list'))
+        # Free Agents sidebar link is intentionally hidden for now
+        self.assertNotContains(resp_coach_home, reverse('free_agent_list'))
 
 
     def test_assigned_referee_can_score_game_least_privilege(self):

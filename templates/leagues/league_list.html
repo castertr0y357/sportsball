@@ -2,19 +2,23 @@
 {% block title %}Leagues | SportsBall{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="sb-page-header">
     <div>
         <h1>Leagues</h1>
-        <p style="margin:0; color:var(--text-muted);">Choose a league to view seasons, standings, schedules, and rosters.</p>
+        <p class="sb-page-subtitle">Choose a league to view seasons, standings, schedules, and rosters.</p>
     </div>
     {% if user.is_league_admin or user.is_overall_commissioner %}
-        <button type="button" class="btn btn-accent" onclick="openCreateLeagueModal()">+ Create League</button>
+        <button type="button" class="btn btn-primary" onclick="openCreateLeagueModal()">+ Create League</button>
     {% endif %}
 </div>
 
-<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:1.25rem;">
+<div class="sb-filter-bar" id="leagueSportFilters">
+    <button type="button" class="sb-filter-pill active" data-sport="" onclick="filterLeaguesBySport('', this)">All Sports</button>
+</div>
+
+<div class="sb-card-grid">
     {% for league in leagues %}
-        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; margin:0; {% if not league.is_active %}opacity:0.72;{% endif %}">
+        <div class="card league-dir-card" data-sport="{{ league.get_sport_display }}" style="display:flex; flex-direction:column; justify-content:space-between; margin:0; {% if not league.is_active %}opacity:0.72;{% endif %}">
             <div>
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.45rem;">
                     <div>
@@ -22,10 +26,10 @@
                             <a href="{% url 'season_list' league.id %}">{{ league.name }}</a>
                         </h2>
                         <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
-                            <span class="badge badge-primary" style="white-space:nowrap;">{{ league.get_sport_display }}</span>
-                            <span class="badge" style="white-space:nowrap;">{{ league.get_gender_division_display }}</span>
+                            <span class="sb-pill sb-pill-neutral">{{ league.get_sport_display }}</span>
+                            <span class="sb-pill sb-pill-neutral">{{ league.get_gender_division_display }}</span>
                             {% if not league.is_active %}
-                                <span class="badge badge-warning" style="white-space:nowrap;">Inactive</span>
+                                <span class="sb-pill sb-pill-warn">Inactive</span>
                             {% endif %}
                         </div>
                     </div>
@@ -177,6 +181,32 @@ function syncModalDivision() {
         hidden.value = pick.value || 'mens';
     }
 }
+
+function filterLeaguesBySport(sport, btn) {
+    document.querySelectorAll('#leagueSportFilters .sb-filter-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('.league-dir-card').forEach(card => {
+        card.style.display = (!sport || card.dataset.sport === sport) ? 'flex' : 'none';
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const bar = document.getElementById('leagueSportFilters');
+    if (!bar) return;
+    const seen = new Set();
+    document.querySelectorAll('.league-dir-card').forEach(card => {
+        const s = card.dataset.sport;
+        if (s && !seen.has(s)) {
+            seen.add(s);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sb-filter-pill';
+            btn.textContent = s;
+            btn.onclick = () => filterLeaguesBySport(s, btn);
+            bar.appendChild(btn);
+        }
+    });
+});
 
 document.addEventListener('click', function(e) {
     const dlg = document.getElementById('createLeagueModal');

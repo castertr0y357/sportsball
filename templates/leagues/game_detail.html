@@ -2,34 +2,33 @@
 {% block title %}{{ game.team1.name }} vs {{ game.team2.name }} | Game Center{% endblock %}
 
 {% block content %}
-<div class="page-header" style="margin-bottom:1.5rem;">
+<div class="sb-page-header" style="margin-bottom:1.5rem; align-items:flex-start;">
     <div>
         {% if game.season %}
             <div style="margin-bottom:0.35rem;">
                 <a href="{% url 'season_detail' game.season.id %}" style="text-decoration:none; font-size:0.88rem; font-weight:600; color:var(--text-muted);">&larr; Back to {{ game.season.name }}</a>
             </div>
         {% endif %}
-        <span class="badge badge-primary">{{ game.get_game_type_display }} &bull; Week {{ game.week_number }}</span>
-        <h1 style="margin:0.3rem 0;">{{ game.team1.name }} ({{ game.team1_score }}) vs ({{ game.team2_score }}) {{ game.team2.name }}</h1>
-        <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
-            {{ game.date|date:"l, M d, Y g:i A" }} &bull; {{ game.location }} &bull;
-            Status: <strong>{{ game.get_status_display }}</strong>
+        <span class="sb-pill sb-pill-neutral">{{ game.get_game_type_display }} &bull; Week {{ game.week_number }}</span>
+        <h1 class="tabular-nums" style="margin:0.35rem 0;">{{ game.team1.name }} ({{ game.team1_score }}) vs ({{ game.team2_score }}) {{ game.team2.name }}</h1>
+        <p class="sb-page-subtitle" style="display:flex; align-items:center; flex-wrap:wrap; gap:0.4rem;">
+            <span>{{ game.date|date:"l, M d, Y g:i A" }} &bull; {{ game.location }} &bull; Status: <strong>{{ game.get_status_display }}</strong></span>
             {% if game.status == 'completed' %}
                 {% if game.score_confirmed and official_score_locked %}
-                    <span class="badge badge-success" style="font-size:0.78rem; margin-left:0.35rem;">&#9878;&#65039; Official Referee Verified</span>
+                    <span class="sb-pill sb-pill-open">&#9878;&#65039; Official Referee Verified</span>
                 {% elif game.score_confirmed %}
-                    <span class="badge badge-success" style="font-size:0.78rem; margin-left:0.35rem;">&#10003; Confirmed Final Score</span>
+                    <span class="sb-pill sb-pill-open">&#10003; Confirmed Final Score</span>
                 {% endif %}
             {% elif game.status == 'pending_confirmation' %}
-                <span class="badge badge-warning" style="font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Pending Opponent Confirmation</span>
+                <span class="sb-pill sb-pill-warn">&#9888;&#65039; Pending Opponent Confirmation</span>
             {% elif game.status == 'disputed' %}
-                <span class="badge" style="background:#dc2626; color:#fff; font-size:0.78rem; margin-left:0.35rem;">&#9888;&#65039; Disputed / Under Review</span>
+                <span class="sb-pill sb-pill-danger">&#9888;&#65039; Disputed / Under Review</span>
             {% endif %}
             {% if game.played_under_protest %}
                 {% if game.protest_resolved %}
-                    <span class="badge" style="background:rgba(16,185,129,0.14); color:#047857; border:1px solid #10b981; font-size:0.78rem; margin-left:0.35rem;">&#10003; Protest Reviewed</span>
+                    <span class="sb-pill sb-pill-open">&#10003; Protest Reviewed</span>
                 {% else %}
-                    <span class="badge badge-warning" style="font-size:0.78rem; margin-left:0.35rem;">&#128681; Played Under Protest</span>
+                    <span class="sb-pill sb-pill-warn">&#128681; Played Under Protest</span>
                 {% endif %}
             {% endif %}
         </p>
