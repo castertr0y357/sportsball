@@ -1,3 +1,4 @@
+import atexit
 import os
 os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
 
@@ -13,16 +14,33 @@ from users.models import CustomUser
 IPHONE_VIEWPORT = {'width': 390, 'height': 844}
 DESKTOP_VIEWPORT = {'width': 1280, 'height': 800}
 
+_SHARED_PLAYWRIGHT = None
+_SHARED_BROWSER = None
 
-class BasePlaywrightTestCase(StaticLiveServerTestCase):
-    """Base class providing a headless Chromium browser instance against Django's live server."""
 
-    @classmethod
-    def setUpClass(cls):
-        os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
-        super().setUpClass()
-        cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(
+def _shutdown_shared_browser():
+    global _SHARED_PLAYWRIGHT, _SHARED_BROWSER
+    try:
+        if _SHARED_BROWSER is not None:
+            _SHARED_BROWSER.close()
+    except Exception:
+        pass
+    finally:
+        _SHARED_BROWSER = None
+        try:
+            if _SHARED_PLAYWRIGHT is not None:
+                _SHARED_PLAYWRIGHT.stop()
+        except Exception:
+            pass
+        finally:
+            _SHARED_PLAYWRIGHT = None
+
+
+def _get_shared_browser():
+    global _SHARED_PLAYWRIGHT, _SHARED_BROWSER
+    if _SHARED_BROWSER is None or not _SHARED_BROWSER.is_connected():
+        _SHARED_PLAYWRIGHT = sync_playwright().start()
+        _SHARED_BROWSER = _SHARED_PLAYWRIGHT.chromium.launch(
             headless=True,
             args=[
                 "--no-sandbox",
@@ -31,22 +49,30 @@ class BasePlaywrightTestCase(StaticLiveServerTestCase):
                 "--autoplay-policy=no-user-gesture-required",
             ],
         )
+    return _SHARED_BROWSER
+
+
+atexit.register(_shutdown_shared_browser)
+
+
+class BasePlaywrightTestCase(StaticLiveServerTestCase):
+    """Base class providing a headless Chromium browser instance against Django's live server."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+        super().setUpClass()
+        cls.browser = _get_shared_browser()
 
     @classmethod
     def tearDownClass(cls):
-        try:
-            if getattr(cls, "browser", None):
-                cls.browser.close()
-        finally:
-            try:
-                if getattr(cls, "playwright", None):
-                    cls.playwright.stop()
-            finally:
-                super().tearDownClass()
+        super().tearDownClass()
 
     def setUp(self):
         super().setUp()
         self.context = self.browser.new_context(viewport=DESKTOP_VIEWPORT)
+        self.context.set_default_timeout(15000)
+        self.context.set_default_navigation_timeout(15000)
         self.page = self.context.new_page()
 
         # Seed standard church and test entities
@@ -201,8 +227,19 @@ class BasePlaywrightTestCase(StaticLiveServerTestCase):
         )
 
     def tearDown(self):
-        self.context.close()
-        super().tearDown()
+        try:
+            if getattr(self, "page", None):
+                self.page.close()
+        except Exception:
+            pass
+        finally:
+            try:
+                if getattr(self, "context", None):
+                    self.context.close()
+            except Exception:
+                pass
+            finally:
+                super().tearDown()
 
     def login_as(self, page, user, password="sportsball123"):
         """Performs authentic web login via the login page."""
